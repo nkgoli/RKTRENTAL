@@ -47,6 +47,53 @@ export const haveAccountMail = ({ url }: { url: string }): MailContent => ({
   from: 'RocketRental',
 });
 
+/**
+ * To the email somebody wants to sign in with from now on. Whether it is theirs is what the code will
+ * show, so there is nothing of them in it.
+ */
+export const emailCodeMail = ({ code }: { code: string }): MailContent => ({
+  subject: 'Confirm your new email',
+  heading: 'Confirm your new email',
+  text: ['Enter this code in RocketRental, and you sign in with this email from now on.'],
+  code,
+  note: 'It works for 15 minutes. If you didn’t ask for it, ignore this email.',
+  from: 'RocketRental',
+});
+
+/** To the email they signed in with until now. */
+export const emailChangedMail = ({
+  name,
+  email,
+  url,
+}: {
+  name: string;
+  email: string;
+  /** Takes it back. Whoever has the link gets in with it. */
+  url?: string;
+}): MailContent => ({
+  subject: 'Your email was changed',
+  heading: 'Your email was changed',
+  name,
+  text: [`You sign in to RocketRental with ${email} from now on.`],
+  action: url ? { label: 'Take back my email', url, private: true } : undefined,
+  note: `If this wasn’t you, ${
+    url
+      ? 'take it back and choose a new password. The link works once, for 7 days.'
+      : 'somebody else knows your password.'
+  }`,
+  from: 'RocketRental',
+});
+
+export const passwordChangedMail = ({ name, url }: { name: string; url: string }): MailContent => ({
+  subject: 'Your password was changed',
+  heading: 'Your password was changed',
+  name,
+  text: ['Sign in to RocketRental with your new password from now on.'],
+  action: { label: 'Reset password', url },
+  note: 'If this wasn’t you, reset it right away.',
+  from: 'RocketRental',
+});
+
 const ONLY_YOU = 'This link is only for you. It works once, for 7 days.';
 
 /** A login for a tenant, on its own. */

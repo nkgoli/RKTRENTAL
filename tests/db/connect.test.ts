@@ -3,6 +3,7 @@ import type { Prisma } from '@prisma/client';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { collided, untilClear } from '@/lib/db/collided';
 import { connect, inTheOpen } from '@/lib/db/connect';
+import { meeting } from './meeting';
 
 /** This database's address, with more to say. */
 function address(says: Record<string, string>) {
@@ -15,15 +16,6 @@ const failure = (work: Promise<unknown>) =>
     () => null,
     (error: unknown) => error,
   );
-/** Both have come this far before either goes on. */
-function meeting(people: number) {
-  let all = () => {};
-  const met = new Promise<void>((done) => (all = done));
-  return () => {
-    if (!--people) all();
-    return met;
-  };
-}
 
 describe('without an address', () => {
   it('says what is missing, and only when somebody asks for something', async () => {

@@ -303,6 +303,8 @@ model User {
   tenant                    Tenant?
   maintenanceEvents         MaintenanceEvent[]
   emailNotificationsEnabled Boolean            @default(true)
+  /// `EmailChange`: the email they had before they chose this one, which can still take it back.
+  emailChange               Json?
   reminderPreviews           PaymentReminderPreview[]
   conversations              ConversationReader[]
 

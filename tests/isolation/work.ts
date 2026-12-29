@@ -99,6 +99,8 @@ const COLUMN: Record<string, Whose | ((row: Row) => Whose)> = {
   'Organization.minIncomeTimes': LEASING,
   // Whoever keeps the books pays the owners.
   'User.name': ({ role }) => (role === 'OWNER' ? RENT : ALL),
+  // An email somebody doesn't use any more is their own business.
+  'User.emailChange': 'managers',
   'Property.purchasePrice': MONEY,
   'Property.downPayment': MONEY,
   'Property.loanAmount': MONEY,

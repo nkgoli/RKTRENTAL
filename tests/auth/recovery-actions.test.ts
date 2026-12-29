@@ -4,6 +4,8 @@ const mocks = vi.hoisted(() => ({
   after: vi.fn(),
   send: vi.fn(),
   reset: vi.fn(),
+  user: vi.fn(),
+  takenBack: vi.fn(),
   removeCookie: vi.fn(),
   redirect: vi.fn((href: string): never => {
     throw new Error(`redirect:${href}`);
@@ -20,7 +22,10 @@ vi.mock('@/lib/auth/recovery', async (original) => ({
   ...(await original<typeof import('@/lib/auth/recovery')>()),
   sendPasswordRecovery: mocks.send,
   resetPassword: mocks.reset,
+  recoveryUser: mocks.user,
+  tellTakenBack: mocks.takenBack,
 }));
+import { EmailTakenError } from '@/lib/auth/accounts';
 import { requestRecoveryAction, resetPasswordAction } from '@/app/(auth)/recover/actions';
 
 beforeEach(() => {
@@ -100,4 +105,41 @@ it('clears the browser session and redirects only after the atomic password chan
   const state = await resetPasswordAction({ attempt: 0 }, passwordData());
   expect(state.error).toContain('expired or has already been used');
   expect(mocks.removeCookie).not.toHaveBeenCalled();
+});
+
+it('tells the email that loses a login when the one before takes it back, and only then', async () => {
+  const user = { id: 'jordan', email: 'thief@example.com', back: 'jordan@example.com' };
+  const submit = () => resetPasswordAction({ attempt: 0 }, passwordData());
+  mocks.user.mockResolvedValue(user);
+  mocks.reset.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+  await expect(submit()).rejects.toThrow('redirect:/sign-in?reset=1');
+  expect(mocks.user).toHaveBeenCalledWith('private-reset-token');
+  expect(mocks.takenBack).not.toHaveBeenCalled();
+  expect(mocks.after).toHaveBeenCalledOnce();
+  await mocks.after.mock.calls[0][0]();
+  expect(mocks.takenBack).toHaveBeenCalledExactlyOnceWith(user);
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  mocks.takenBack.mockRejectedValueOnce(new Error('private'));
+  await mocks.after.mock.calls[0][0]();
+  expect(warn.mock.calls).toEqual([['Email about a changed login unavailable']]);
+  warn.mockRestore();
+
+  mocks.after.mockClear();
+  expect((await submit()).error).toContain('expired or has already been used');
+  mocks.reset.mockResolvedValueOnce(true);
+  mocks.user.mockResolvedValue({ ...user, back: undefined });
+  await expect(submit()).rejects.toThrow('redirect:/sign-in?reset=1');
+  expect(mocks.after).not.toHaveBeenCalled();
+});
+
+it('says why an email can’t be taken back, and nothing about other failures', async () => {
+  const submit = () => resetPasswordAction({ attempt: 0 }, passwordData());
+  mocks.reset
+    .mockRejectedValueOnce(new EmailTakenError('Someone else signs in with this email.'))
+    .mockRejectedValueOnce(new Error('private'));
+  expect(await submit()).toEqual({ error: 'Someone else signs in with this email.', attempt: 1 });
+  expect(await submit()).toEqual({
+    error: 'We could not change your password. Please try again.',
+    attempt: 1,
+  });
 });

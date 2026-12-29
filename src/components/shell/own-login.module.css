@@ -1,0 +1,49 @@
+/* As tall as the fields it stands among, but it takes a dialog of its own to change it. */
+.own {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: var(--rr-field);
+  padding-left: 12px;
+  border: 1px solid var(--rr-border);
+  border-radius: var(--rr-control-radius);
+  background: var(--design-background);
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 20px;
+}
+.own span {
+  min-width: 0;
+  padding-block: 11px;
+  overflow-wrap: anywhere;
+}
+.own button {
+  flex: none;
+  height: 42px;
+  margin-right: 2px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--design-primary);
+  font: 600 13px/18px var(--design-font);
+  cursor: pointer;
+}
+.own button:hover {
+  background: var(--rr-primary-tint);
+}
+.instead {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin: 0;
+}
+.instead button {
+  font-size: 14px;
+}
+@media (max-width: 1023px), (pointer: coarse) {
+  .own {
+    font-size: 16px;
+  }
+}

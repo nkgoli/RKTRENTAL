@@ -3,6 +3,7 @@
 import { redirect } from 'next/navigation';
 import { accountsFor } from '@/lib/auth/choose';
 import { authenticateCredentials } from '@/lib/auth/credentials';
+import { joinAccounts } from '@/lib/auth/logins';
 import { choosePath, safeRedirectTarget } from '@/lib/auth/policy';
 import { INVALID_CREDENTIALS, validateSignIn, type SignInState } from '@/lib/auth/sign-in';
 import { startSession } from '@/lib/auth/server-session';
@@ -19,6 +20,7 @@ export async function signInAction(
   if (Object.keys(errors).length) return { email: email.slice(0, 254), errors, attempt };
   const accounts = await authenticateCredentials(email, password);
   if (!accounts.length) return { email, message: INVALID_CREDENTIALS, attempt };
+  await joinAccounts(accounts);
 
   const meant = accounts.length > 1 ? await accountsFor(accounts, next) : accounts;
   const [account] = meant.length ? meant : accounts;

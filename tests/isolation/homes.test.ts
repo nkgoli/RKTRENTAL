@@ -1,8 +1,10 @@
 import './mocks';
+import { createEmailCode } from '@/lib/auth/email-code';
 import { addMonths } from '@/lib/ledger';
+import { db } from './frame';
 import type { Office } from './landlord';
-import { helpers } from './mix';
-import { form, keepsLandlordsApart, suite } from './suite';
+import { helpers, type Person } from './mix';
+import { form, keepsLandlordsApart, PASSWORD, suite } from './suite';
 
 const property = {
   name: 'Plain House',
@@ -25,6 +27,16 @@ const signedLease = (of: Office) => ({
   startDate: of.day.next,
   endDate: of.day.far,
   login: 'on',
+});
+const newEmail = 'nora@login.example';
+/** What somebody holds who was just sent a code. */
+const code = (who: Person) => ({
+  send: async (of: Office): Promise<[string, FormData]> => {
+    const user = await db.user.findUniqueOrThrow({ where: { id: of.user[who] } });
+    const { token, code } = createEmailCode(user, { email: newEmail, proven: false });
+    return [token, form({ code })];
+  },
+  works: [who],
 });
 
 keepsLandlordsApart([
@@ -221,5 +233,12 @@ keepsLandlordsApart([
     saveOwnDetailsAction: {
       send: () => [{ name: 'Nora New', company: 'Plain Homes', phone: '(512) 555-0149' }],
     },
+  }),
+  suite('own-login', () => import('@/app/(manager)/own-login'), helpers, {
+    changePasswordAction: {
+      send: () => [form({ current: PASSWORD, chosen: 'another long secret' })],
+    },
+    askForEmailAction: { send: () => [form({ email: newEmail, password: PASSWORD })] },
+    confirmEmailAction: [{ ...code('manager'), by: [] }, ...helpers.map(code)],
   }),
 ]);

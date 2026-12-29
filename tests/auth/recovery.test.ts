@@ -13,7 +13,10 @@ import {
 import { hydrateCurrentSession } from '@/lib/auth/server-session';
 import type { OutgoingMail } from '@/lib/mail/send';
 
+const mail = vi.hoisted(() => ({ send: vi.fn(), neutral: vi.fn() }));
 vi.mock('@/lib/db/client', () => ({ db: {} }));
+vi.mock('@/lib/mail/send', () => ({ sendMail: mail.send }));
+vi.mock('@/lib/notifications/reminder-transport', () => ({ neutralMail: mail.neutral }));
 
 const secret = 'test-recovery-secret-long-enough-for-signing';
 const now = 1_000_000;
@@ -205,6 +208,19 @@ describe('recovery delivery', () => {
     };
     expect(await idOf([account('a', null), account('b', 'hash'), account('c', null)])).toBe('b');
     expect(await idOf([account('a', null), account('b', null)])).toBe('b');
+  });
+
+  it('goes through no landlord’s own mail server while there is one for everybody', async () => {
+    const { store } = memoryStore();
+    const shared = { name: 'smtp', send: vi.fn() };
+    mail.neutral.mockReturnValueOnce(shared).mockReturnValueOnce(null);
+    for (let n = 0; n < 2; n++)
+      await sendPasswordRecovery(initial.email, 'https://rentals.example', { store, now, secret });
+    const sent = expect.objectContaining({ kind: 'PASSWORD_RESET', recipient: initial.email });
+    expect(mail.send.mock.calls).toEqual([
+      [sent, { transport: shared }],
+      [sent, { transport: undefined }],
+    ]);
   });
 
   it('does not change credentials when the email provider fails', async () => {

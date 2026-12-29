@@ -34,7 +34,9 @@ home, wherever you are. The speech bubble between them is **Messages**, with how
 many wait for you.
 Your team, owners, reminders, automatic emails, payment settings and connected
 services are in the menu under your initials. **Your details** there has your
-name, your company and the number your tenants can call from their home page.
+name, your company and the number your tenants can call from their home page. It
+also changes your email and your password. The email you had until then can take
+your login back for a week, in case it was somebody else who knew your password.
 
 ## Day to day
 

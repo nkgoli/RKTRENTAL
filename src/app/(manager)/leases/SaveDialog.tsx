@@ -6,6 +6,7 @@ import { Alert, Button, Dialog } from '@/components/ui';
 /** A dialog with one form in it, that is saved or left as it was. */
 export function SaveDialog({
   verb = 'Save',
+  busy = 'Saving…',
   tone = 'primary',
   entry: { form, problems, message, pending },
   save,
@@ -18,8 +19,9 @@ export function SaveDialog({
   eyebrow?: string;
   description?: string;
   size?: 'sm' | 'md' | 'lg';
-  /** What its button says. */
+  /** What its button says, and what it says meanwhile. */
   verb?: string;
+  busy?: string;
   tone?: 'primary' | 'danger';
   /** What `useEntry` knows of it. */
   entry: {
@@ -50,7 +52,7 @@ export function SaveDialog({
             disabled={pending}
             aria-busy={pending || undefined}
           >
-            {pending ? 'Saving…' : verb}
+            {pending ? busy : verb}
           </Button>
         </>
       }

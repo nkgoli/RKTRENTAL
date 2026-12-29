@@ -153,6 +153,7 @@ export function ManagerShell({
               description={user.details?.company || user.email}
               links={pagesIn('account', who)}
               details={user.details}
+              email={user.email}
               several={user.several}
             >
               {user.emailNotices !== undefined && <EmailNotices on={user.emailNotices} />}

@@ -116,6 +116,21 @@ describe('an email', () => {
     expect(mailText(open, { keepLink: false })).toContain(content.action.url);
   });
 
+  it('shows a code large, and keeps it out of the copy that is stored', () => {
+    const asked = { ...content, facts: undefined, action: undefined, code: '042042' };
+    expect(mailText(asked).split('\n\n').slice(1, 4)).toEqual([
+      'Jordan Mills sent you your lease.',
+      '042042',
+      'This link is only for you.',
+    ]);
+    expect(mailHtml(asked)).toMatch(/font:700 32px[^>]*>042042<\/td>/);
+    const stored = mailText(asked, { keepLink: false });
+    expect(stored).toContain('\n\n(private code)\n\n');
+    expect(stored).not.toContain('042042');
+    expect(mailText(content)).not.toContain('(private code)');
+    expect(mailHtml(content)).not.toContain('font:700 32px');
+  });
+
   it('has the colors of the app, and only for what they mean there', () => {
     const css = readFileSync(resolve(import.meta.dirname, '../../src/styles/globals.css'), 'utf8');
     const token = (name: string) => new RegExp(`--${name}: (#[\\da-f]{6});`).exec(css)![1];
@@ -135,6 +150,7 @@ describe('an email', () => {
     const hostile = 'Ana <img src=x onerror="alert(1)"> & Co\r\nBcc: all@example.test';
     const mail = {
       ...content,
+      code: hostile,
       subject: `Your lease for ${hostile}`,
       heading: hostile,
       name: hostile,

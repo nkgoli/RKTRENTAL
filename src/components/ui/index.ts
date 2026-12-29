@@ -9,7 +9,17 @@ export { Card, CardHeader, Stat } from './Card';
 export { Dots } from './Dots';
 export { EmailLink } from './EmailLink';
 export { FileRow, Gallery, PhotoTile, UploadDropZone } from './Files';
-export { Check, Field, FormRow, Input, SearchInput, Select, Switch, Textarea } from './Forms';
+export {
+  Check,
+  Field,
+  FormRow,
+  Input,
+  PasswordInput,
+  SearchInput,
+  Select,
+  Switch,
+  Textarea,
+} from './Forms';
 export { KanbanBoard, KanbanColumn, Ticket } from './Kanban';
 export { CellMain, Table, TableHead, TableRegion } from './Table';
 export { JumpLinks, Tabs } from './Tabs';

@@ -8,6 +8,8 @@ import { AUTH_ROLES, type SessionIdentity } from './session';
 /**
  * One email can open several accounts, each with another landlord: somebody's own homes, and the one
  * they rent. They all have one password, because whoever reads the email can always choose another.
+ * Only an account that was given this email later keeps its own (`own-login.ts`), until it turns out
+ * to be the same one or another is chosen.
  */
 
 export type LoginUser = {
@@ -85,6 +87,25 @@ export async function openedBy(
   for (const hash of hashes.size ? hashes : [NOBODYS_HASH])
     if (await verify(password, hash)) right.add(hash);
   return identities(users.filter((user) => user.passwordHash && right.has(user.passwordHash)));
+}
+
+/**
+ * One password opened these, so they have one hash from now on, by which each finds the others
+ * (`accountsOf`). Nobody is signed out, and a password that was changed meanwhile stays.
+ */
+export async function joinAccounts(
+  [first, ...others]: readonly SessionIdentity[],
+  client: PrismaClient = db,
+): Promise<void> {
+  for (const other of others)
+    await client.$executeRaw`
+      UPDATE "User" account SET "passwordHash" = known."passwordHash"
+      FROM "User" known
+      WHERE known.id = ${first.subjectId}
+        AND known."updatedAt" = ${new Date(first.authVersion)}::timestamp
+        AND account.id = ${other.subjectId}
+        AND account."updatedAt" = ${new Date(other.authVersion)}::timestamp
+        AND account."passwordHash" <> known."passwordHash"`;
 }
 
 /** Every account that opens with the password of the one somebody is signed in to. */

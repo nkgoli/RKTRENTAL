@@ -63,8 +63,11 @@ export function useEntry<Problems extends object, Saved extends object = Done>({
     problems,
     message,
     pending,
-    /** Its fields have moved, so what was wrong with them is said beside others. */
-    forget: () => setProblems({}),
+    /** What was wrong is said no more, because it is about something else by now. */
+    forget: () => {
+      setProblems({});
+      setMessage('');
+    },
     /** How it ends. */
     words: ending,
     /** Whether it is really to be removed. */

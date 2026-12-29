@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   authenticate: vi.fn(),
+  join: vi.fn(async () => {}),
   accountsFor: vi.fn(),
   setCookie: vi.fn(),
   createToken: vi.fn(),
@@ -11,6 +12,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@/lib/auth/credentials', () => ({ authenticateCredentials: mocks.authenticate }));
+vi.mock('@/lib/auth/logins', () => ({ joinAccounts: mocks.join }));
 vi.mock('@/lib/auth/choose', () => ({ accountsFor: mocks.accountsFor }));
 vi.mock('next/headers', () => ({ cookies: async () => ({ set: mocks.setCookie }) }));
 vi.mock('next/navigation', () => ({ redirect: mocks.redirect }));
@@ -104,5 +106,7 @@ describe('with one password for several accounts', () => {
     mocks.accountsFor.mockResolvedValue(meant);
     await expect(signIn(next)).rejects.toThrow(new Error(`redirect:${href}`));
     expect(mocks.setCookie.mock.calls[0]![1]).toBe(`session of ${subject}`);
+    // From here on, each of them leads to the others.
+    expect(mocks.join).toHaveBeenCalledExactlyOnceWith([own, owned, rented]);
   });
 });

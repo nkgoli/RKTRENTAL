@@ -16,6 +16,11 @@ vi.mock('next/navigation', () => ({
 }));
 vi.mock('@/app/(auth)/sign-out/actions', () => ({ signOutAction: vi.fn() }));
 vi.mock('@/app/(manager)/own-details', () => ({ saveOwnDetailsAction: vi.fn() }));
+vi.mock('@/app/(manager)/own-login', () => ({
+  changePasswordAction: vi.fn(),
+  askForEmailAction: vi.fn(),
+  confirmEmailAction: vi.fn(),
+}));
 vi.mock('@/components/shell/email-notices', () => ({ setEmailNoticesAction: vi.fn() }));
 
 const helper = (...areas: Area[]): Member => ({ role: 'HELPER', areas });

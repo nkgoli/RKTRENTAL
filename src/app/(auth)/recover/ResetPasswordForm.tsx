@@ -11,7 +11,14 @@ import {
 import { resetPasswordAction } from './actions';
 import styles from '../auth.module.css';
 
-export function ResetPasswordForm({ token }: { token: string }) {
+export function ResetPasswordForm({
+  token,
+  back = false,
+}: {
+  token: string;
+  /** The link also gives them their old email back. There is no second one of that kind. */
+  back?: boolean;
+}) {
   const [state, action, pending] = useActionState<ResetPasswordState, FormData>(
     resetPasswordAction,
     { attempt: 0 },
@@ -118,11 +125,13 @@ export function ResetPasswordForm({ token }: { token: string }) {
         Show passwords
       </label>
       <Button type="submit" variant="primary" block disabled={pending} aria-busy={pending}>
-        {pending ? 'Changing password…' : 'Change password'}
+        {pending ? 'Changing password…' : back ? 'Take back email' : 'Change password'}
       </Button>
-      <Link className={styles.textLink} href="/recover">
-        Request a new reset link
-      </Link>
+      {!back && (
+        <Link className={styles.textLink} href="/recover">
+          Request a new reset link
+        </Link>
+      )}
     </form>
   );
 }

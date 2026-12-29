@@ -13,12 +13,15 @@ import {
   conditionMail,
   depositDueMail,
   depositMail,
+  emailChangedMail,
+  emailCodeMail,
   inviteMail,
   leaseEndMail,
   messageMail,
   newRepairMail,
   offerMail,
   ownerInviteMail,
+  passwordChangedMail,
   questionMail,
   rentDueMail,
   rentLateMail,
@@ -156,6 +159,45 @@ it('shows a manager what an email looks like', () => {
     subject: 'Test email from RocketRental',
     heading: 'Your email works',
     action: { label: 'Open RocketRental', url },
+  });
+});
+
+describe('emails about what somebody signs in with', () => {
+  const name = 'Jordan Mills';
+  const url = 'https://rentals.example/recover/secret';
+
+  it('ask whose an email is, and name nobody to whoever else has it', () => {
+    const mail = emailCodeMail({ code: '042042' });
+    expect(mail).toMatchObject({ subject: 'Confirm your new email', code: '042042' });
+    expect(mail).not.toHaveProperty('name');
+    const text = mailText(mail);
+    expect(text).toContain('It works for 15 minutes.');
+    expect(text).toContain('If you didn’t ask for it, ignore this email.');
+    expect(mail.subject).not.toContain('042042');
+  });
+
+  it('say what has changed, and what to do if it was somebody else', () => {
+    const changed = emailChangedMail({ name, email: 'jordan@new.example', url });
+    expect(mailText(changed)).toBe(
+      [
+        'Hello Jordan Mills,',
+        'You sign in to RocketRental with jordan@new.example from now on.',
+        `Take back my email:\n${url}`,
+        'If this wasn’t you, take it back and choose a new password. The link works once, for 7 days.',
+        'RocketRental',
+      ].join('\n\n'),
+    );
+    expect(mailText(changed, { keepLink: false })).not.toContain('secret');
+    const told = mailText(emailChangedMail({ name, email: 'jordan@new.example' }));
+    expect(told).toContain('If this wasn’t you, somebody else knows your password.');
+    expect(told).not.toMatch(/link|undefined|Take back/);
+
+    const password = passwordChangedMail({ name, url: 'https://rentals.example/recover' });
+    expect(password).toMatchObject({
+      subject: 'Your password was changed',
+      action: { label: 'Reset password', url: 'https://rentals.example/recover' },
+    });
+    expect(mailText(password)).toContain('If this wasn’t you, reset it right away.');
   });
 });
 

@@ -201,6 +201,19 @@ export function sharedMail(env: Environment = process.env): ReminderTransport {
   return mailServer(env, 'ROCKETRENTAL');
 }
 
+/**
+ * The same, for what shows whose an email is: a landlord could read it in a mail server of their own.
+ * Null where none is set up for everybody.
+ */
+export function neutralMail(env: Environment = process.env): ReminderTransport | null {
+  try {
+    return sharedMail(env);
+  } catch (error) {
+    if (error instanceof ReminderError) return null;
+    throw error;
+  }
+}
+
 /** Connection metadata selects the provider; secrets are read only from the server environment. */
 export async function reminderTransport(
   organizationId: string,

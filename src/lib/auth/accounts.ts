@@ -14,7 +14,7 @@ import { lockTenantContacts } from '@/lib/tenants/identity';
 import { authenticateCredentials } from './credentials';
 import { emailIs, sameEmail } from './email';
 import { hashFor, takePassword } from './first-password';
-import { identityOf, inUse, leadsSomewhere, lockEmail, usersWith } from './logins';
+import { identityOf, inUse, leadsSomewhere, lockEmail, usersWith, type LoginUser } from './logins';
 import { hashPassword } from './password';
 import { roleHome } from './policy';
 import {
@@ -30,6 +30,7 @@ import type { AuthRole, SessionIdentity } from './session';
 export class AccountError extends Error {}
 /** Somebody else here signs in with the email that was given. */
 export class EmailTakenError extends AccountError {}
+export const TAKEN = 'Someone else signs in with this email.';
 
 /* ------------------------------------------------------------------------ Where a login stands */
 
@@ -85,6 +86,21 @@ export type TenantLogin = Login & {
   signing: boolean;
 };
 
+/** Whether a lease that names somebody waits for signatures. With another login it is sent again. */
+export const awaitsSignature = async (
+  organizationId: string,
+  signer: { tenantId: string } | { userId: string },
+  client: PrismaClient = db,
+): Promise<boolean> =>
+  (await client.leaseAgreement.count({
+    where: {
+      organizationId,
+      ...{ supersededAt: null, signedAt: null },
+      lease: { status: { in: ['DRAFT', 'ACTIVE'] } },
+      parties: { some: signer },
+    },
+  })) > 0;
+
 export async function tenantLogin(
   organizationId: string,
   tenantId: string,
@@ -96,14 +112,7 @@ export async function tenantLogin(
       select: { email: true, user: true },
     }),
     tenantsWithTakenEmail(organizationId, client),
-    client.leaseAgreement.count({
-      where: {
-        organizationId,
-        ...{ supersededAt: null, signedAt: null },
-        lease: { status: { in: ['DRAFT', 'ACTIVE'] } },
-        parties: { some: { tenantId } },
-      },
-    }),
+    awaitsSignature(organizationId, { tenantId }, client),
   ]);
   if (!tenant) return null;
   const contact = tenant.email?.trim() || null;
@@ -117,11 +126,30 @@ export async function tenantLogin(
     email: user?.email ?? null,
     contact,
     taken: taken.has(tenantId),
-    signing: signing > 0,
+    signing,
   };
 }
 
 /* ------------------------------------------------------------------------------ Opening a login */
+
+/** A login that no tenant has any more. Of it, only what was signed with it is kept. */
+const leftBehind = ({ role, tenant }: Pick<LoginUser, 'role' | 'tenant'>) =>
+  role === 'TENANT' && !tenant;
+
+/**
+ * Somebody has a login with an email: at this landlord or, as long as nobody has shown whose it is
+ * (`proven`), at any other. The accounts of one email lead to each other.
+ */
+export async function emailTaken(
+  organizationId: string,
+  { email, proven }: { email: string; proven: boolean },
+  client: Pick<PrismaClient, 'user'> = db,
+): Promise<boolean> {
+  const users = await usersWith(email, client);
+  return users.some(
+    (user) => !leftBehind(user) && (!proven || user.organizationId === organizationId),
+  );
+}
 
 /**
  * Who has an email at a landlord, where it belongs to one account. It stays that way until the
@@ -139,17 +167,14 @@ export async function holderOf(
   });
 }
 
-/**
- * The same for somebody who isn't a tenant. A login that no tenant has any more gives its email up: of
- * it, only what was signed with it is kept.
- */
+/** The same for somebody who isn't a tenant. A login that was left behind gives its email up. */
 export async function signsInWith(
   tx: Prisma.TransactionClient,
   organizationId: string,
   email: string,
 ) {
   const holder = await holderOf(tx, organizationId, email);
-  if (!holder || holder.role !== 'TENANT' || holder.tenant) return holder;
+  if (!holder || !leftBehind(holder)) return holder;
   await tx.user.update({
     where: { id: holder.id },
     data: { email: `${holder.id}@removed.invalid`, passwordHash: null },
@@ -181,9 +206,8 @@ export async function openTenantAccount(
   if (user && (sameEmail(user.email, email) || (user.passwordHash && !move))) return user;
 
   const holder = await holderOf(tx, organizationId, email);
-  // A tenant's account nobody is linked to any more can be theirs.
-  if (holder && (holder.role !== 'TENANT' || holder.tenant))
-    throw new AccountError('Someone else signs in with this email.');
+  // One that was left behind can be theirs.
+  if (holder && !leftBehind(holder)) throw new AccountError(TAKEN);
   // The same account: the leases they signed with it stay theirs.
   if (user && !holder)
     return tx.user.update({ where: { id: user.id }, data: { email, passwordHash: null } });

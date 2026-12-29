@@ -3,8 +3,15 @@
 import { after } from 'next/server';
 import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { EmailTakenError } from '@/lib/auth/accounts';
 import { CredentialAttemptLimiter } from '@/lib/auth/credentials';
-import { resetPassword, sendPasswordRecovery } from '@/lib/auth/recovery';
+import {
+  recoveryUser,
+  resetPassword,
+  sendPasswordRecovery,
+  tellTakenBack,
+  type RecoveryUser,
+} from '@/lib/auth/recovery';
 import {
   validateRecoveryEmail,
   validateResetPassword,
@@ -73,10 +80,13 @@ export async function resetPasswordAction(
   const attempt = previous.attempt + 1;
   const errors = validateResetPassword(password, confirmation);
   if (Object.keys(errors).length) return { errors, attempt };
+  let user: RecoveryUser | null;
   let changed: boolean;
   try {
+    user = await recoveryUser(token);
     changed = await resetPassword(token, password);
-  } catch {
+  } catch (error) {
+    if (error instanceof EmailTakenError) return { error: error.message, attempt };
     return { error: 'We could not change your password. Please try again.', attempt };
   }
   if (!changed)
@@ -84,6 +94,16 @@ export async function resetPasswordAction(
       error: 'This reset link has expired or has already been used. Request a new link.',
       attempt,
     };
+  if (user?.back) {
+    const takenBack = user;
+    after(async () => {
+      try {
+        await tellTakenBack(takenBack);
+      } catch {
+        console.warn('Email about a changed login unavailable');
+      }
+    });
+  }
   // User.updatedAt changed atomically with the password, revoking every existing session.
   (await cookies()).delete(SESSION_COOKIE);
   redirect('/sign-in?reset=1');

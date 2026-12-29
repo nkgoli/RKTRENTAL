@@ -11,6 +11,8 @@ import { mailHtml, mailSubject, mailText, type MailContent } from './layout';
 
 export type MailKind =
   | 'PASSWORD_RESET'
+  | 'EMAIL_CODE'
+  | 'LOGIN_CHANGED'
   | 'ACCOUNT_INVITE'
   | 'LEASE_SIGN'
   | 'LEASE_SIGNED'
@@ -26,8 +28,14 @@ export type MailKind =
   | 'RULE'
   | 'TEST'
   | NoticeKind;
-/** These can carry a link into somebody's account, so they are never part of a shared history. */
-export const PRIVATE_KINDS: MailKind[] = ['PASSWORD_RESET', 'ACCOUNT_INVITE', 'LEASE_SIGN'];
+/** These are about how somebody gets into their account, so they are never part of a shared history. */
+export const PRIVATE_KINDS: MailKind[] = [
+  'PASSWORD_RESET',
+  'EMAIL_CODE',
+  'LOGIN_CHANGED',
+  'ACCOUNT_INVITE',
+  'LEASE_SIGN',
+];
 
 export type OutgoingMail = {
   organizationId: string;

@@ -17,6 +17,11 @@ vi.mock('next/navigation', () => ({
 }));
 vi.mock('@/app/(auth)/sign-out/actions', () => ({ signOutAction: vi.fn() }));
 vi.mock('@/app/(manager)/own-details', () => ({ saveOwnDetailsAction: saveOwnDetails }));
+vi.mock('@/app/(manager)/own-login', () => ({
+  changePasswordAction: vi.fn(),
+  askForEmailAction: vi.fn(),
+  confirmEmailAction: vi.fn(),
+}));
 
 beforeEach(() => {
   pathname = '/dashboard';

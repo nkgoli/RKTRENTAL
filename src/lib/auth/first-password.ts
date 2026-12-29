@@ -30,7 +30,7 @@ export async function takePassword(
 
 /**
  * The hash for one more account of somebody, as `accounts` are while their email is held. Null when
- * they got a password, or another one, since: one email never has two.
+ * they got a password, or another one, since.
  */
 export function hashFor(accounts: readonly LoginUser[], given: GivenPassword): string | null {
   if ('chosen' in given) return accounts.some(inUse) ? null : given.chosen;

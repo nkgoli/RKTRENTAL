@@ -152,6 +152,13 @@ describe('the last day', () => {
     expect(
       (await screen.findByText(/^The deposit statement was sent/)).closest('[role="alert"]'),
     ).toBeTruthy();
+    const save = () => within(asked()).getByRole<HTMLButtonElement>('button', { name: 'Save' });
+    await waitFor(() => expect(save().disabled).toBe(false));
+    confirm('Cancel');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    press('Edit date');
+    expect(field().value).toBe('2027-01-10');
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });
 

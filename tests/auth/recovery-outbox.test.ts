@@ -15,7 +15,9 @@ it('keeps emails with a way into somebody’s account out of the organization-wi
     expect.objectContaining({
       where: {
         organizationId: 'org',
-        kind: { notIn: ['PASSWORD_RESET', 'ACCOUNT_INVITE', 'LEASE_SIGN'] },
+        kind: {
+          notIn: ['PASSWORD_RESET', 'EMAIL_CODE', 'LOGIN_CHANGED', 'ACCOUNT_INVITE', 'LEASE_SIGN'],
+        },
       },
     }),
   );

@@ -49,6 +49,7 @@ Somebody can rent from one landlord, own a property with another and rent out ho
 - Whoever is invited by a second landlord enters the password they have instead of choosing one, and the account gets the same hash. The link alone opens nothing then.
 - Resetting the password changes it for every account of that email that has one, and signs all of them out. Whoever reads the email could have reset each of them anyway.
 - `lockEmail` holds an email while an account is opened, joined or given a new password, so two passwords can't be chosen at the same moment.
+- Whoever changes their email at one landlord can end up with two accounts that have the same email and the same password but two hashes. `joinAccounts` gives them one when they sign in, so that **Switch account** finds both.
 
 No landlord is told that somebody has an account with another one.
 
@@ -64,6 +65,23 @@ No landlord is told that somebody has an account with another one.
 - A sandbox sends nothing: `/sign-up/[token]/email` shows the email to whoever asked for it.
 
 `ROCKETRENTAL_TERMS_URL` and `ROCKETRENTAL_PRIVACY_URL` are the pages the form says they agree to. Have both before strangers can sign up.
+
+## Own email and password
+
+Whoever works for the landlord changes both in **Your details** (`own-login.ts`). Each takes the password they have, and wrong ones are counted like at the sign-in page. A change moves `updatedAt` on and so signs out every other device and ends every link to reset the password. The browser it was made in gets a new session, which ends when the one before would have.
+
+- A new password also goes to their other accounts with this email that have the same hash. A new email is for this account only.
+- A six-digit code goes to the new email first. Nothing is stored for it: the browser holds a token that is signed with the code, the password hash and the version of the login (`email-code.ts`). It works for 15 minutes, and after five wrong ones no more are taken for as long.
+- Where no emails go out, the password alone has to do.
+- An email shows who somebody is at every landlord, so what is sent to prove it must not be read by one of them. The code, reset links and the link below go through the mail server that is set up for everybody (`neutralMail`) where there is one. Without it, or in a sandbox, a new email that somebody signs in with anywhere is refused. With it, only one at the same landlord is.
+
+Whoever knows a password could also change the email, and from then on **Forgot password?** wouldn't reach its owner. So the email they had is told, with a link that takes the login back for seven days (`email-back.ts`). It sets a new password too, ends every session, and works once.
+
+- `User.emailChange` holds the email before, when it was changed and to what. The link is an HMAC token of the purpose `email-back`, bound to that change and not to the password, which may be another one by now.
+- Of several changes within a week, the first counts: only the email they really had gets a link. Going back to it oneself ends that.
+- It ends as well when a manager gives the login another email on the Team page, and it waits while somebody else at this landlord has the old one.
+
+`EmailDelivery` keeps these emails with the kinds `EMAIL_CODE` and `LOGIN_CHANGED`, like a reset link: without the code or the link except in a sandbox, and in no list.
 
 ## Password recovery
 

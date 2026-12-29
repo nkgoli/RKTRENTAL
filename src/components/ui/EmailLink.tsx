@@ -1,11 +1,20 @@
-/** An email address to write to. Where it needs two lines, the second one starts with the "@". */
-export function EmailLink({ address }: { address: string }) {
+/** An email address. Where it needs two lines, the second one starts with the "@". */
+export function EmailText({ address }: { address: string }) {
   const at = Math.max(address.lastIndexOf('@'), 0);
   return (
-    <a href={`mailto:${address}`}>
+    <>
       {address.slice(0, at)}
       <wbr />
       {address.slice(at)}
+    </>
+  );
+}
+
+/** One to write to. */
+export function EmailLink({ address }: { address: string }) {
+  return (
+    <a href={`mailto:${address}`}>
+      <EmailText address={address} />
     </a>
   );
 }

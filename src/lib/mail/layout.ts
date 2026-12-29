@@ -11,6 +11,8 @@ export type MailContent = {
   name?: string;
   /** One paragraph each. */
   text: string[];
+  /** Digits to type into the app, which only the reader may know. */
+  code?: string;
   /** For a letter that has more to say. */
   parts?: MailPart[];
   facts?: Fact[];
@@ -58,13 +60,14 @@ export const hello = ({ name }: Pick<MailContent, 'name'>) =>
 
 export const mailSubject = (content: MailContent) => line(content.subject);
 
-/** `keepLink: false` leaves a private link out, for the copy that is stored. */
+/** `keepLink: false` leaves a private link or code out, for the copy that is stored. */
 export function mailText(content: MailContent, { keepLink = true } = {}): string {
-  const { action, parts = [], facts = [], note, footer } = content;
+  const { action, code, parts = [], facts = [], note, footer } = content;
   const row = ({ label, value }: Fact) => `${line(label)}: ${line(value)}`;
   return [
     hello(content),
     ...content.text.map(line),
+    code && (keepLink ? line(code) : '(private code)'),
     ...parts.map(({ heading, text = [], facts: own = [], list = [] }) =>
       [
         line(heading),
@@ -85,7 +88,7 @@ export function mailText(content: MailContent, { keepLink = true } = {}): string
 }
 
 export function mailHtml(content: MailContent): string {
-  const { action, parts = [], facts = [], mark, note, footer } = content;
+  const { action, code, parts = [], facts = [], mark, note, footer } = content;
   const [paper, ink] = mark ? MARKS[mark] : ['#ffffff', INK];
   const paragraph = (value: string, style = '') =>
     `<p style="margin:0 0 16px;font:400 16px/24px ${FONT};color:${INK};${style}">${value}</p>`;
@@ -135,6 +138,11 @@ export function mailHtml(content: MailContent): string {
 <tr><td style="padding:${mark ? 24 : 16}px 24px 28px;background:#ffffff;border-radius:0 0 14px 14px;">
 ${paragraph(escaped(hello(content)))}
 ${content.text.map((value) => paragraph(escaped(value))).join('\n')}
+${
+  code
+    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 24px;"><tr><td align="center" style="padding:16px 10px 16px 18px;background:#f3f4f6;border-radius:10px;font:700 32px/40px ${FONT};letter-spacing:8px;color:${INK};">${escaped(code)}</td></tr></table>`
+    : ''
+}
 ${[...parts.map(part), table(facts)].filter(Boolean).join('\n')}
 ${
   action

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { User, UserRole } from '@prisma/client';
+import type { Prisma, User, UserRole } from '@prisma/client';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   acceptInvite,
@@ -55,7 +55,11 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('the team in PostgreSQL'
     await client.organization.create({ data: { id: organizationId, name: 'Harbor Homes' } });
     const at = (name: string) => `${name.toLowerCase()}-${suffix}@example.test`;
     let day = 0;
-    const user = (name: string, role: UserRole, over: Partial<User> = {}) =>
+    const user = (
+      name: string,
+      role: UserRole,
+      over: Partial<Prisma.UserUncheckedCreateInput> = {},
+    ) =>
       client.user.create({
         data: {
           organizationId,

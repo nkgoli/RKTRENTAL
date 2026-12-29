@@ -91,9 +91,12 @@ export async function completeLandlord(
     phone: '(512) 555-0142',
   });
 
-  const user = async (role: 'MANAGER' | 'OWNER' | 'TENANT', name: string) =>
-    client.user.create({ data: { ...own, role, ...contact(name), passwordHash } });
-  const manager = await user('MANAGER', 'Mona');
+  const user = async (role: 'MANAGER' | 'OWNER' | 'TENANT', name: string, emailChange?: object) =>
+    client.user.create({ data: { ...own, role, ...contact(name), passwordHash, emailChange } });
+  const { email: to } = contact('Mona');
+  const manager = await user('MANAGER', 'Mona', {
+    ...{ before: `mona-lisa@${domain}`, at: ago(2).getTime(), to },
+  });
   const owner = await user('OWNER', 'Oscar');
   const otherOwner = await user('OWNER', 'Otto');
   const { id: newOwner } = await client.user.create({

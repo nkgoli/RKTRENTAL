@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { hashPassword } from '@/lib/auth/password';
 import { attempt, backInTime, begin, db, end, keepFiles, ORIGIN, type Outcome } from './frame';
 import { completeLandlord, type Office } from './landlord';
 import {
@@ -17,6 +18,9 @@ import { secretsIn, secretsOf, type Secrets } from './secrets';
 import { closedTo } from './work';
 
 type Work = (...args: never[]) => unknown;
+
+/** Everybody signs in with this one, here and there. */
+export const PASSWORD = 'the one long secret';
 
 /** What somebody sends to one action or route, and whom of the landlord's people it works for. */
 type Case<Args extends unknown[]> = {
@@ -137,10 +141,11 @@ export function keepsLandlordsApart(suites: Suite[], now = new Date()) {
     beforeAll(async () => {
       vi.useFakeTimers({ toFake: ['Date'], now });
       await begin();
-      ours = await completeLandlord(db, 'Ashquill', now);
+      const hash = await hashPassword(PASSWORD);
+      ours = await completeLandlord(db, 'Ashquill', now, hash);
       await keepFiles();
       for (const one of all) one.alone = await run(one, one.works[0] ?? 'manager', ours, ours);
-      theirs = await completeLandlord(db, 'Bramblewick', now);
+      theirs = await completeLandlord(db, 'Bramblewick', now, hash);
       await keepFiles();
       secrets = await secretsOf(db, theirs);
       for (const who of helpers) closed.set(who, await closedTo(db, theirs, HELPERS[who]));

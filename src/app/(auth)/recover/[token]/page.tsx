@@ -20,15 +20,23 @@ export default async function ResetPasswordPage({
   const user = await recoveryUser(token);
   if (!user)
     return (
-      <AuthCard title="Link expired" description="This reset link has expired or was already used.">
+      <AuthCard title="Link expired" description="This link has expired or was already used.">
         <Button href="/recover" variant="primary" block>
           Request a new reset link
         </Button>
       </AuthCard>
     );
+  const { back } = user;
   return (
-    <AuthCard title="Choose a new password" description="Changing it signs you out on all devices.">
-      <ResetPasswordForm token={token} />
+    <AuthCard
+      title={back ? 'Take back your email' : 'Choose a new password'}
+      description={
+        back
+          ? `You sign in with ${back} again, and with a new password.`
+          : 'Changing it signs you out on all devices.'
+      }
+    >
+      <ResetPasswordForm token={token} back={!!back} />
     </AuthCard>
   );
 }

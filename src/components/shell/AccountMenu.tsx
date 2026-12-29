@@ -1,11 +1,12 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useFormStatus } from 'react-dom';
 import { signOutAction } from '@/app/(auth)/sign-out/actions';
 import type { OwnDetails } from '@/lib/auth/own-details';
 import styles from './account-menu.module.css';
 import { useMember } from './member';
+import { useAsked } from './section';
 import { YourDetails } from './YourDetails';
 
 function SignOutButton() {
@@ -17,12 +18,16 @@ function SignOutButton() {
   );
 }
 
+/** Where a link leads that opens somebody's own details. */
+const DETAILS = '#your-details';
+
 export function AccountMenu({
   initials,
   name,
   description,
   links = [],
   details,
+  email = '',
   several,
   children,
 }: {
@@ -33,6 +38,8 @@ export function AccountMenu({
   links?: { label: string; href: string }[];
   /** What somebody on the team says about themselves. Nobody else can change it here. */
   details?: OwnDetails;
+  /** What they sign in with. */
+  email?: string;
   /** They have other accounts to go to. */
   several?: boolean;
   /** Settings of their own, above signing out. */
@@ -41,6 +48,10 @@ export function AccountMenu({
   const { role } = useMember();
   const [open, setOpen] = useState(false);
   const [telling, setTelling] = useState(false);
+  useAsked(
+    DETAILS,
+    useCallback(() => setTelling(true), []),
+  );
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -116,7 +127,18 @@ export function AccountMenu({
           </form>
         </div>
       )}
-      {details && <YourDetails details={details} open={telling} close={() => setTelling(false)} />}
+      {details && (
+        <YourDetails
+          {...{ details, email, several }}
+          open={telling}
+          close={() => {
+            setTelling(false);
+            // The same link opens them again.
+            const { pathname, search, hash } = window.location;
+            if (hash === DETAILS) window.history.replaceState(null, '', pathname + search);
+          }}
+        />
+      )}
     </div>
   );
 }

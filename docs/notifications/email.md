@@ -10,6 +10,8 @@ What the app emails, how to turn it on, and what to do when an email doesn't arr
 | Lease to sign  | Every tenant and the owner who has not signed    | A lease is sent for signature, or **Email signers** / **Send reminder** on its page    |
 | Signed lease   | Everyone who signed, and whoever sent it         | The last signature                                                                     |
 | Password reset | Whoever asks for it                              | **Forgot password?** on the sign-in page                                               |
+| Code           | The new email of somebody on the team            | **Change email** in their details                                                      |
+| Changed login  | The email they had until then                    | Somebody on the team changed their email or password                                   |
 | Sign-up        | Whoever asks for an account                      | **Create an account** on the sign-in page                                              |
 | Autopay        | The tenant who uses it                           | It is turned on, changed or off; it has paid, or couldn't; the rent goes up            |
 | Link to apply  | Whoever asks for it                              | **Apply** on the page of a home that is listed                                         |
@@ -27,8 +29,9 @@ What the app emails, how to turn it on, and what to do when an email doesn't arr
 
 - A tenant without a login gets one when their lease is sent. The same email lets them choose a password and then opens the lease. An owner without a password is let in the same way.
 - Whoever sends a lease is not emailed about signing it themselves.
-- What concerns repairs, leasing or the books goes to all managers and to the helpers whose work it is (`teamToTell` in `src/lib/mail/team.ts`). Each of them can turn **Email notices** off in their account menu; invites, passwords and leases to sign still arrive.
+- What concerns repairs, leasing or the books goes to all managers and to the helpers whose work it is (`teamToTell` in `src/lib/mail/team.ts`). Each of them can turn **Email notices** off in their account menu; invites, leases to sign and everything about their login still arrive.
 - Answers go to whoever sent the invite or the lease.
+- A changed email is told to the one before, with a button that takes the login back for 7 days. When it is changed again within that week, the button still goes to the first one only, and the one in between is told without it.
 - Nobody has to turn the autopay emails on, and **Email notices** in the tenant's account menu stops only the one that says it has paid. What went wrong is told for as long as that rent is open, up to 30 days. A higher rent is announced once, when it is known, with a button to confirm the new amount. When a manager turned it off, the email says that their landlord did. Whoever has no login any more is told how to answer, without the button.
 - A sign-up email goes out once a minute and five times a day at most to the same address. Nothing that was typed in the form is in it, and the app keeps no copy.
 - Questions and applications go to everybody who works on leasing once whoever listed the home has left. An answer to a question goes straight to the person who asked.
@@ -85,11 +88,11 @@ Restart the server, then use **Integrations → Email and texts → Send test em
 - `ROCKETRENTAL_SANDBOX` is one switch for the whole app. Turning it off also ends mock payments, screening and rent comps; those need a provider of their own from then on.
 - Keep the password in your secret store, never in the repository.
 
-An organization can use a mail server of its own. Give it one connected `ProviderConnection` with kind `EMAIL`, provider `smtp` and `settings: { "credentialPrefix": "RR_REMINDER_<NAME>" }`, and set `RR_REMINDER_<NAME>_SMTP_HOST`, `_SMTP_PORT`, `_SMTP_USER`, `_SMTP_PASSWORD` and `_SMTP_FROM`. The shared server is then not used for that organization.
+An organization can use a mail server of its own. Give it one connected `ProviderConnection` with kind `EMAIL`, provider `smtp` and `settings: { "credentialPrefix": "RR_REMINDER_<NAME>" }`, and set `RR_REMINDER_<NAME>_SMTP_HOST`, `_SMTP_PORT`, `_SMTP_USER`, `_SMTP_PASSWORD` and `_SMTP_FROM`. The shared server is then used for that organization only where an email opens somebody's accounts at every landlord: links to reset a password, codes for a new email, and links that take the old one back.
 
 ## Sandbox
 
-With `ROCKETRENTAL_SANDBOX=true` nothing leaves the app. Each email is kept as its reader would have seen it, and **View email** next to the person opens it, link included, so the whole way can be tried: send a lease, open the email, choose a password, sign. Only the organization's managers can open these, because they can hold an invite: a helper reads **Kept, not sent** instead. Password resets are never shown there.
+With `ROCKETRENTAL_SANDBOX=true` nothing leaves the app. Each email is kept as its reader would have seen it, and **View email** next to the person opens it, link included, so the whole way can be tried: send a lease, open the email, choose a password, sign. Only the organization's managers can open these, because they can hold an invite: a helper reads **Kept, not sent** instead. Password resets, codes and changed logins are never shown there; **Change email** shows its code itself.
 
 Without `ROCKETRENTAL_APP_URL`, links start with the address the manager is using.
 

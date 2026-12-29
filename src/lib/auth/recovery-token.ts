@@ -2,11 +2,16 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
 export const RECOVERY_TOKEN_TTL_MS = 15 * 60_000;
 export const INVITE_TOKEN_TTL_MS = 7 * 24 * 60 * 60_000;
-/** Both links let someone choose a password; an invite is for an account that never had one. */
-export type TokenPurpose = 'password-reset' | 'account-invite';
+export const EMAIL_BACK_TTL_MS = 7 * 24 * 60 * 60_000;
+/**
+ * All of these links let someone choose a password. An invite is for an account that never had one,
+ * and the last gives a login its old email back (`email-back.ts`).
+ */
+export type TokenPurpose = 'password-reset' | 'account-invite' | 'email-back';
 const LIFETIMES: Record<TokenPurpose, number> = {
   'password-reset': RECOVERY_TOKEN_TTL_MS,
   'account-invite': INVITE_TOKEN_TTL_MS,
+  'email-back': EMAIL_BACK_TTL_MS,
 };
 type TokenOptions = { now?: number; secret?: string; purpose?: TokenPurpose };
 
@@ -26,7 +31,8 @@ type Claims = {
   nonce: string;
 };
 
-function secret(value?: string): string {
+/** What links and codes are signed with. */
+export function authSecret(value?: string): string {
   const configured = value ?? process.env.ROCKETRENTAL_AUTH_SECRET;
   if (!configured || configured.length < 32) throw new Error('Recovery signing is unavailable');
   return configured;
@@ -38,7 +44,7 @@ function signature(
   purpose: TokenPurpose,
   signingSecret?: string,
 ): Buffer {
-  return createHmac('sha256', secret(signingSecret))
+  return createHmac('sha256', authSecret(signingSecret))
     .update(`rocketrental-${purpose}-v1\0`)
     .update(user.passwordHash ?? '')
     .update('\0')

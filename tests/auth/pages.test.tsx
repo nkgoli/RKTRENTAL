@@ -3,15 +3,22 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 const getSession = vi.fn();
 const redirect = vi.fn();
+const recoveryUser = vi.fn();
 
 vi.mock('@/lib/auth/server-session', () => ({ getSession: () => getSession() }));
+vi.mock('@/lib/auth/recovery', () => ({ recoveryUser: (token: string) => recoveryUser(token) }));
 vi.mock('next/navigation', () => ({ redirect: (href: string) => redirect(href) }));
 vi.mock('@/app/(auth)/sign-in/actions', () => ({ signInAction: vi.fn() }));
 vi.mock('@/app/(auth)/sign-out/actions', () => ({ signOutAction: vi.fn() }));
+vi.mock('@/app/(auth)/recover/actions', () => ({
+  requestRecoveryAction: vi.fn(),
+  resetPasswordAction: vi.fn(),
+}));
 
 import SignInPage from '@/app/(auth)/sign-in/page';
 import SignOutPage from '@/app/(auth)/sign-out/page';
 import RecoverPage from '@/app/(auth)/recover/page';
+import ResetPasswordPage from '@/app/(auth)/recover/[token]/page';
 import NotFound from '@/app/not-found';
 
 beforeEach(() => {
@@ -85,6 +92,36 @@ it('offers the email recovery form and a return to sign-in', () => {
   expect(html).toContain('autoComplete="email"');
   expect(html).toContain('href="/sign-in"');
   expect(html).toContain('<form');
+});
+
+it('says what a link does before it does it', async () => {
+  const page = async () =>
+    renderToStaticMarkup(
+      await ResetPasswordPage({ params: Promise.resolve({ token: 'the-link' }) }),
+    );
+  recoveryUser.mockResolvedValueOnce({ id: 'jordan', email: 'jordan@example.com' });
+  const reset = await page();
+  expect(recoveryUser).toHaveBeenCalledWith('the-link');
+  expect(reset).toContain('>Choose a new password</h1>');
+  expect(reset).toContain('Changing it signs you out on all devices.');
+  expect(reset).toContain('name="token" value="the-link"');
+  expect(reset).toContain('>Change password</button>');
+  expect(reset).toContain('href="/recover">Request a new reset link</a>');
+
+  recoveryUser.mockResolvedValueOnce({ email: 'thief@example.com', back: 'jordan@example.com' });
+  const back = await page();
+  expect(back).toContain('>Take back your email</h1>');
+  expect(back).toContain('You sign in with jordan@example.com again, and with a new password.');
+  expect(back).toContain('name="token" value="the-link"');
+  expect(back).toContain('>Take back email</button>');
+  // A new link would go to an email that isn't theirs any more.
+  expect(back).not.toContain('href="/recover"');
+  expect(back).not.toContain('thief');
+
+  recoveryUser.mockResolvedValueOnce(null);
+  const old = await page();
+  expect(old).toContain('>Link expired</h1>');
+  expect(old).not.toContain('<form');
 });
 
 it.each([

@@ -3,6 +3,7 @@ import type { PrismaClient } from '@prisma/client';
 import { validEmail } from '@/lib/notifications/reminder-content';
 import {
   boundedSend,
+  neutralMail,
   reminderTransport,
   SmtpReminderTransport,
   TwilioReminderTransport,
@@ -269,14 +270,24 @@ describe('mocked reminder transport contracts', () => {
     await expect(reminderTransport('org-a', 'SMS', connections(), server)).rejects.toMatchObject(
       refused,
     );
+    // What shows whose an email is goes through the shared one, or says that there is none.
+    expect(neutralMail(server)?.name).toBe('smtp');
+    expect(neutralMail({ ...server, ROCKETRENTAL_SANDBOX: 'true' })?.name).toBe('mock');
+    expect(neutralMail({})).toBeNull();
     for (const wrong of [
       { REMINDERS_LIVE_ENABLED: 'false' },
       { ROCKETRENTAL_SMTP_HOST: '' },
       { ROCKETRENTAL_SMTP_PORT: '25' },
       { ROCKETRENTAL_SMTP_FROM: 'Harbor Homes <office@example.invalid>' },
-    ])
+    ]) {
+      const broken = { ...server, ...wrong };
       await expect(
-        reminderTransport('org-a', 'EMAIL', connections(), { ...server, ...wrong }),
+        reminderTransport('org-a', 'EMAIL', connections(), broken),
       ).rejects.toMatchObject(refused);
+      expect(neutralMail(broken)).toBeNull();
+    }
+    // A fault of the app's own isn't a server that is missing.
+    const faulty = new Proxy({}, { get: () => expect.fail('broken') });
+    expect(() => neutralMail(faulty)).toThrow('broken');
   });
 });

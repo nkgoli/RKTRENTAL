@@ -114,6 +114,12 @@ function Row({ member, mode, onEdit }: { member: TeamRow; mode: Mode; onEdit: ()
         </div>
       </td>
       <td data-cell="actions" className="end">
+        {you && (
+          // Their own account menu opens what they can change there. A `Link` wouldn't ask it to.
+          <a className="btn btn-secondary btn-sm" href="#your-details" aria-label={`Edit ${name}`}>
+            Edit
+          </a>
+        )}
         {!fixed && (
           <div className={styles.actions}>
             {login.state !== 'active' &&

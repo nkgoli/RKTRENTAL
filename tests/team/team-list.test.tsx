@@ -82,9 +82,11 @@ describe('the team', () => {
     expect(access('Casey')).toEqual(['Repairs']);
     expect(row('Sam').getByRole('link').getAttribute('href')).toBe('tel:5125550100');
 
-    // Nobody changes what they may do themselves.
+    // Nobody changes what they may do themselves. Who they are, they do.
     expect(row('Jordan').getByText('Jordan (you)')).toBeTruthy();
     expect(row('Jordan').queryByRole('button')).toBeNull();
+    const edit = row('Jordan').getByRole('link', { name: 'Edit Jordan' });
+    expect([edit.textContent, edit.getAttribute('href')]).toEqual(['Edit', '#your-details']);
     const buttons = (name: string) =>
       row(name)
         .getAllByRole('button')

@@ -186,7 +186,9 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - When nobody knows whether the email of an invitation arrived, it can be sent again after a minute. Before, no further email could go out with it, also when somebody asked for the link on a listing.
 - An invitation says **Emailed**, **Email failed** or **Email unconfirmed**, like other emails, and when in your own time. It said **Accepted by provider** or **Uncertain · retry blocked**, and gave the time in UTC.
 - Leasing calls somebody who was invited what they call themselves in the application they have saved, like their own page does. It kept the name they were invited by.
-- New migrations `20261228180000_undo_endings`, `20261229000000_rent_steps`, `20261230000000_people_on_a_lease`, `20261231000000_payouts_by_hand`, `20261231120000_refunds_by_hand`, `20270101000000_charges_by_hand`, `20270101120000_files_by_hand`, `20270102000000_payments_by_lease`, `20270103000000_repairs_by_hand`, `20270104000000_people_by_hand` and `20270105000000_applications_by_hand`.
+- **Your details** changes the email and the password you sign in with, for everybody on the team. Both ask for the password you have, and sign your other devices out. The email of the manager who was there first could be changed by nobody, and another password took **Forgot password?**.
+- A new email is confirmed with a code that is sent there. The one you had is told about it, and can take your login back for a week, in case it was somebody else who knew your password.
+- New migrations `20261228180000_undo_endings`, `20261229000000_rent_steps`, `20261230000000_people_on_a_lease`, `20261231000000_payouts_by_hand`, `20261231120000_refunds_by_hand`, `20270101000000_charges_by_hand`, `20270101120000_files_by_hand`, `20270102000000_payments_by_lease`, `20270103000000_repairs_by_hand`, `20270104000000_people_by_hand`, `20270105000000_applications_by_hand` and `20270106000000_own_email`.
 
 ### Tenants who have a lease already
 
@@ -210,6 +212,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - One email and one password open several accounts: the home somebody rents, the properties they own with somebody else, homes of their own. Signing in asks which one, unless the link they came from says so, and **Switch account** in the menu goes on to another.
 - A tenant or owner can be invited although another landlord has an account for the same email. That was refused, for a reason neither of them could see. Whoever has a password already enters it instead of choosing another.
 - A new password counts for all accounts of that email and signs them out everywhere.
+- Because of that, a link to reset it goes through the mail server that is set up for everybody, also where a landlord has one of their own. It went through the landlord’s, who could have read it there.
 - A link to one view of a page, like only the late rents, opens that view after signing in. It used to open the page without it.
 - Between signing in and the first page there is only the app's name. It stood on top of gray boxes for a page that never came.
 - New migration `20261225120000_sign_up`.
@@ -526,6 +529,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - In tables, short values such as dates, sizes and occupancy stay on one line in every row. An address that needs a second line starts it with the city, and facts with a dot between them move down whole.
 - Every drop-down list has the same arrow and room for the words chosen in it. Dialogs share one title line, and one width on a phone.
 - In forms, **Cancel** comes first and the button that saves is the last one on the right.
+- Where a new password is chosen, **Show passwords** begins in line with the fields. It stood 4 pixels further in.
 - The two columns of a tenant's page and of a draft lease end close to each other, without a large empty card. A tenant's page shows six payments at a time and the five latest entries of the history, with **Show all** for the rest.
 - A browser test measures the main pages at three widths, so that cards and tables stay in line.
 

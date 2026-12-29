@@ -308,13 +308,19 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('applying by a page (Pos
       expect(sent).toHaveLength(2);
     }));
 
-  it('shows in Leasing who asked for the link', () =>
+  it('shows in Leasing who asked for the link, by the name they write down', () =>
     test(async ({ client, send, organizationId, unitId }) => {
-      await send();
-      const { openings } = await loadLeasing(manager(organizationId), new Date(), { client });
-      expect(openings.find(({ home }) => home.id === unitId)!.invited).toMatchObject([
-        { name: 'Grace Turner', asked: true },
-      ]);
+      const token = (await send())!;
+      const invited = async () => {
+        const { openings } = await loadLeasing(manager(organizationId), new Date(), { client });
+        return openings.find(({ home }) => home.id === unitId)!.invited;
+      };
+      expect(await invited()).toMatchObject([{ name: 'Grace Turner', asked: true }]);
+      await client.applicationInvitation.update({
+        where: { tokenHash: tokenHash(token) },
+        data: { draftName: 'Grace Turner-Hall' },
+      });
+      expect(await invited()).toMatchObject([{ name: 'Grace Turner-Hall', asked: true }]);
     }));
 
   describe('news for the landlord', () => {

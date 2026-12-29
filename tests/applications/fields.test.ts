@@ -57,6 +57,7 @@ describe('an application that is typed in', () => {
     [{ email: 'rosa' }, { email: 'Enter a valid email.' }],
     // The letter that tells them no could not go out to it.
     [{ email: 'rosa@example' }, { email: 'Enter a valid email.' }],
+    [{ email: '.rosa@example.test' }, { email: 'Enter a valid email.' }],
     [{ income: 'a lot' }, { income: 'Enter an amount, for example 5200.' }],
     [{ movesIn: '2027-02-30' }, { movesIn: 'Enter a valid date.' }],
     [{ home: '' }, { home: 'Choose a home.' }],

@@ -185,6 +185,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - Somebody you said no to can be invited to the same home again, and so can whoever withdrew. They were refused as somebody who has applied already.
 - When nobody knows whether the email of an invitation arrived, it can be sent again after a minute. Before, no further email could go out with it, also when somebody asked for the link on a listing.
 - An invitation says **Emailed**, **Email failed** or **Email unconfirmed**, like other emails, and when in your own time. It said **Accepted by provider** or **Uncertain · retry blocked**, and gave the time in UTC.
+- Leasing calls somebody who was invited what they call themselves in the application they have saved, like their own page does. It kept the name they were invited by.
 - New migrations `20261228180000_undo_endings`, `20261229000000_rent_steps`, `20261230000000_people_on_a_lease`, `20261231000000_payouts_by_hand`, `20261231120000_refunds_by_hand`, `20270101000000_charges_by_hand`, `20270101120000_files_by_hand`, `20270102000000_payments_by_lease`, `20270103000000_repairs_by_hand`, `20270104000000_people_by_hand` and `20270105000000_applications_by_hand`.
 
 ### Tenants who have a lease already

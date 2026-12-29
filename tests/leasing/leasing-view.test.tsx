@@ -500,6 +500,22 @@ describe('inviting somebody', () => {
     await waitFor(() => expect(part('Invited', '1B')).toEqual(['Priya RamanNot sent']));
   });
 
+  it('shows how far each of them is', () => {
+    const invited = [
+      invitedAs('ada', { sent: '2026-10-19' }),
+      invitedAs('ben', { asked: true, sent: '2026-10-18' }),
+      invitedAs('cleo', { state: 'unsent', sent: null }),
+      invitedAs('dan', { state: 'failed' }),
+      invitedAs('eve', { state: 'unknown' }),
+      invitedAs('finn', { state: 'expired' }),
+    ];
+    show('/leasing?home=1b', leasing([toFill('1b', { invited })]));
+    expect(part('Invited', '1B')).toEqual([
+      ...['Ada LeeSent Oct 19', 'Ben LeeFrom listing Oct 18', 'Cleo LeeNot sent'],
+      ...['Dan LeeEmail failed', 'Eve LeeEmail unconfirmed', 'Finn LeeExpired'],
+    ]);
+  });
+
   it('says why it can’t be done', async () => {
     show('/leasing?home=1b', { ...all, noInvites: 'Links to apply aren’t set up on this server.' });
     await userEvent.click(beside('1B').getByRole('button', { name: 'Invite' }));

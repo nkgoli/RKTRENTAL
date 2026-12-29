@@ -156,6 +156,8 @@ describe('a report that was made elsewhere', () => {
     expect(['Credit score', 'Background', 'Report date'].map(input)).toEqual([
       ...['688', 'clear', '2026-12-20'],
     ]);
+    // They have agreed to it already.
+    expect(dialog.queryByRole('checkbox')).toBeNull();
     mocks.report.mockResolvedValueOnce({ problems: { madeOn: 'This date is in the future.' } });
     await pressButton('Save');
     expect(await dialog.findByText('This date is in the future.')).toBeTruthy();

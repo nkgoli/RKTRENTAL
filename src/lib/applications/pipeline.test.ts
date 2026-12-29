@@ -94,11 +94,13 @@ describe('invitation delivery state', () => {
     expect(invitationDeliveryState(row, { generation: 2, status: 'ACCEPTED' }, now).label).toBe(
       'Emailed',
     );
-    expect(invitationDeliveryState(row, { generation: 2, status: 'FAILED' }, now).key).toBe(
-      'failed',
-    );
-    expect(invitationDeliveryState(row, { generation: 2, status: 'UNCERTAIN' }, now).key).toBe(
-      'uncertain',
+    expect(invitationDeliveryState(row, { generation: 2, status: 'FAILED' }, now)).toMatchObject({
+      key: 'failed',
+      label: 'Email failed',
+    });
+    // Nobody says that it failed when nobody knows.
+    expect(invitationDeliveryState(row, { generation: 2, status: 'UNCERTAIN' }, now)).toMatchObject(
+      { key: 'uncertain', label: 'Email unconfirmed' },
     );
     expect(invitationDeliveryState(row, { generation: 2, status: 'SENDING' }, now).key).toBe(
       'uncertain',

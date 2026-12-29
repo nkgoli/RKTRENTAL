@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import ApplicationsPage from '@/app/(manager)/applications/page';
 import { ToastProvider } from '@/components/ui';
 import { ApplicationsPanel } from '@/components/workspace/panels/leasing/ApplicationsPanel';
@@ -18,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   invitationCount: vi.fn(),
   rules: vi.fn(),
   mail: vi.fn(),
+  header: vi.fn(),
 }));
 vi.mock('@/lib/db/client', () => ({
   db: {
@@ -38,7 +40,12 @@ vi.mock('@/lib/auth/access', () => ({
 }));
 vi.mock('@/lib/integrations/service', () => ({ loadIntegrations: mocks.integrations }));
 vi.mock('@/components/workspace/ScopeLine', () => ({ ScopeLine: () => null }));
-vi.mock('@/components/shell/PageHeader', () => ({ PageHeader: () => null }));
+vi.mock('@/components/shell/PageHeader', () => ({
+  PageHeader: (props: object) => {
+    mocks.header(props);
+    return null;
+  },
+}));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: vi.fn() }),
   usePathname: () => '/applications',
@@ -207,6 +214,62 @@ describe('light application review preserves eligibility and context', () => {
     expect(button('More about Nina Park')).toBeTruthy();
   });
 
+  it('has a way to write one down that came on paper', async () => {
+    mocks.findMany.mockResolvedValue([]);
+    await show();
+    const { actions } = mocks.header.mock.lastCall![0];
+    expect(actions).toContainEqual({ label: 'Add application', href: '#add-application' });
+  });
+
+  it('finds those who have withdrawn', async () => {
+    mocks.findMany.mockResolvedValue([]);
+    await show({ status: 'WITHDRAWN' });
+    const filter = screen.getByLabelText<HTMLSelectElement>('Filter by status');
+    expect(filter.selectedOptions[0].textContent).toBe('Withdrawn');
+    expect(mocks.findMany.mock.calls[0][0].where).toMatchObject({ status: 'WITHDRAWN' });
+  });
+
+  /** What is said before something is done about them. */
+  const asked = async (entry: string) => {
+    await userEvent.click(button('More about Nina Park'));
+    await userEvent.click(button(entry));
+    return screen.getByRole('dialog').querySelector('.dialog-description')!.textContent;
+  };
+
+  it('says what somebody knows who was declined, before that is taken back', async () => {
+    mocks.findMany.mockResolvedValue([{ ...application(), status: 'DECLINED' }]);
+    await show({ applicant: 'app' });
+    expect(await asked('Reopen')).toBe('They get no email.');
+    cleanup();
+    const letter: Letter = {
+      ...{ to: 'Nina Park', home: 'Maple Court · Unit 3A', state: 'TX', from: 'Harbor Homes' },
+      ...{ reasons: ['income'], other: '', company: null, score: null },
+      short: { incomeTimes: 3, credit: null },
+    };
+    mocks.findMany.mockResolvedValue([
+      { ...application(), status: 'DECLINED', declineLetter: letter },
+    ]);
+    mocks.mail.mockResolvedValue([
+      {
+        ...{ id: 'm1', status: 'ACCEPTED', sentAt: new Date(), errorCode: null },
+        recipient: 'nina@example.com',
+      },
+    ]);
+    await show({ applicant: 'app' });
+    expect(await asked('Reopen')).toBe('They were emailed that they were declined. Let them know.');
+  });
+
+  it('says what stays of somebody who is a tenant already', async () => {
+    const approved = { ...application(), status: 'APPROVED', promotedTenantId: null };
+    mocks.findMany.mockResolvedValue([approved]);
+    await show({ applicant: 'app' });
+    expect(await asked('Undo approval')).toBe('They get no email.');
+    cleanup();
+    mocks.findMany.mockResolvedValue([{ ...approved, promotedTenantId: 'nina' }]);
+    await show({ applicant: 'app' });
+    expect(await asked('Undo approval')).toBe('They get no email. Nina Park stays in Tenants.');
+  });
+
   it('asks nothing more of somebody who has withdrawn', async () => {
     const decidedAt = new Date('2026-12-20T10:00:00.000Z');
     mocks.findMany.mockResolvedValue([{ ...application(), status: 'WITHDRAWN', decidedAt }]);
@@ -316,6 +379,14 @@ describe('light application review preserves eligibility and context', () => {
 });
 
 describe('property applicants', () => {
+  it('shows somebody from paper by their name alone', async () => {
+    mocks.findMany.mockResolvedValue([{ ...application(), applicantEmail: null }]);
+    render(await ApplicationsPanel({ organizationId: 'org', scope: { propertyId: 'property' } }));
+    const link = screen.getByRole('link', { name: 'Nina Park' });
+    expect(link.title).toMatch(/^applied /);
+    expect(link.querySelector('small')).toBeNull();
+  });
+
   it('shows archived-only recovery and keeps unit context on the toggle', async () => {
     mocks.findMany.mockResolvedValue([
       {

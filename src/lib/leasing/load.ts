@@ -172,6 +172,7 @@ export async function loadLeasing(
         id: true,
         unitId: true,
         applicantName: true,
+        draftName: true,
         createdBy: true,
         createdAt: true,
         submittedAt: true,
@@ -242,7 +243,7 @@ export async function loadLeasing(
             const attempt = row.attempts.find(({ generation }) => generation === row.generation);
             return {
               id: row.id,
-              name: row.applicantName,
+              name: row.draftName ?? row.applicantName,
               asked: row.createdBy === FROM_LISTING,
               state: INVITED[invitationDeliveryState(row, attempt, now).key],
               sent: attempt ? day(attempt.createdAt) : null,

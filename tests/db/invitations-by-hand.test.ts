@@ -6,7 +6,9 @@ import { parseApplication } from '@/lib/applications/fields';
 import { invitationLink } from '@/lib/applications/invitation-policy';
 import {
   completeInvitation,
+  createInvitation,
   getApplicantInvitation,
+  getManagerInvitation,
   manageInvitation,
   type Manager,
 } from '@/lib/applications/invitations';
@@ -366,10 +368,12 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('invitations by hand (Po
   });
 
   describe('somebody asked once more', () => {
-    /** They applied with their first invitation. */
+    /** They applied with their first invitation, after they had saved it once. */
     const apply = async (h: Office) => {
       const id = await h.invite();
-      const { application } = await h.fill(await h.token(id));
+      const secret = await h.token(id);
+      await h.fill(secret, 'save');
+      const { application } = await h.fill(secret);
       await h.wait();
       return { id, application: application! };
     };
@@ -383,7 +387,8 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('invitations by hand (Po
       expect(await h.opens(old)).toBe(false);
       const row = await h.see(id);
       expect(row).toMatchObject({
-        ...{ applicationId: null, submittedAt: null, draft: null, draftName: null },
+        ...{ applicationId: null, submittedAt: null },
+        ...{ draft: null, draftName: null, draftSavedAt: null },
         ...{ applicantName: 'Elena Varga', generation: before.generation + 1 },
       });
       expect(row.createdAt.getTime()).toBeGreaterThan(before.createdAt.getTime());
@@ -438,6 +443,38 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('invitations by hand (Po
       if (!facts.ok) throw new Error(JSON.stringify(facts.problems));
       const options = { client: h.client, now: h.now };
       await changeApplication(h.organizationId, application, facts.data, options);
+      // The page of their invitation leads to where it is now.
+      expect(await getManagerInvitation(h.actor, id, h.client)).toMatchObject({
+        unitId: h.unit.id,
+        application: {
+          ...{ id: application, unitId: h.otherUnit.id },
+          unit: { propertyId: h.property.id },
+        },
+      });
+      await beginsAgain(h, id, application);
+    });
+
+    test('can apply again once somebody else has lived there, but not before', async (h) => {
+      const { client, organizationId, unit } = h;
+      const lived = (from: number, to: number) =>
+        client.lease.create({
+          data: {
+            ...{ organizationId, unitId: unit.id, status: 'ENDED', monthlyRent: 1500, deposit: 0 },
+            ...{ startDate: new Date(Date.now() - from * 86_400_000) },
+            endDate: new Date(Date.now() - to * 86_400_000),
+          },
+        });
+      await lived(700, 400);
+      const { id, application } = await apply(h);
+      await client.application.update({
+        where: { id: application },
+        data: { status: 'APPROVED', decidedAt: h.now, decidedBy: 'manager' },
+      });
+      await expect(h.invite()).rejects.toBeInstanceOf(AppliedError);
+      // They were chosen a year ago, moved in and have moved out since.
+      const past = { createdAt: new Date(Date.now() - 380 * 86_400_000) };
+      await client.applicationInvitation.update({ where: { id }, data: past });
+      await lived(370, 10);
       await beginsAgain(h, id, application);
     });
 
@@ -500,6 +537,40 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('invitations by hand (Po
       expect(answer).toEqual([undefined, DEAD.message]);
       const { organizationId } = h;
       expect(await prisma.application.count({ where: { organizationId } })).toBe(0);
+    });
+
+    together('can’t hand in what is for somebody else now', async (h) => {
+      const id = await h.invite();
+      const form = h.filled(await h.token(id), 'submit');
+      const email = `right-${randomUUID()}@example.test`;
+      const answer = await whileOpen(
+        prisma,
+        (tx) => h.correct(id, { email }, h.actor, inside(tx)),
+        () => refusal(completeInvitation(form, other)),
+      );
+      expect(answer).toEqual([undefined, DEAD.message]);
+      expect(await h.see(id)).toMatchObject({ applicantEmail: email, applicationId: null });
+    });
+
+    together('ask the same person once', async (h) => {
+      const { name: fullName, email, unitId } = h.elena;
+      const ask = (client: PrismaClient) =>
+        createInvitation(
+          h.actor,
+          { fullName, email, unitId, propertyId: h.property.id, requestKey: randomUUID() },
+          client,
+          env,
+        );
+      let first = '';
+      const second = await whileOpen(
+        prisma,
+        async (tx) => {
+          first = (await ask(inside(tx))).id;
+        },
+        () => ask(other),
+      );
+      expect(second.id).toBe(first);
+      expect(await h.all()).toHaveLength(1);
     });
 
     together('can’t take back what has just been handed in', async (h) => {

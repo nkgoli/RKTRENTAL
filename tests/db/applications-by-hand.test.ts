@@ -21,6 +21,7 @@ import type { OpenChannel } from '@/lib/mail/channel';
 import type { ReminderTransport } from '@/lib/notifications/reminder-transport';
 import { decline, declining, letterKey, letterTo, sendLetter } from '@/lib/screening/decline';
 import { canOrderReport, orderReport, recordReport, removeReport } from '@/lib/screening/review';
+import { MockScreeningProvider } from '@/lib/providers/mock';
 import { manager } from '../support/team';
 import { applied } from './applied';
 import { d } from './landlord';
@@ -262,6 +263,22 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('applications by hand (P
       });
     });
 
+    test('is measured by the asking rent, or by the market’s where there is none', async (h) => {
+      await saveRules(h.organizationId, { incomeTimes: 3, credit: null }, h.client);
+      const id = await h.apply();
+      await h.report(id, { income: '4500.00' });
+      await h.choose(id);
+      const rents = async (listedRent: string | null, marketRent: string) => {
+        const data = { listedRent, marketRent };
+        await h.client.unit.update({ where: { id: h.unit.id }, data });
+        await h.change(id, { income: '4500' });
+        return (await h.see(id)).decisionReason;
+      };
+      expect(await rents('1500', '1900')).toBe('criteria-met');
+      expect(await rents(null, '1900')).toBe('criteria-exception');
+      expect(await rents(null, '1500')).toBe('criteria-met');
+    });
+
     test('goes to another home with whoever applied with them', async (h) => {
       await saveRules(h.organizationId, { incomeTimes: 3, credit: null }, h.client);
       const [elena, ivo, mei] = [await h.apply(), await h.apply(), await h.apply()];
@@ -382,6 +399,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('applications by hand (P
         await h.apply(),
       ];
       const household = await h.group(chosen, beside);
+      const alone = await h.group(screened);
       for (const id of [chosen, beside]) {
         await h.report(id, { income: '2500.00' });
         await h.choose(id);
@@ -402,6 +420,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('applications by hand (P
       // The one beside them earns too little alone, and speaks for both.
       expect(await h.see(beside)).toMatchObject({ decisionReason: 'criteria-exception' });
       expect(await household()).toMatchObject({ status: 'APPROVED' });
+      expect(await alone()).toMatchObject({ status: 'WITHDRAWN' });
       expect(await h.mails()).toEqual([]);
       // A second press changes nothing.
       await h.withdraw(asked, minutes(9));
@@ -413,6 +432,29 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('applications by hand (P
       await h.decline(id, false);
       await expect(h.withdraw(id)).rejects.toMatchObject(DECIDED);
       expect(await h.see(id)).toMatchObject({ status: 'DECLINED' });
+    });
+
+    test('stays out when a report on them arrives after that', async (h) => {
+      const { client, organizationId } = h;
+      const id = await h.apply();
+      await client.screeningConsent.create({
+        data: {
+          ...{ organizationId, applicationId: id, provider: 'mock', consentVersion: '1' },
+          consentedAt: now,
+        },
+      });
+      const asking = vi
+        .spyOn(MockScreeningProvider.prototype, 'request')
+        .mockImplementationOnce(async () => {
+          await h.withdraw(id);
+          return { id: `report-${id}`, status: 'pending' };
+        });
+      await orderReport(organizationId, id, client);
+      expect(asking).toHaveBeenCalledTimes(1);
+      asking.mockRestore();
+      expect(await h.see(id)).toMatchObject({
+        ...{ status: 'WITHDRAWN', decidedAt: now, reports: [{ status: 'pending' }] },
+      });
     });
 
     test('can’t be chosen, screened or declined', async (h) => {
@@ -456,6 +498,16 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('applications by hand (P
         email: null,
         phone: '512-555-0177',
       });
+    });
+
+    test('isn’t somebody with a wrong one, who becomes no tenant', async (h) => {
+      const id = await h.apply({ applicantEmail: 'elena.example.test' });
+      await h.report(id);
+      await h.choose(id);
+      await expect(promoteApplication(h.actor, id, {}, h.client)).rejects.toMatchObject({
+        message: 'This application needs a valid applicant name and email before promotion.',
+      });
+      expect(await h.see(id)).toMatchObject({ status: 'APPROVED', promotedTenantId: null });
     });
 
     test('is declined without an email, which goes to those beside them', async (h) => {
@@ -538,6 +590,24 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('applications by hand (P
       expect(await h.see(ids.REVIEW)).toMatchObject({ status: 'APPROVED', decidedAt: now });
     });
 
+    test('stands where the last of several reports has it', async (h) => {
+      const { client, organizationId } = h;
+      const id = await h.apply();
+      for (const [status, away] of [
+        ['pending', -30],
+        ['complete', -60],
+      ] as const)
+        await client.screeningReport.create({
+          data: {
+            ...{ organizationId, applicationId: id, provider: 'mock', status, summary: {} },
+            ...{ providerReference: randomUUID(), createdAt: minutes(away) },
+          },
+        });
+      await h.withdraw(id);
+      await h.reopen(id);
+      expect(await h.see(id)).toMatchObject({ status: 'SCREENING' });
+    });
+
     test('keeps the letter that went out, and can end with another one', async (h) => {
       const id = await h.apply({ applicantEmail: 'elena@example.test' });
       await h.report(id);
@@ -558,6 +628,14 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('applications by hand (P
       const keys = (await h.mails()).map(({ eventKey }) => eventKey);
       expect(keys.toSorted()).toEqual([letterKey(id), `${letterKey(id)}:${first.id}`]);
       expect(await h.letter(id)).toMatchObject({ mail: { state: 'sent' }, told: true });
+    });
+
+    test('leaves the letters to everybody else as they are', async (h) => {
+      const [id, beside] = [await h.apply(), await h.apply()];
+      for (const one of [id, beside]) await h.decline(one);
+      await h.reopen(id);
+      expect(await h.letter(beside)).toMatchObject({ mail: { state: 'sent' }, told: true });
+      expect((await h.mails()).map(({ eventKey }) => eventKey)).toContain(letterKey(beside));
     });
   });
 
@@ -677,6 +755,10 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('applications by hand (P
       expect(await made()).toEqual([noon, { creditScore: 688 }]);
       await write('2026-12-28');
       expect(await made()).toEqual([now, { creditScore: 700 }]);
+      // Put right later on the same day, too.
+      const later = { client: h.client, now: minutes(90) };
+      await recordReport(h.actor, id, { ...facts, credit: 712, madeOn: '2026-12-28' }, later);
+      expect(await made()).toEqual([now, { creditScore: 712 }]);
     });
 
     test('is written beside one of a provider’s, not over it', async (h) => {
@@ -718,6 +800,12 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('applications by hand (P
         ...{ status: 'REVIEW', reports: [{}], consents: [{}] },
       });
       expect(await household()).toMatchObject({ status: 'REVIEW' });
+      const single = await h.apply();
+      const alone = await h.group(single);
+      await h.report(single);
+      expect(await alone()).toMatchObject({ status: 'REVIEW' });
+      await removeReport(organizationId, single, { client });
+      expect(await alone()).toMatchObject({ status: 'SUBMITTED' });
       await h.choose(beside);
       await expect(removeReport(organizationId, beside, { client })).rejects.toMatchObject(DECIDED);
       await expect(removeReport('another', beside, { client })).rejects.toMatchObject({

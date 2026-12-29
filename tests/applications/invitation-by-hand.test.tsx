@@ -138,6 +138,10 @@ describe('an invitation is put right', () => {
     expect(await within(dialog()).findByText(clash)).toBeTruthy();
     await waitFor(() => expect(document.activeElement).toBe(field('Email')));
     expect(field('Email').value).toBe('beside@example.test');
+    mocks.save.mockResolvedValueOnce({ problems: { home: 'Choose a home.' } });
+    await pressButton('Save', dialog());
+    expect(await within(dialog()).findByText('Choose a home.')).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(home()));
     const used = 'This application has already been submitted.';
     mocks.save.mockResolvedValueOnce({ problems: {}, message: used });
     await pressButton('Save', dialog());

@@ -115,7 +115,6 @@ export const correctInvite = async (
   { client = db, env = process.env }: Pick<Options, 'client' | 'env'> = {},
 ): Promise<boolean> => {
   const corrected = { ...parse(person), unitId: person.unitId };
-  if (!person.unitId) throw new InviteError('Choose a home.', 'home');
   return told(() => correctInvitation(invitedBy(actor), id, corrected, client, env));
 };
 

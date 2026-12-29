@@ -192,7 +192,11 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - A reminder says who didn’t get it and why, and stays open for them. One that failed for one of two tenants said **Reminder sent**, and Homes and Today counted one as sent when nobody knew whether it had arrived.
 - When the balance changes while a reminder is being written, it is written anew before it goes out. In a home’s panel the old amount went out.
 - The suggested reminder is shorter and signed with your company’s name, and an answer goes to whoever sent it. It was signed **RocketRental**, and had neither a name of yours as its sender nor an address to answer to.
-- New migrations `20261228180000_undo_endings`, `20261229000000_rent_steps`, `20261230000000_people_on_a_lease`, `20261231000000_payouts_by_hand`, `20261231120000_refunds_by_hand`, `20270101000000_charges_by_hand`, `20270101120000_files_by_hand`, `20270102000000_payments_by_lease`, `20270103000000_repairs_by_hand`, `20270104000000_people_by_hand`, `20270105000000_applications_by_hand`, `20270106000000_own_email` and `20270107000000_reminders_again`.
+- An offer of a new lease can be withdrawn under **⋯** in Leasing, with or without an email to the tenants. It stayed until another one took its place.
+- A yes to a new lease can be changed to a no, and either can be undone so that the tenants answer again. Only a no could be changed.
+- An offer made in person can be written down without an email.
+- What the tenants say to an offer stays in view while the next lease is a draft. A no that came in then wasn’t shown.
+- New migrations `20261228180000_undo_endings`, `20261229000000_rent_steps`, `20261230000000_people_on_a_lease`, `20261231000000_payouts_by_hand`, `20261231120000_refunds_by_hand`, `20270101000000_charges_by_hand`, `20270101120000_files_by_hand`, `20270102000000_payments_by_lease`, `20270103000000_repairs_by_hand`, `20270104000000_people_by_hand`, `20270105000000_applications_by_hand`, `20270106000000_own_email`, `20270107000000_reminders_again` and `20270108000000_offers_withdrawn`.
 
 ### Tenants who have a lease already
 

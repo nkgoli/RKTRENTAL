@@ -208,9 +208,10 @@ Labels (`Badge`) follow them: `success` is green, `info` blue, `danger` red, `wa
   is the reason the same for everybody.
 - `leaseForChosen` makes tenants of those who were chosen. Where somebody in the contacts has the same
   email address, it asks first whether that is them.
-- A `RenewalOffer` belongs to the lease that ends. The last one sent counts. Tenants answer it at
-  `/home#offer`; a manager can write their answer down and change it. `/leases/new?renew=<lease>`
-  takes the rent and the last day from an offer they agreed to.
+- A `RenewalOffer` belongs to the lease that ends. The last one sent counts; once that is withdrawn
+  (`withdrawnAt`), none does. Tenants answer it at `/home#offer`; a manager can write their answer
+  down, change it and undo it, but not over one that came in after the page was loaded (`seen`).
+  `/leases/new?renew=<lease>` takes the rent and the last day from an offer they agreed to.
 - The market rent comes from `src/lib/comps` and is loaded once a home is opened.
 
 ### Listings

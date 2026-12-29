@@ -54,7 +54,7 @@ export function useDeeds(
   const mailed = (what: 'Offer' | 'Reminder', { sent, test, problems }: OfferMails) => {
     if (sent.length) toast.success(`${what} ${test ? 'recorded, not sent' : 'sent'}`);
     // It stands without an email, too: they can be told in person.
-    else if (what === 'Offer') toast.success('Offer saved, not sent');
+    else if (what === 'Offer') toast.success(`Offer saved${problems.length ? ', not sent' : ''}`);
     for (const problem of problems) toast.error(problem);
   };
   return {
@@ -85,9 +85,14 @@ export function useDeeds(
           return reload();
         },
       ),
-    answer: ({ id }: Offer, answer: 'agreed' | 'declined') =>
-      run(id, () => answerOfferAction(id, answer), reload),
+    answer: ({ id, answer: seen }: Offer, answer: Offer['answer']) =>
+      run(id, () => answerOfferAction(id, answer, seen), reload),
     offered: (mails: OfferMails) => mailed('Offer', mails),
+    withdrawn: ({ sent, test, problems }: OfferMails) => {
+      const email = sent.length ? `, email ${test ? 'not sent' : 'sent'}` : '';
+      toast.success(`Offer withdrawn${email}`);
+      for (const problem of problems) toast.error(problem);
+    },
     close: (home: string) =>
       run(
         home,

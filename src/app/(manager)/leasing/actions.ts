@@ -1,5 +1,6 @@
 'use server';
 
+import type { OfferAnswer } from '@prisma/client';
 import { correctInvite, invitePerson, InviteError, withdrawInvite } from '@/lib/leasing/invite';
 import { requireArea } from '@/lib/auth/access';
 import {
@@ -23,6 +24,7 @@ import {
   saveRules,
   type SamePerson,
 } from '@/lib/leasing/applicants';
+import type { Offer } from '@/lib/homes/types';
 import { loadLeasing } from '@/lib/leasing/load';
 import { loadMarket } from '@/lib/leasing/market';
 import {
@@ -30,6 +32,7 @@ import {
   OfferError,
   remindOffer,
   sendOffer,
+  withdrawOffer,
   type OfferMails,
 } from '@/lib/leasing/offers';
 import type { Leasing, Market } from '@/lib/leasing/types';
@@ -349,7 +352,10 @@ export async function sendOfferAction(
   data: FormData,
 ): Promise<Mailed | Refused<OfferField>> {
   const session = await requireArea('LEASING');
-  const terms = { rent: text(data, 'rent'), until: text(data, 'until') };
+  const terms = {
+    ...{ rent: text(data, 'rent'), until: text(data, 'until') },
+    email: text(data, 'email') === 'on',
+  };
   try {
     const mails = await sendOffer(session, String(leaseId), terms, await sessionChannel(session));
     return { saved: true, mails };
@@ -370,15 +376,36 @@ export async function remindOfferAction(offerId: string): Promise<Mailed | Refus
   }
 }
 
-/** What the tenants told the manager. */
+const answerOf = (answer: Offer['answer']): OfferAnswer | null =>
+  answer === 'agreed' ? 'AGREED' : answer === 'declined' ? 'DECLINED' : null;
+
+/** What the tenants told the manager, or that they haven't answered after all. */
 export async function answerOfferAction(
   offerId: string,
-  answer: 'agreed' | 'declined',
+  answer: Offer['answer'],
+  /** What the manager saw as their answer until now. */
+  seen: Offer['answer'],
 ): Promise<{ saved: true } | Refused> {
   const session = await requireArea('LEASING');
   try {
-    await answerOffer(session, String(offerId), answer === 'agreed' ? 'AGREED' : 'DECLINED');
+    await answerOffer(session, String(offerId), answerOf(answer), { seen: answerOf(seen) });
     return { saved: true };
+  } catch (error) {
+    return refused(error);
+  }
+}
+
+/** Takes an offer back. */
+export async function withdrawOfferAction(
+  offerId: string,
+  seen: Offer['answer'],
+  data: FormData,
+): Promise<Mailed | Refused> {
+  const session = await requireArea('LEASING');
+  const how = { seen: answerOf(seen), email: text(data, 'email') === 'on' };
+  try {
+    const mails = await withdrawOffer(session, String(offerId), how, await sessionChannel(session));
+    return { saved: true, mails };
   } catch (error) {
     return refused(error);
   }

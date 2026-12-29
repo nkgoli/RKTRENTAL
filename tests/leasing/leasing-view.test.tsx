@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   offer: vi.fn(),
   remind: vi.fn(),
   answer: vi.fn(),
+  withdraw: vi.fn(),
   apply: vi.fn(),
   declineForm: vi.fn(),
   decline: vi.fn(),
@@ -35,6 +36,7 @@ vi.mock('@/app/(manager)/leasing/actions', () => ({
   sendOfferAction: mocks.offer,
   remindOfferAction: mocks.remind,
   answerOfferAction: mocks.answer,
+  withdrawOfferAction: mocks.withdraw,
   saveApplicationAction: mocks.apply,
   declineFormAction: mocks.declineForm,
   declineAction: mocks.decline,
@@ -217,24 +219,27 @@ describe('Leasing', () => {
     ]);
     expect(lets('2A', toRenew('2a', { offer: offer() }))).toEqual([
       ['Agreed', 'Declined'],
-      ['Remind', 'Change offer', 'Write lease', 'Moving out', 'Details'],
+      ['Remind', 'Change offer', 'Withdraw offer', 'Write lease', 'Moving out', 'Details'],
     ]);
     expect(lets('2A', toRenew('2a', { offer: offer({ reminded: TODAY }) }))[1]).toEqual([
-      ...['Change offer', 'Write lease', 'Moving out', 'Details'],
+      ...['Change offer', 'Withdraw offer', 'Write lease', 'Moving out', 'Details'],
     ]);
     const answered = (answer: 'agreed' | 'declined') => offer({ answer, answered: TODAY });
     expect(lets('2A', toRenew('2a', { offer: answered('agreed') }))).toEqual([
       ['Write lease'],
-      ['Change offer', 'Moving out', 'Details'],
+      ['Change offer', 'Declined', 'Undo answer', 'Withdraw offer', 'Moving out', 'Details'],
     ]);
     expect(lets('2A', toRenew('2a', { offer: answered('declined') }))).toEqual([
       ['Offer again', 'Moving out'],
-      ['Agreed', 'Write lease', 'Details'],
+      ['Agreed', 'Undo answer', 'Withdraw offer', 'Write lease', 'Details'],
     ]);
-    expect(lets('2A', toRenew('2a', { paper: paper({ state: 'sent' }) }))).toEqual([
-      ['Open lease'],
-      ['Moving out', 'Details'],
-    ]);
+    const more = (state: 'draft' | 'sent', given: ReturnType<typeof offer> | null) =>
+      lets('2A', toRenew('2a', { paper: paper({ state }), offer: given }));
+    const open = [['Open lease'], ['Moving out', 'Details']];
+    expect(more('draft', null)).toEqual(open);
+    expect(more('draft', offer())[1]).toEqual(['Withdraw offer', 'Moving out', 'Details']);
+    // They have the lease itself in front of them by then.
+    expect(more('sent', offer())).toEqual(open);
   });
 });
 
@@ -578,7 +583,8 @@ describe('a new lease for those who live there', () => {
     );
     await pressButton('Send offer');
     expect(await screen.findByText('Offer sent')).toBeTruthy();
-    expect(sent(mocks.offer)).toEqual(['l-2a', { rent: '1,895', until: '2028-01-31' }]);
+    const terms = { rent: '1,895', until: '2028-01-31' };
+    expect(sent(mocks.offer)).toEqual(['l-2a', { ...terms, email: 'on' }]);
     await waitFor(() =>
       expect(part('Offer', '2A')).toEqual(['New rent$1,895', 'UntilJan 31, 2028']),
     );
@@ -594,6 +600,19 @@ describe('a new lease for those who live there', () => {
     await pressButton('Send offer');
     expect(await screen.findByText('Offer saved, not sent')).toBeTruthy();
     expect(screen.getByText('Alex Rivera has no email address.')).toBeTruthy();
+  });
+
+  it('is only written down when it was made in person', async () => {
+    show('/leasing?home=2a');
+    const tick = beside('2A').getByRole<HTMLInputElement>('checkbox', {
+      name: 'Email Alex Rivera',
+    });
+    expect(tick.checked).toBe(true);
+    await userEvent.click(tick);
+    mocks.offer.mockResolvedValue({ saved: true, mails: told() });
+    await pressButton('Save offer');
+    await screen.findByText('Offer saved');
+    expect(sent(mocks.offer)).toEqual(['l-2a', { rent: '1,850', until: '2028-01-31' }]);
   });
 
   it('is reminded of from the list, once a day', async () => {
@@ -619,13 +638,118 @@ describe('a new lease for those who live there', () => {
     const no = offer({ answer: 'declined', answered: TODAY });
     mocks.load.mockResolvedValue(leasing([toRenew('2b', { offer: no })]));
     await userEvent.click(beside('2B').getByRole('button', { name: 'Declined' }));
-    expect(sent(mocks.answer)).toEqual(['o1', 'declined']);
+    expect(sent(mocks.answer)).toEqual(['o1', 'declined', null]);
     await userEvent.click(await beside('2B').findByRole('button', { name: 'Offer again' }));
     // As it was offered before.
     expect(beside('2B').getByLabelText<HTMLInputElement>('New rent').value).toBe('1,880');
     expect(beside('2B').getByLabelText<HTMLInputElement>('Until').value).toBe('2028-01-31');
+    // Each time the button is gone, so the keyboard goes on from the top of the panel.
+    await waitFor(() => expect(document.activeElement).toBe(box('2B').firstElementChild));
     await userEvent.click(beside('2B').getByRole('button', { name: 'Cancel' }));
     expect(beside('2B').getByRole('button', { name: 'Offer again' })).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(box('2B').firstElementChild));
+  });
+
+  /** Picks something from the panel's menu. */
+  const pick = async (name: string) => {
+    await userEvent.click(box('2B').querySelector('summary')!);
+    await userEvent.click(beside('2B').getByRole('button', { name }));
+  };
+  const agreed = offer({ answer: 'agreed', answered: '2026-12-23' });
+
+  it('has its answer put right, or taken back', async () => {
+    show('/leasing?home=2b', leasing([toRenew('2b', { offer: agreed })]));
+    mocks.answer.mockResolvedValue({ saved: true });
+    const no = { answer: 'declined', answered: TODAY } as const;
+    mocks.load.mockResolvedValueOnce(leasing([toRenew('2b', { offer: offer(no) })]));
+    await pick('Declined');
+    await beside('2B').findByRole('button', { name: 'Offer again' });
+    mocks.load.mockResolvedValueOnce(leasing([toRenew('2b', { offer: offer() })]));
+    await pick('Undo answer');
+    await beside('2B').findByRole('button', { name: 'Agreed' });
+    expect(mocks.answer.mock.calls).toEqual([
+      ['o1', 'declined', 'agreed'],
+      ['o1', null, 'declined'],
+    ]);
+
+    // They were quicker.
+    mocks.answer.mockResolvedValue({ problems: {}, message: 'Their answer has changed.' });
+    mocks.load.mockResolvedValueOnce(leasing([toRenew('2b', { offer: agreed })]));
+    await userEvent.click(beside('2B').getByRole('button', { name: 'Declined' }));
+    await screen.findByText('Their answer has changed.');
+    await beside('2B').findByRole('link', { name: 'Write lease' });
+    // The button is gone, so the keyboard goes on from the top of the panel.
+    await waitFor(() => expect(document.activeElement).toBe(box('2B').firstElementChild));
+  });
+
+  it('is withdrawn, and they are told if the manager wants it', async () => {
+    show('/leasing?home=2b', leasing([toRenew('2b', { offer: agreed })]));
+    const ask = () => screen.findByRole('dialog', { name: 'Withdraw the offer?' });
+    await pick('Withdraw offer');
+    let dialog = within(await ask());
+    expect(dialog.getByText('They agreed Dec 23.')).toBeTruthy();
+    const tick = () =>
+      dialog.getByRole<HTMLInputElement>('checkbox', { name: 'Email Alex Rivera' });
+    expect(tick().checked).toBe(true);
+    mocks.withdraw.mockRejectedValueOnce(new Error('offline'));
+    await userEvent.click(dialog.getByRole('button', { name: 'Withdraw offer' }));
+    await dialog.findByText('The offer could not be withdrawn. Try again.');
+    expect(sent(mocks.withdraw)).toEqual(['o1', 'agreed', { email: 'on' }]);
+    await userEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(box('2B').querySelector('summary'));
+
+    await pick('Withdraw offer');
+    dialog = within(await ask());
+    await userEvent.click(tick());
+    mocks.withdraw.mockResolvedValueOnce({ saved: true, mails: told() });
+    mocks.load.mockResolvedValue(leasing([toRenew('2b')]));
+    await userEvent.click(dialog.getByRole('button', { name: 'Withdraw offer' }));
+    await screen.findByText('Offer withdrawn');
+    expect(sent(mocks.withdraw)).toEqual(['o1', 'agreed', {}]);
+    // The next one can be written at once.
+    const rent = await beside('2B').findByLabelText<HTMLInputElement>('New rent');
+    await waitFor(() => expect(document.activeElement).toBe(box('2B').firstElementChild));
+    expect(rent.value).toBe('1,880');
+  });
+
+  it.each([
+    [{ ...told('Alex Rivera'), test: true }, 'Offer withdrawn, email not sent'],
+    [told('Alex Rivera'), 'Offer withdrawn, email sent'],
+    [{ ...told(), problems: ['Email isn’t set up.'] }, 'Email isn’t set up.'],
+  ])('says who was told that it is withdrawn (%#)', async (mails, words) => {
+    show('/leasing?home=2b', leasing([toRenew('2b', { offer: offer() })]));
+    await pick('Withdraw offer');
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.queryByText(/They agreed/)).toBeNull();
+    mocks.withdraw.mockResolvedValueOnce({ saved: true, mails });
+    mocks.load.mockResolvedValue(leasing([toRenew('2b')]));
+    await userEvent.click(dialog.getByRole('button', { name: 'Withdraw offer' }));
+    await screen.findByText(words);
+    expect(sent(mocks.withdraw)).toEqual(['o1', null, { email: 'on' }]);
+    // The menu stands elsewhere now.
+    await waitFor(() => expect(document.activeElement).toBe(box('2B').firstElementChild));
+  });
+
+  it('says nothing to those who declined it, unless it is asked to', async () => {
+    const no = offer({ answer: 'declined', answered: TODAY });
+    show('/leasing?home=2b', leasing([toRenew('2b', { offer: no })]));
+    await pick('Withdraw offer');
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.getByRole<HTMLInputElement>('checkbox').checked).toBe(false);
+  });
+
+  it('still counts while the next lease is a draft', () => {
+    const drafted = (given: ReturnType<typeof offer>, state: 'draft' | 'sent' = 'draft') => {
+      cleanup();
+      show('/leasing?home=2a', leasing([toRenew('2a', { paper: paper({ state }), offer: given })]));
+      return beside('2A').queryByRole('heading', { name: 'Offer' })?.parentElement!.textContent;
+    };
+    expect(drafted(offer({ answer: 'declined', answered: TODAY }))).toBe('OfferDeclined Dec 24');
+    expect(drafted(offer())).toBe('OfferSent Dec 22');
+    // Its terms are those of the draft.
+    expect(drafted(agreed)).toBeUndefined();
+    expect(drafted(offer(), 'sent')).toBeUndefined();
   });
 
   it('shows who lives there, and the lease that comes next', () => {

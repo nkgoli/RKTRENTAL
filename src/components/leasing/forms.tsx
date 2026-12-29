@@ -1,12 +1,14 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
+import { SaveDialog } from '@/app/(manager)/leases/SaveDialog';
 import {
   inviteAction,
   saveApplicationAction,
   saveReportAction,
   saveRulesAction,
   sendOfferAction,
+  withdrawOfferAction,
   type InviteField,
   type OfferField,
   type Refused,
@@ -14,8 +16,8 @@ import {
   type RuleField,
 } from '@/app/(manager)/leasing/actions';
 import type { ApplicationField } from '@/lib/applications/fields';
-import { monthEnd } from '@/lib/homes/look';
-import type { HomeLease } from '@/lib/homes/types';
+import { monthEnd, shortDay } from '@/lib/homes/look';
+import type { HomeLease, Offer } from '@/lib/homes/types';
 import { endOptionDates } from '@/lib/lease-create/validation';
 import type { SamePerson } from '@/lib/leasing/applicants';
 import type { OfferMails } from '@/lib/leasing/offers';
@@ -26,7 +28,7 @@ import { ApplicationFields } from '../applications/ApplicationFields';
 import { ReportFields } from '../applications/ReportFields';
 import look from '../look/look.module.css';
 import { useEntry } from '../look/useEntry';
-import { Alert, Field, Input, useToast } from '../ui';
+import { Alert, Check, Field, Input, useToast } from '../ui';
 import styles from './leasing.module.css';
 
 type Answered<Field extends string, Saved = { saved: true }> = Promise<Saved | Refused<Field>>;
@@ -275,6 +277,7 @@ export function ReportForm({ applicant, done, cancel }: Opened & { applicant: Ap
 /** The terms of a new lease for those who live there. */
 export function OfferForm({
   lease,
+  names,
   free,
   today,
   rent,
@@ -284,6 +287,8 @@ export function OfferForm({
   beside,
 }: {
   lease: HomeLease;
+  /** Those who live there. */
+  names: string;
   /** The first day after their lease. */
   free: string | null;
   today: string;
@@ -296,33 +301,86 @@ export function OfferForm({
 }) {
   // A year, unless they were offered another day before.
   const until = lease.offer?.until ?? (free ? endOptionDates(free).fullYear : monthEnd(today, 12));
+  // One that was made in person is only written down.
+  const [emailed, setEmailed] = useState(true);
   return (
     <SaveForm<OfferField, { saved: true; mails: OfferMails }>
       noun="offer"
-      verb="Send offer"
+      verb={emailed ? 'Send offer' : 'Save offer'}
       onSave={(data) => sendOfferAction(lease.id, data)}
       onSaved={({ mails }) => sent(mails)}
       cancel={cancel}
       beside={beside}
     >
       {(problems) => (
-        <div className={look.two}>
-          <Field label="New rent" error={problems.rent}>
-            <Input
-              name="rent"
-              inputMode="decimal"
-              autoComplete="off"
-              value={rent}
-              onChange={({ target }) => setRent(target.value)}
-              required
-            />
-          </Field>
-          <Field label="Until" error={problems.until}>
-            <Input name="until" type="date" defaultValue={until} required />
-          </Field>
-        </div>
+        <>
+          <div className={look.two}>
+            <Field label="New rent" error={problems.rent}>
+              <Input
+                name="rent"
+                inputMode="decimal"
+                autoComplete="off"
+                value={rent}
+                onChange={({ target }) => setRent(target.value)}
+                required
+              />
+            </Field>
+            <Field label="Until" error={problems.until}>
+              <Input name="until" type="date" defaultValue={until} required />
+            </Field>
+          </div>
+          <Check
+            name="email"
+            label={`Email ${names}`}
+            checked={emailed}
+            onChange={({ target }) => setEmailed(target.checked)}
+          />
+        </>
       )}
     </SaveForm>
+  );
+}
+
+/** Asks before an offer is taken back, and whether they are to be told. */
+export function WithdrawOffer({
+  offer: { id, answer, answered },
+  names,
+  today,
+  done,
+  close,
+}: {
+  offer: Offer;
+  names: string;
+  today: string;
+  done: (mails: OfferMails) => unknown;
+  close: () => void;
+}) {
+  const { save, ...entry } = useEntry<object, { saved: true; mails: OfferMails }>({
+    noun: 'offer',
+    id,
+    onSave: async (_, data) => {
+      try {
+        return await withdrawOfferAction(id, answer, data);
+      } catch {
+        return { problems: {}, message: 'The offer could not be withdrawn. Try again.' };
+      }
+    },
+    onSaved: (_, { mails }) => done(mails),
+  });
+  return (
+    <SaveDialog
+      title="Withdraw the offer?"
+      description={answer === 'agreed' ? `They agreed ${shortDay(answered!, today)}.` : undefined}
+      size="sm"
+      verb="Withdraw offer"
+      busy="Withdrawing…"
+      tone="danger"
+      entry={entry}
+      save={save}
+      close={close}
+    >
+      <Check name="email" label={`Email ${names}`} defaultChecked={answer !== 'declined'} />
+    </SaveDialog>
   );
 }
 

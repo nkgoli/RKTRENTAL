@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from 'react';
 import { fullDay, movesOf, shortDay, usd } from '@/lib/homes/look';
 import type { Home, Offer } from '@/lib/homes/types';
+import { listText } from '@/lib/lease-create/format';
 import { parseMoney } from '@/lib/leases/core';
 import { toCents } from '@/lib/ledger/core';
 import type { SamePerson } from '@/lib/leasing/applicants';
@@ -22,6 +23,7 @@ import {
   ReportForm,
   RulesForm,
   SamePersonForm,
+  WithdrawOffer,
 } from './forms';
 import { Listing, Questions } from './Listing';
 import { ListingForm } from './ListingForm';
@@ -59,6 +61,7 @@ export function LeasingPanel({
   const { group, home, building, paper, applicants, invited, askCents, free, before } = opening;
   const { listing, questions } = opening;
   const { lease } = home;
+  const names = listText(home.people.map(({ name }) => name));
   const toast = useToast();
   const { declining, decline, dialog } = useDecline({
     reload,
@@ -70,8 +73,11 @@ export function LeasingPanel({
   const offering = !fills && !paper && lease && (!offer || form?.kind === 'offer') ? lease : null;
   const applicant = form?.kind === 'report' && applicants.find(({ id }) => id === form.applicant);
   const opened = { done: () => (setForm(null), reload()), cancel: () => setForm(null) };
+  const [withdrawing, setWithdrawing] = useState<Offer | null>(null);
   const step = !form
-    ? ''
+    ? offering
+      ? 'terms'
+      : (offer?.answer ?? '')
     : form.kind === 'report'
       ? `report ${form.applicant}`
       : form.kind === 'same'
@@ -93,11 +99,14 @@ export function LeasingPanel({
   const renew = { label: 'Write lease', href: `/leases/new?renew=${lease?.id}` };
   const leaving = { label: 'Moving out', href: movesOf(home) };
   const change = { label: 'Change offer', act: () => setForm({ kind: 'offer' }) };
+  const withdraw = { label: 'Withdraw offer', act: () => setWithdrawing(offer) };
   const { main, more } = ((): { main: Entry[]; more: Entry[] } => {
     if (paper)
       return {
         main: [{ label: 'Open lease', href: paperHref(paper) }],
-        more: fills ? [...signed, details] : [leaving, details],
+        more: fills
+          ? [...signed, details]
+          : [...(offer && paper.state === 'draft' ? [withdraw] : []), leaving, details],
       };
     if (fills) {
       const all = { label: 'Applications', href: applicantsHref(opening) };
@@ -114,20 +123,21 @@ export function LeasingPanel({
         : { main: [list, invite], more: [apply, write, ...signed, all, details] };
     }
     if (!offer) return { main: [], more: [renew, leaving, details] };
-    if (offer.answer === 'agreed') return { main: [renew], more: [change, leaving, details] };
+    const agreed = { label: 'Agreed', act: () => deeds.answer(offer, 'agreed') };
+    const declined = { label: 'Declined', act: () => deeds.answer(offer, 'declined') };
+    const undo = { label: 'Undo answer', act: () => deeds.answer(offer, null) };
+    if (offer.answer === 'agreed')
+      return { main: [renew], more: [change, declined, undo, withdraw, leaving, details] };
     if (offer.answer === 'declined')
       return {
         main: [{ ...change, label: 'Offer again' }, leaving],
-        more: [{ label: 'Agreed', act: () => deeds.answer(offer, 'agreed') }, renew, details],
+        more: [agreed, undo, withdraw, renew, details],
       };
     return {
-      main: [
-        { label: 'Agreed', act: () => deeds.answer(offer, 'agreed') },
-        { label: 'Declined', act: () => deeds.answer(offer, 'declined') },
-      ],
+      main: [agreed, declined],
       more: [
         ...(offer.reminded === today ? [] : [{ label: 'Remind', act: () => deeds.remind(offer) }]),
-        ...[change, renew, leaving, details],
+        ...[change, withdraw, renew, leaving, details],
       ],
     };
   })();
@@ -223,6 +233,19 @@ export function LeasingPanel({
         />
       )}
       {dialog}
+      {withdrawing && (
+        <WithdrawOffer
+          offer={withdrawing}
+          names={names}
+          today={today}
+          close={() => setWithdrawing(null)}
+          done={(mails) => {
+            setWithdrawing(null);
+            deeds.withdrawn(mails);
+            return reload();
+          }}
+        />
+      )}
       {!form && main.length > 0 && (
         <div className={cx(look.acts, home.leftOver && look.apart)}>
           {main.map(({ label, href, act }, index) => {
@@ -249,7 +272,12 @@ export function LeasingPanel({
       )}
       {fills ? paper && <NextLease paper={paper} today={today} /> : <Living home={home} />}
       {!fills && paper && <NextLease paper={paper} today={today} renews />}
-      {offer && !paper && !offering && <Offered offer={offer} today={today} />}
+      {offer &&
+        !offering &&
+        // What they say to it still counts while the lease is only a draft.
+        (!paper || (paper.state === 'draft' && offer.answer !== 'agreed')) && (
+          <Offered offer={offer} today={today} />
+        )}
       {questions.length > 0 && (
         <Questions
           questions={questions}
@@ -282,6 +310,7 @@ export function LeasingPanel({
       {offering && (
         <OfferForm
           lease={offering}
+          names={names}
           free={free}
           today={today}
           rent={rent}

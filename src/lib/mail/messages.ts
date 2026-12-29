@@ -818,6 +818,37 @@ export const offerMail = ({
   from,
 });
 
+/** The new lease somebody was offered is not to be had any more. */
+export const offerWithdrawnMail = ({
+  manager,
+  rent,
+  starts,
+  ends,
+  otherwise,
+  name,
+  place,
+  from,
+}: Omit<Parameters<typeof offerMail>[0], 'origin' | 'again'> & {
+  /** What becomes of the lease they have, as a sentence. */
+  otherwise: string;
+}): MailContent => ({
+  subject: `Offer withdrawn: new lease for ${place}`,
+  heading: 'Offer withdrawn',
+  name,
+  text: [
+    `${manager} has withdrawn the offer of this new lease. ${otherwise}`,
+    'Reply to this email if you have any questions.',
+  ],
+  facts: [
+    { label: 'Home', value: place },
+    { label: 'Rent', value: `${rent} a month` },
+    { label: 'Starts', value: dateText(starts) },
+    { label: 'Ends', value: dateText(ends) },
+  ],
+  mark: 'ends',
+  from,
+});
+
 /** A lease that is about to end. */
 export const leaseEndMail = ({
   ends,

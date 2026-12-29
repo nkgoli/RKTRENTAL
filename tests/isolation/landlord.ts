@@ -1045,7 +1045,7 @@ export async function completeLandlord(
     await setNotice(boss, kind, true, { client, now: first(-1) });
   await setLateFees(organizationId, true, { client, now: first(-1) });
   const offer = async (leaseId: string) => {
-    const terms = { rent: amount(1_550), until: day(eve(15)) };
+    const terms = { rent: amount(1_550), until: day(eve(15)), email: true };
     await sendOffer(sender, leaseId, terms, channel, { client, now });
     return (await client.renewalOffer.findFirstOrThrow({ where: { leaseId } })).id;
   };

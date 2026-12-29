@@ -20,6 +20,7 @@ import {
   messageMail,
   newRepairMail,
   offerMail,
+  offerWithdrawnMail,
   ownerInviteMail,
   passwordChangedMail,
   questionMail,
@@ -509,6 +510,32 @@ describe('emails that go out by themselves', () => {
     });
     expect(mail).not.toHaveProperty('action');
     expect(mail).not.toHaveProperty('footer');
+  });
+});
+
+describe('an offer that was withdrawn', () => {
+  it('names the terms that are not to be had any more, and what comes instead', () => {
+    const terms = {
+      ...{ rent: '$1,465', starts: new Date('2027-03-01'), ends: new Date('2028-02-29') },
+      ...{ ...from, name: 'Alex Wu', place: lease.place },
+    };
+    expect(offerWithdrawnMail({ ...terms, otherwise: 'Your lease ends Feb 28, 2027.' })).toEqual({
+      subject: 'Offer withdrawn: new lease for Maple Court · Unit 2A',
+      heading: 'Offer withdrawn',
+      name: 'Alex Wu',
+      text: [
+        'Jordan Mills has withdrawn the offer of this new lease. Your lease ends Feb 28, 2027.',
+        'Reply to this email if you have any questions.',
+      ],
+      facts: [
+        { label: 'Home', value: lease.place },
+        { label: 'Rent', value: '$1,465 a month' },
+        { label: 'Starts', value: 'March 1, 2027' },
+        { label: 'Ends', value: 'February 29, 2028' },
+      ],
+      mark: 'ends',
+      from: 'Harbor Homes',
+    });
   });
 });
 

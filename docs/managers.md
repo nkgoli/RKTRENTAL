@@ -173,7 +173,9 @@ your login back for a week, in case it was somebody else who knew your password.
 - **Renewing** — open the home under **To renew**, enter the new rent and press
   **Send offer**. The tenants agree or decline in the app. If they told you
   instead, press **Agreed** or **Declined**. After that, **Write lease** has
-  the terms filled in.
+  the terms filled in. For an offer you made in person, take the tick out at
+  **Email**. Under **⋯**, **Change offer** replaces it with another,
+  **Undo answer** lets them answer again, and **Withdraw offer** takes it back.
 - **Writing a lease** (`/leases/new`) — the lease is on the left, and what it
   says about this home on the right: tenants, dates, rent, what is allowed,
   clauses, utilities, fees. **New tenant** is for somebody who never applied.

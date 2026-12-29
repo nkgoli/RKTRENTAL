@@ -14,6 +14,7 @@ What the app emails, how to turn it on, and what to do when an email doesn't arr
 | Changed login  | The email they had until then                    | Somebody on the team changed their email or password                                   |
 | Sign-up        | Whoever asks for an account                      | **Create an account** on the sign-in page                                              |
 | Autopay        | The tenant who uses it                           | It is turned on, changed or off; it has paid, or couldn't; the rent goes up            |
+| New lease      | Every tenant on the lease                        | It is offered in Leasing or withdrawn there, unless **Email** is off; **Remind**       |
 | Link to apply  | Whoever asks for it                              | **Apply** on the page of a home that is listed                                         |
 | Question       | Whoever listed the home                          | Somebody asks one on its page                                                          |
 | Application    | Whoever invited them or listed the home          | Somebody applies                                                                       |

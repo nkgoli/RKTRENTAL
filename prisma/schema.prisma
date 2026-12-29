@@ -691,6 +691,8 @@ model RenewalOffer {
   answeredAt     DateTime?
   /// The tenant, or the manager who wrote down what they said.
   answeredById   String?
+  /// Since when it no longer counts, because the manager took it back.
+  withdrawnAt    DateTime?
 
   @@index([organizationId, leaseId, sentAt])
 }

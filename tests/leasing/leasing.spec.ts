@@ -183,6 +183,52 @@ for (const [width, height] of [
       await expect(page.getByLabel('Each month')).toHaveValue('$1,895');
     });
 
+    test('an offer made in person is written down, corrected and withdrawn', async ({ page }) => {
+      const { email, organizationId, unitId } = await office(db).then(({ ending, ...rest }) => ({
+        ...rest,
+        unitId: ending.unitId,
+      }));
+      const mails = () =>
+        db.emailDelivery.findMany({ where: { organizationId, kind: 'RENEWAL_OFFER' } });
+      await signInTo(page, `/leasing?home=${unitId}`, email, PASSWORD);
+      const home = beside(page, '1A');
+      const pick = async (name: string) => {
+        await home.getByLabel(/^More about/).click();
+        await home.getByRole('button', { name, exact: true }).click();
+      };
+      const told = async (text: string) => {
+        const toast = page.getByRole('status').filter({ hasText: text });
+        await toast.getByRole('button', { name: 'Dismiss' }).click();
+        await expect(toast).toHaveCount(0);
+      };
+      await home.getByRole('checkbox', { name: 'Email Kim Lee' }).uncheck();
+      await check(page);
+      await home.getByRole('button', { name: 'Save offer' }).click();
+      await told('Offer saved');
+      expect(await mails()).toEqual([]);
+
+      await home.getByRole('button', { name: 'Agreed' }).click();
+      await expect(home.getByRole('link', { name: 'Write lease' })).toBeVisible();
+      await pick('Declined');
+      await expect(home.getByRole('button', { name: 'Offer again' })).toBeVisible();
+      await pick('Undo answer');
+      await expect(home.getByRole('button', { name: 'Agreed' })).toBeVisible();
+
+      await pick('Withdraw offer');
+      const question = page.getByRole('dialog', { name: 'Withdraw the offer?' });
+      await expect(question.getByRole('checkbox', { name: 'Email Kim Lee' })).toBeChecked();
+      await check(page);
+      await question.getByRole('button', { name: 'Withdraw offer' }).click();
+      await told('Offer withdrawn, email not sent');
+      await expect(home.getByRole('button', { name: 'Send offer' })).toBeVisible();
+      await check(page);
+      expect((await mails()).map(({ subject }) => subject)).toEqual([
+        'Offer withdrawn: new lease for Maple Court · Unit 1A',
+      ]);
+      await leave(page, '1A');
+      await expect(row(page, 'To renew', '1A')).toContainText('Ending');
+    });
+
     test('applicants are told no: one after their report, the others once it is let', async ({
       page,
     }) => {

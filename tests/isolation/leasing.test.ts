@@ -109,10 +109,11 @@ keepsLandlordsApart([
       { send: (of) => [of.unit.vacant, { [of.application.chosen]: of.tenant.zoe }] },
     ],
     sendOfferAction: {
-      send: (of) => [of.lease.ending, form({ rent: '1500', until: of.day.far })],
+      send: (of) => [of.lease.ending, form({ rent: '1500', until: of.day.far, email: 'on' })],
     },
     remindOfferAction: { send: (of) => [of.offer] },
-    answerOfferAction: { send: (of) => [of.offer, 'agreed'] },
+    answerOfferAction: { send: (of) => [of.offer, 'agreed', null] },
+    withdrawOfferAction: { send: (of) => [of.offer, null, form({ email: 'on' })] },
   }),
   suite('applications', () => import('@/app/(manager)/applications/actions'), ['leasing'], {
     requestScreening: {

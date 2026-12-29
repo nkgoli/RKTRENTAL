@@ -11,12 +11,13 @@ import { nextStart } from '@/lib/leases/current';
 import { recordLeaseEvents } from '@/lib/leases/events';
 import { startAfter } from '@/lib/leases/next';
 import type { MailChannel, Sender } from '@/lib/mail/channel';
-import { offerMail } from '@/lib/mail/messages';
+import { offerMail, offerWithdrawnMail } from '@/lib/mail/messages';
 import { MailPaceError, nextKey } from '@/lib/mail/pace';
 import { sendMail } from '@/lib/mail/send';
 import { mailProblem, mailStatus } from '@/lib/mail/status';
 import { validEmail } from '@/lib/notifications/reminder-content';
 import { formatDate, unitLabel } from '@/lib/properties/format';
+import { withoutRenewal } from '@/lib/tenant-portal/core';
 
 /** A new lease offered to the tenants of one that ends, and what they say to it. */
 
@@ -42,6 +43,7 @@ const shown = {
   remindedAt: true,
   answer: true,
   answeredAt: true,
+  withdrawnAt: true,
 } satisfies Prisma.RenewalOfferSelect;
 type OfferRow = Prisma.RenewalOfferGetPayload<{ select: typeof shown }>;
 
@@ -60,7 +62,7 @@ const lastSentFirst = [
   { id: 'desc' },
 ] satisfies Prisma.RenewalOfferOrderByWithRelationInput[];
 
-/** The offer that counts on each of these leases: the last one sent. */
+/** The offer that counts on each of these leases: the last one sent, unless it was withdrawn. */
 export async function offersOn(
   organizationId: string,
   leaseIds: string[],
@@ -73,7 +75,7 @@ export async function offersOn(
     distinct: ['leaseId'],
     select: shown,
   });
-  return new Map(rows.map((row) => [row.leaseId, viewOf(row)]));
+  return new Map(rows.flatMap((row) => (row.withdrawnAt ? [] : [[row.leaseId, viewOf(row)]])));
 }
 
 const about = {
@@ -135,6 +137,7 @@ async function lastOffer(tx: Tx, organizationId: string, offerId: string) {
     select: { id: true },
   });
   if (last?.id !== offerId) throw new OfferError('There is a newer offer.');
+  if (offer.withdrawnAt) throw new OfferError('This offer was withdrawn.');
   return offer;
 }
 
@@ -147,13 +150,16 @@ export type OfferMails = {
   problems: string[];
 };
 
-/** Emails an offer to everybody on the lease. It stands either way, so a failure is no error. */
+/**
+ * Emails everybody on the lease about their offer. What was done stands either way, so a failure is
+ * no error.
+ */
 async function emailOffer(
   sender: Sender,
   offer: OfferRow,
   lease: OfferedLease,
   channel: MailChannel,
-  { client, now, again }: Required<Options> & { again: boolean },
+  { client, now, what }: Required<Options> & { what: 'new' | 'again' | 'withdrawn' },
 ): Promise<OfferMails> {
   const { organizationId } = sender;
   const mails: OfferMails = { sent: [], test: channel.mode === 'sandbox', problems: [] };
@@ -171,27 +177,36 @@ async function emailOffer(
     }
     try {
       const key = `renewal-offer:${offer.id}`;
+      const about = {
+        name,
+        place: unitLabel(lease.unit.property, lease.unit),
+        from,
+        manager: sender.name,
+        rent: formatUsd(toCents(offer.monthlyRent)),
+        starts: startAfter(lease, offer.sentAt),
+        ends: offer.endDate,
+      };
       const row = await sendMail(
         {
           organizationId,
-          eventKey: again
-            ? await nextKey(client, organizationId, `${key}:again`, recipient, now.getTime())
-            : key,
+          eventKey:
+            what === 'again'
+              ? await nextKey(client, organizationId, `${key}:again`, recipient, now.getTime())
+              : what === 'withdrawn'
+                ? `${key}:withdrawn`
+                : key,
           kind: 'RENEWAL_OFFER',
           recipient,
           replyTo: sender.email,
-          content: offerMail({
-            name,
-            place: unitLabel(lease.unit.property, lease.unit),
-            // Somebody without a login answers by email.
-            origin: user?.passwordHash ? channel.origin : null,
-            from,
-            manager: sender.name,
-            rent: formatUsd(toCents(offer.monthlyRent)),
-            starts: startAfter(lease, offer.sentAt),
-            ends: offer.endDate,
-            again,
-          }),
+          content:
+            what === 'withdrawn'
+              ? offerWithdrawnMail({ ...about, otherwise: withoutRenewal(lease) })
+              : offerMail({
+                  ...about,
+                  // Somebody without a login answers by email.
+                  origin: user?.passwordHash ? channel.origin : null,
+                  again: what === 'again',
+                }),
         },
         { client, transport: channel.transport },
       );
@@ -211,11 +226,17 @@ async function emailOffer(
 const termsText = (rent: Prisma.Decimal | string, until: Date) =>
   `${formatUsd(toCents(rent))} a month until ${formatDate(until)}`;
 
-/** Offers a new lease from the day after this one. It takes the place of an earlier offer. */
+/** Nobody was to get an email. */
+const NO_MAILS: OfferMails = { sent: [], test: false, problems: [] };
+
+/**
+ * Offers a new lease from the day after this one. It takes the place of an earlier offer. One that was
+ * made in person is only written down.
+ */
 export async function sendOffer(
   sender: Sender,
   leaseId: string,
-  input: { rent: string; until: string },
+  input: { rent: string; until: string; email: boolean },
   channel: MailChannel,
   { client = db, now = new Date() }: Options = {},
 ): Promise<OfferMails> {
@@ -248,7 +269,8 @@ export async function sendOffer(
     ]);
     return created;
   });
-  return emailOffer(sender, offer, lease, channel, { client, now, again: false });
+  if (!input.email) return NO_MAILS;
+  return emailOffer(sender, offer, lease, channel, { client, now, what: 'new' });
 }
 
 /** Sends an offer that nobody has answered once more. */
@@ -264,7 +286,7 @@ export async function remindOffer(
     if (offer.answer) throw new OfferError('They have answered already.');
     return { offer, lease: await openLease(tx, organizationId, offer.leaseId) };
   });
-  const mails = await emailOffer(sender, offer, lease, channel, { client, now, again: true });
+  const mails = await emailOffer(sender, offer, lease, channel, { client, now, what: 'again' });
   if (mails.sent.length)
     await client.renewalOffer.updateMany({
       where: { id: offerId, organizationId },
@@ -273,19 +295,63 @@ export async function remindOffer(
   return mails;
 }
 
+/** What the manager saw is out of date: nothing is done over the tenants' heads. */
+function assertSeen(offer: Pick<OfferRow, 'answer'>, seen: OfferAnswer | null | undefined) {
+  if (seen !== undefined && offer.answer !== seen)
+    throw new OfferError('Their answer has changed in the meantime.');
+}
+
+/** Takes an offer back, also one that was answered. The next one is a new one. */
+export async function withdrawOffer(
+  sender: Sender,
+  offerId: string,
+  { seen, email }: { seen: OfferAnswer | null; email: boolean },
+  channel: MailChannel,
+  { client = db, now = new Date() }: Options = {},
+): Promise<OfferMails> {
+  const { organizationId } = sender;
+  const { offer, lease } = await client.$transaction(async (tx) => {
+    const offer = await lastOffer(tx, organizationId, offerId);
+    const lease = await openLease(tx, organizationId, offer.leaseId);
+    assertSeen(offer, seen);
+    await tx.renewalOffer.updateMany({
+      where: { id: offerId, organizationId },
+      data: { withdrawnAt: now },
+    });
+    await recordLeaseEvents(tx, organizationId, offer.leaseId, [
+      {
+        kind: 'NOTE',
+        actorName: sender.name,
+        message: `Offer of a new lease withdrawn: ${termsText(offer.monthlyRent, offer.endDate)}`,
+      },
+    ]);
+    return { offer, lease };
+  });
+  if (!email) return NO_MAILS;
+  return emailOffer(sender, offer, lease, channel, { client, now, what: 'withdrawn' });
+}
+
 type Answering = Pick<AuthSession, 'role' | 'areas' | 'organizationId' | 'subjectId' | 'name'> & {
   tenantId?: string | null;
 };
 
 /**
  * What the tenants say to an offer: one of them, or a manager they told. A manager can put it right
- * later on; a tenant who changes their mind has to talk to the manager.
+ * later on, or take it back so that they can answer again; a tenant who changes their mind has to
+ * talk to the manager.
  */
 export async function answerOffer(
   who: Answering,
   offerId: string,
-  answer: OfferAnswer,
-  { client = db, now = new Date() }: Options = {},
+  answer: OfferAnswer | null,
+  {
+    client = db,
+    now = new Date(),
+    seen,
+  }: Options & {
+    /** The answer that stood there when the manager gave this one. */
+    seen?: OfferAnswer | null;
+  } = {},
 ): Promise<void> {
   const { organizationId, subjectId } = who;
   const manager = may(who, 'LEASING');
@@ -298,9 +364,12 @@ export async function answerOffer(
     if (offer.answer === answer) return;
     if (offer.answer && !manager)
       throw new OfferError('This offer has been answered. Ask your manager to change it.');
+    assertSeen(offer, seen);
     await tx.renewalOffer.updateMany({
       where: { id: offerId, organizationId },
-      data: { answer, answeredAt: now, answeredById: subjectId },
+      data: answer
+        ? { answer, answeredAt: now, answeredById: subjectId }
+        : { answer, answeredAt: null, answeredById: null },
     });
     const name = manager ? listText(people.map((one) => one.name)) : tenant!.name;
     await recordLeaseEvents(tx, organizationId, offer.leaseId, [
@@ -308,8 +377,9 @@ export async function answerOffer(
         kind: 'NOTE',
         tenantId: manager ? null : tenant!.id,
         actorName: who.name,
-        message:
-          answer === 'AGREED'
+        message: !answer
+          ? 'Answer to the new lease undone'
+          : answer === 'AGREED'
             ? `${name} agreed to a new lease: ${termsText(offer.monthlyRent, offer.endDate)}`
             : `${name} turned down the new lease`,
       },

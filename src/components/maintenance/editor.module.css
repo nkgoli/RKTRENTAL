@@ -373,6 +373,11 @@
   flex: none;
   margin: -8px -9px -8px 0;
 }
+@media (max-width: 640px) {
+  .commentMenu {
+    margin-block: -12px;
+  }
+}
 
 .eventHeading {
   display: flex;

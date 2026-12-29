@@ -25,6 +25,7 @@ const entry = (over: Partial<Entry>): Entry => ({
   by: 'Jordan Mills',
   side: 'LANDLORD',
   on: '2026-01-02T15:00:00.000Z',
+  edited: null,
   mine: false,
   text: null,
   photo: null,
@@ -144,6 +145,44 @@ describe('a condition report as a PDF', () => {
     expect(both).toContain('Confirmed Jordan Mills');
     expect(both).toContain('Alex Rivera Tenant, January 2, 2026, 18:20:00 UTC');
     expect(both).not.toMatch(/Signatures|Date$/);
+  });
+
+  it('says that somebody signed it on paper, and who wrote that down', async () => {
+    const paper = { by: 'Jordan Mills', on: '2026-01-05T18:20:00.000Z' };
+    const report = (LANDLORD: { by: string; on: string } | null) => ({
+      rooms: [],
+      confirmed: {
+        LANDLORD,
+        TENANT: { by: 'Alex Rivera and Zoë García', on: '2026-01-02T12:00:00.000Z', paper },
+      },
+    });
+    const half = await write({ report: report(null) });
+    expect(printedText(half)).toMatch(/^.*Signatures Landlord Date.*$/s);
+    const both = printedText(await write({ report: report(paper) }));
+    expect(both).toContain('Confirmed Jordan Mills Landlord, January 5, 2026, 18:20:00 UTC');
+    expect(both).toContain(
+      'Alex Rivera and Zoë García Tenant, on paper, January 2, 2026 Recorded by Jordan Mills, January 5, 2026, 18:20:00 UTC',
+    );
+    // Both begin at the same height.
+    const lines = printedLines(half);
+    const [name] = lines.filter(({ text }) => text === 'Alex Rivera and Zoë García').slice(-1);
+    const [recorded] = lines.filter(({ text }) => text.startsWith('Recorded by'));
+    expect(recorded.x).toBe(name.x);
+    expect(recorded.y).toBeLessThan(name.y);
+  });
+
+  it('says when a note was put right', async () => {
+    const text = printedText(
+      await write({
+        report: {
+          rooms: [
+            room('Kitchen', [entry({ text: 'Large chip', edited: '2026-01-04T15:00:00.000Z' })]),
+          ],
+          confirmed: { LANDLORD: null, TENANT: null },
+        },
+      }),
+    );
+    expect(text).toContain('Large chip Jordan Mills, Jan 2, 2026, edited Jan 4, 2026');
   });
 
   it('says so when a photo can’t be opened, and writes what the fonts have', async () => {

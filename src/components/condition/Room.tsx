@@ -15,9 +15,12 @@ import type { Act } from '../look/act';
 import look from '../look/look.module.css';
 import { MoreMenu } from '../look/Panel';
 import { Words } from '../look/Words';
+import { beginning } from '../look/WrittenMenu';
 import { Icon } from '../shell/Icons';
+import { RowMenu } from '../ui';
 import { cx } from '../ui/cx';
-import { addNoteAction, removeEntryAction, removeRoomAction, renameRoomAction } from './actions';
+import { Dots } from '../ui/Dots';
+import { addNoteAction, moveRoomAction, removeRoomAction, renameRoomAction } from './actions';
 import styles from './condition.module.css';
 import type { useUploads, Waiting } from './uploads';
 
@@ -141,52 +144,80 @@ function Shots({
   );
 }
 
+/** What somebody wants to do with a photo or a note of their own. */
+export type Doing = 'edit' | 'move' | 'remove';
+
 function Notes({
   entries,
-  remove,
-  pending,
+  ask,
+  alone,
 }: {
   entries: Entry[];
   /** Missing where nothing can be changed. */
-  remove?: (id: string) => void;
-  pending?: boolean;
+  ask?: (what: Doing, entry: Entry) => void;
+  /** There is no other room it could go to. */
+  alone?: boolean;
 }) {
   const notes = entries.filter(({ text }) => text !== null);
   if (!notes.length) return null;
   return (
     <ul className={styles.notes}>
-      {notes.map(({ id, text, by, on, mine }) => (
-        <li key={id}>
-          <p>
-            {text}
-            <small>
-              {by}, <LocalTime value={on} dateOnly />
-            </small>
-          </p>
-          {mine && remove && (
-            <button
-              type="button"
-              className={look.ghost}
-              aria-label={`Remove note: ${text}`}
-              disabled={pending}
-              onClick={() => remove(id)}
-            >
-              <Icon name="close" size={18} />
-            </button>
-          )}
-        </li>
-      ))}
+      {notes.map((note) => {
+        const { id, text, by, on, edited, mine } = note;
+        return (
+          <li key={id}>
+            <p>
+              {text}
+              <small>
+                <Dots
+                  items={[
+                    <>
+                      {by}, <LocalTime value={on} dateOnly />
+                    </>,
+                    edited && (
+                      <>
+                        Edited <LocalTime value={edited} dateOnly />
+                      </>
+                    ),
+                  ]}
+                />
+              </small>
+            </p>
+            {mine && ask && (
+              <RowMenu label={`More for “${beginning(text!)}”`} closes className={styles.more}>
+                <button type="button" onClick={() => ask('edit', note)}>
+                  Edit
+                </button>
+                {!alone && (
+                  <button type="button" onClick={() => ask('move', note)}>
+                    Move
+                  </button>
+                )}
+                <button type="button" className="danger" onClick={() => ask('remove', note)}>
+                  Remove
+                </button>
+              </RowMenu>
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 }
+
+/** Where a room stands on the page. */
+export const roomId = (id: string) => `room-${id}`;
 
 /** One room: what it was like then, where they are leaving, and what it is like now. */
 export function Room({
   room,
   at,
   open,
+  first,
+  last,
   uploads,
   view,
+  ask,
   act,
   pending,
 }: {
@@ -194,8 +225,12 @@ export function Room({
   at: At;
   /** It can still be changed. */
   open: boolean;
+  /** Nothing stands above or below it. */
+  first: boolean;
+  last: boolean;
   uploads: Uploads;
   view: (photo: string) => void;
+  ask: (what: Doing, entry: Entry) => void;
   act: Act;
   pending: boolean;
 }) {
@@ -225,16 +260,23 @@ export function Room({
         entries,
         waiting.map((photo) => <Sending key={photo.key} photo={photo} uploads={uploads} />),
       )}
-      <Notes
-        entries={entries}
-        remove={open ? (note) => act(() => removeEntryAction(note)) : undefined}
-        pending={pending}
-      />
+      <Notes entries={entries} ask={open ? ask : undefined} alone={first && last} />
     </>
   );
   const nothing = <p className={look.mute}>Nothing added</p>;
+  const step = (way: 'up' | 'down', stuck: boolean) => (
+    <li>
+      <button
+        type="button"
+        disabled={pending || stuck}
+        onClick={() => act(() => moveRoomAction(id, way))}
+      >
+        Move {way}
+      </button>
+    </li>
+  );
   return (
-    <section className={styles.room} aria-labelledby={heading}>
+    <section className={styles.room} aria-labelledby={heading} id={roomId(id)} tabIndex={-1}>
       <div className={styles.head}>
         <h2 id={heading}>{name}</h2>
         {open && (
@@ -255,6 +297,8 @@ export function Room({
                   Rename
                 </button>
               </li>
+              {step('up', first)}
+              {step('down', last)}
               <li>
                 <button
                   type="button"

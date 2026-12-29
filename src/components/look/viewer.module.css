@@ -53,6 +53,12 @@
   color: inherit;
   cursor: pointer;
 }
+.viewer header .words {
+  width: auto;
+  padding: 0 14px;
+  border-radius: 24px;
+  font: inherit;
+}
 .viewer :is(button:hover:not(:disabled), header a:hover) {
   background: rgb(255 255 255 / 0.16);
 }

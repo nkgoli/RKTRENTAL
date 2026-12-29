@@ -330,6 +330,9 @@
 }
 
 @media (max-width: 640px) {
+  .noteMenu {
+    margin-block: -12px;
+  }
   .filters {
     grid-template-columns: minmax(0, 1fr);
   }

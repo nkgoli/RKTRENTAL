@@ -1532,11 +1532,16 @@ model ConditionReport {
   leaseId        String
   lease          Lease           @relation(fields: [leaseId, organizationId], references: [id, organizationId], onDelete: Cascade)
   at             ConditionAt
+  /// The day they really moved in or out. Null while it is the one of the lease.
+  day            DateTime?       @db.Date
   /// When each side confirmed it, and who did. Whatever changes afterwards takes that back.
   landlordOn     DateTime?
   landlordBy     String?
   tenantOn       DateTime?
   tenantBy       String?
+  /// Which manager wrote down that the tenants signed it on paper, and when. Null where they said so here.
+  paperBy        String?
+  paperOn        DateTime?
   /// Goes up with each change, so that nobody confirms what they haven't seen.
   version        Int             @default(1)
   createdAt      DateTime        @default(now())
@@ -1580,6 +1585,8 @@ model ConditionEntry {
   text           String?
   photo          Document?
   createdAt      DateTime      @default(now())
+  /// When its words were changed last.
+  editedAt       DateTime?
 
   @@unique([id, organizationId])
   @@index([roomId, createdAt])

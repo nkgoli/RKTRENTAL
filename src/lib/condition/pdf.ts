@@ -36,17 +36,19 @@ type Content = {
 const SIGNS: Record<Side, string> = { LANDLORD: 'Landlord', TENANT: 'Tenant' };
 type Photos = ReadonlyMap<string, WebPicture>;
 
+const dayOf = (moment: string) => formatDate(new Date(moment));
+
 /** What was added to a room, the photos first. */
 export function shownIn(
-  entries: readonly Pick<Entry, 'photo' | 'text' | 'by' | 'on'>[],
+  entries: readonly Pick<Entry, 'photo' | 'text' | 'by' | 'on' | 'edited'>[],
   photos: Photos,
 ): Shown[] {
   const inOrder = [
     ...entries.filter(({ photo }) => photo),
     ...entries.filter(({ photo }) => !photo),
   ];
-  return inOrder.map(({ photo, text, by, on }) => {
-    const label = `${by}, ${formatDate(new Date(on))}`;
+  return inOrder.map(({ photo, text, by, on, edited }) => {
+    const label = `${by}, ${dayOf(on)}${edited ? `, edited ${dayOf(edited)}` : ''}`;
     const picture = photo && photos.get(photo);
     return picture
       ? { photo: picture, label }
@@ -113,7 +115,15 @@ export async function conditionPdf(
     const x = LEFT + index * (width + COLUMN_GAP);
     const who = confirmed[side];
     paper.y = top;
-    if (who) {
+    if (who?.paper) {
+      paper.lines(paper.wrap(who.by, width, STYLES.strong), x, STYLES.strong);
+      const [signed, recorded] = [who.on, who.paper.on].map((moment) => new Date(moment));
+      const said = [
+        `${SIGNS[side]}, on paper, ${longDate(signed)}`,
+        `Recorded by ${who.paper.by}, ${stamp(recorded)}`,
+      ];
+      for (const one of said) paper.lines(paper.wrap(one, width, STYLES.small), x, STYLES.small);
+    } else if (who) {
       paper.lines(paper.wrap(who.by, width, STYLES.strong), x, STYLES.strong);
       paper.lines([`${SIGNS[side]}, ${stamp(new Date(who.on))}`], x, STYLES.small);
     } else {

@@ -21,7 +21,7 @@ type Written = {
 const capital = (noun: string) => `${noun[0].toUpperCase()}${noun.slice(1)}`;
 
 /** The first words of it, to tell one from another. */
-function beginning(text: string): string {
+export function beginning(text: string): string {
   const words = text.replace(/\s+/g, ' ');
   return words.length > 40 ? `${words.slice(0, 40).trimEnd()}…` : words;
 }

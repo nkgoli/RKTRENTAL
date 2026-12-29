@@ -8,13 +8,20 @@ const actions = vi.hoisted(() => ({
   startReportAction: vi.fn(),
   addRoomAction: vi.fn(),
   renameRoomAction: vi.fn(),
+  moveRoomAction: vi.fn(),
   removeRoomAction: vi.fn(),
   addNoteAction: vi.fn(),
+  changeNoteAction: vi.fn(),
+  moveEntryAction: vi.fn(),
   removeEntryAction: vi.fn(),
+  saveDayAction: vi.fn(),
   confirmReportAction: vi.fn(),
+  signedOnPaperAction: vi.fn(),
+  notOnPaperAction: vi.fn(),
 }));
 const server = vi.hoisted(() => ({ load: vi.fn(), session: vi.fn() }));
 vi.mock('@/components/condition/actions', () => actions);
+vi.mock('@/lib/local-day', () => ({ localToday: () => '2026-12-20' }));
 vi.mock('@/lib/condition/load', () => ({ loadCondition: server.load }));
 vi.mock('@/lib/auth/access', () => ({
   requireTeam: async () => server.session('MANAGER'),
@@ -30,9 +37,11 @@ vi.mock('next/navigation', () => ({
 import LeaseConditionPage from '@/app/(manager)/leases/[id]/condition/page';
 import TenantConditionPage from '@/app/(tenant)/condition/page';
 import { Condition } from '@/components/condition/Condition';
+import { MemberContext } from '@/components/shell/member';
 import { PageHeaderContext } from '@/components/shell/PageHeader';
 import { ToastProvider } from '@/components/ui';
-import type { Entry, Report, Room } from '@/lib/condition/core';
+import type { Member } from '@/lib/auth/areas';
+import type { Confirmed, Entry, Report, Room } from '@/lib/condition/core';
 import type { ConditionView } from '@/lib/condition/load';
 import { pressButton } from '../press';
 
@@ -41,6 +50,7 @@ const entry = (id: string, over: Partial<Entry> = {}): Entry => ({
   by: 'Jordan Mills',
   side: 'LANDLORD',
   on: '2026-12-16T15:00:00.000Z',
+  edited: null,
   mine: true,
   text: null,
   photo: null,
@@ -64,6 +74,7 @@ const report = (over: Partial<Report> = {}): Report => ({
   rooms: [room('Entry'), kitchen()],
   confirmed: { LANDLORD: null, TENANT: null },
   closed: false,
+  settled: false,
   ...over,
 });
 const view = (over: Partial<ConditionView> = {}): ConditionView => ({
@@ -73,23 +84,26 @@ const view = (over: Partial<ConditionView> = {}): ConditionView => ({
   home: 'Maple Court 4B',
   tenants: ['Alex Rivera'],
   day: '2026-12-15',
+  usual: '2026-12-15',
   report: report(),
   open: true,
   moveOut: true,
   ...over,
 });
 /** Shows a report; what the server says from then on is `next`. */
-const show = (over: Partial<ConditionView> = {}, path = '/leases/lease-1/condition?') => {
+const show = (over: Partial<ConditionView> = {}, who: Member = { role: 'MANAGER' }) => {
   const given = view(over);
   actions.loadConditionAction.mockResolvedValue(given);
   render(
-    <ToastProvider>
-      <Condition view={given} path={path} />
-    </ToastProvider>,
+    <MemberContext.Provider value={who}>
+      <ToastProvider>
+        <Condition view={given} path="/leases/lease-1/condition?" />
+      </ToastProvider>
+    </MemberContext.Provider>,
   );
   return {
-    next: (report: Report | null) =>
-      actions.loadConditionAction.mockResolvedValue(view({ ...over, report })),
+    next: (report: Report | null, more: Partial<ConditionView> = {}) =>
+      actions.loadConditionAction.mockResolvedValue(view({ ...over, ...more, report })),
   };
 };
 const area = (name: string) => screen.getByRole('region', { name });
@@ -99,6 +113,17 @@ const names = (within_: HTMLElement) =>
   within(within_)
     .queryAllByRole('button')
     .map((button) => button.getAttribute('aria-label') ?? words(button));
+const dialog = (name: string) => screen.getByRole('dialog', { name });
+/** The line with the day of the move. */
+const top = () => words(document.querySelector('time')!.closest('p')!);
+/** What the menu of a note offers. */
+const menuOf = async (note: string) => {
+  const trigger = screen.getByRole('button', { name: `More for “${note}”` });
+  await userEvent.click(trigger);
+  return trigger.parentElement!;
+};
+/** Presses an entry of the menu of a note. */
+const choose = async (note: string, entry: string) => pressButton(entry, await menuOf(note));
 const jpg = (name: string, type = 'image/jpeg', size?: number) => {
   const file = new File(['photo'], name, { type });
   if (size) Object.defineProperty(file, 'size', { value: size });
@@ -132,17 +157,16 @@ describe('a move-in', () => {
     ).toBe('/api/files/p1/preview');
     expect(texts(parts.getAllByRole('listitem')).filter((text) => text.includes(','))).toEqual([
       'Small chipAlex Rivera, Dec 16, 2026',
-      'New tapJordan Mills, Dec 16, 2026',
+      // With what its menu holds.
+      'New tapJordan Mills, Dec 16, 2026EditMoveRemove',
     ]);
-    // Only what is their own can be taken away.
+    // Only what is their own can be changed.
+    const room = ['Rename', 'Move up', 'Move down'];
     expect(names(area('Kitchen'))).toEqual([
-      'Add a note about Kitchen',
-      'Rename',
-      'RemoveNot empty',
-      'Remove note: New tap',
+      ...['Add a note about Kitchen', ...room, 'RemoveNot empty', 'More for “New tap”'],
     ]);
     expect(parts.getByLabelText('Add photos of Kitchen')).toBeTruthy();
-    expect(names(area('Entry'))).toEqual(['Add a note about Entry', 'Rename', 'Remove']);
+    expect(names(area('Entry'))).toEqual(['Add a note about Entry', ...room, 'Remove']);
     expect(texts(screen.getByRole('navigation', { name: 'Condition' }).children)).toEqual([
       'Move-in',
       'Move-out',
@@ -156,7 +180,7 @@ describe('a move-in', () => {
     const side = area('Confirmation');
     expect(texts(side.querySelectorAll('dl > div'))).toEqual([
       'LandlordNot confirmed',
-      'TenantNot confirmed',
+      'TenantNot confirmedSigned on paper',
     ]);
     expect(within(side).getByRole('link', { name: 'PDF' }).getAttribute('href')).toBe(
       '/api/condition/report-1',
@@ -172,7 +196,7 @@ describe('a move-in', () => {
     next(report({ rooms: [room('Entry', [entry('e4', { text: 'Scuffed wall' })]), kitchen()] }));
     await pressButton('Save', area('Entry'));
     expect(actions.addNoteAction).toHaveBeenCalledWith('entry', 'Scuffed wall');
-    expect(await screen.findByRole('button', { name: 'Remove note: Scuffed wall' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'More for “Scuffed wall”' })).toBeTruthy();
     expect(screen.queryByRole('textbox')).toBeNull();
     // Escape puts it away without asking anybody.
     await pressButton('Add a note about Entry');
@@ -236,6 +260,253 @@ describe('a move-in', () => {
     expect(actions.removeEntryAction).toHaveBeenCalledWith('e1');
     await waitFor(() => expect(screen.queryByRole('link', { name: /photo 1/ })).toBeNull());
     expect(viewer.hasAttribute('open')).toBe(false);
+  });
+});
+
+describe('what was added', () => {
+  const changed = (over: Partial<Entry>) =>
+    report({
+      rooms: [
+        room('Entry'),
+        room('Kitchen', [entry('e1', { photo: 'p1' }), entry('e3', { text: 'New tap', ...over })]),
+      ],
+    });
+
+  it('can be put right by whoever wrote it', async () => {
+    const { next } = show();
+    const menu = await menuOf('New tap');
+    expect(names(menu.querySelector<HTMLElement>('.row-menu-panel')!)).toEqual([
+      ...['Edit', 'Move', 'Remove'],
+    ]);
+    await pressButton('Edit', menu);
+    const words = within(dialog('Edit note')).getByRole<HTMLTextAreaElement>('textbox', {
+      name: 'Note',
+    });
+    expect([words.value, words.maxLength]).toEqual(['New tap', 1000]);
+    await userEvent.clear(words);
+    actions.changeNoteAction.mockResolvedValueOnce({ message: 'Write something first.' });
+    await pressButton('Save', dialog('Edit note'));
+    expect(actions.changeNoteAction).toHaveBeenLastCalledWith('e3', '');
+    expect((await screen.findByRole('alert')).textContent).toBe('Write something first.');
+    expect(words.getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(words);
+
+    await userEvent.type(words, 'Old tap');
+    next(changed({ text: 'Old tap', edited: '2026-12-20T15:00:00.000Z' }));
+    await pressButton('Save', dialog('Edit note'));
+    expect(actions.changeNoteAction).toHaveBeenLastCalledWith('e3', 'Old tap');
+    expect(await screen.findByText('Note saved')).toBeTruthy();
+    expect(screen.queryByRole('dialog', { name: 'Edit note' })).toBeNull();
+    await waitFor(() =>
+      expect(texts(area('Kitchen').querySelectorAll('small')).at(-1)).toBe(
+        'Jordan Mills, Dec 16, 2026 · Edited Dec 20, 2026',
+      ),
+    );
+    // Whoever goes on finds the menu where they were.
+    const trigger = screen.getByRole('button', { name: 'More for “Old tap”' });
+    await waitFor(() => expect(document.activeElement).toBe(trigger));
+  });
+
+  it('can stand in another room', async () => {
+    const { next } = show({ report: report({ rooms: [kitchen(), room('Entry'), room('Hall')] }) });
+    await choose('New tap', 'Move');
+    const move = dialog('Move note');
+    const choice = within(move).getByRole<HTMLSelectElement>('combobox', { name: 'Room' });
+    expect([...choice.options].map(({ text }) => text)).toEqual([
+      ...['Choose a room', 'Entry', 'Hall'],
+    ]);
+    // Nobody has chosen one yet.
+    await pressButton('Move', move);
+    expect((await screen.findByRole('alert')).textContent).toBe('Choose a room.');
+    expect(actions.moveEntryAction).not.toHaveBeenCalled();
+    await userEvent.selectOptions(choice, 'Hall');
+    next(report({ rooms: [room('Kitchen'), room('Entry'), room('Hall', [kitchen().entries[2]])] }));
+    await pressButton('Move', move);
+    expect(actions.moveEntryAction).toHaveBeenCalledWith('e3', 'hall');
+    expect(await screen.findByText('Moved to Hall')).toBeTruthy();
+    await waitFor(() => expect(names(area('Hall')).at(-1)).toBe('More for “New tap”'));
+    expect(document.activeElement).toBe(area('Kitchen'));
+    // The next one often belongs there, too.
+    await choose('New tap', 'Move');
+    expect(
+      within(dialog('Move note')).getByRole<HTMLSelectElement>('combobox', { name: 'Room' }).value,
+    ).toBe('');
+  });
+
+  it('goes to the room the last one went to, unless somebody says otherwise', async () => {
+    const [first, second] = [entry('n1', { text: 'One' }), entry('n2', { text: 'Two' })];
+    const { next } = show({
+      report: report({ rooms: [room('Entry', [first, second]), room('Hall'), room('Attic')] }),
+    });
+    await choose('One', 'Move');
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Room' }), 'Attic');
+    next(report({ rooms: [room('Entry', [second]), room('Hall'), room('Attic', [first])] }));
+    await pressButton('Move', dialog('Move note'));
+    await waitFor(() => expect(names(area('Attic')).at(-1)).toBe('More for “One”'));
+    await choose('Two', 'Move');
+    expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Room' }).value).toBe('attic');
+  });
+
+  it('is taken away only after a question', async () => {
+    const { next } = show();
+    await choose('New tap', 'Remove');
+    const question = dialog('Remove this note?');
+    expect(words(question)).toContain('This can’t be undone.');
+    await pressButton('Cancel', question);
+    expect(actions.removeEntryAction).not.toHaveBeenCalled();
+    await choose('New tap', 'Remove');
+    actions.removeEntryAction.mockResolvedValueOnce({ message: 'This is confirmed.' });
+    await pressButton('Remove', dialog('Remove this note?'));
+    expect(await within(dialog('Remove this note?')).findByText('This is confirmed.')).toBeTruthy();
+    next(report({ rooms: [room('Entry'), room('Kitchen', [entry('e1', { photo: 'p1' })])] }));
+    await pressButton('Remove', dialog('Remove this note?'));
+    expect(actions.removeEntryAction).toHaveBeenCalledWith('e3');
+    await waitFor(() => expect(screen.queryByText('New tap')).toBeNull());
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(area('Kitchen'));
+  });
+
+  it('stays where it is while there is only one room', async () => {
+    show({ report: report({ rooms: [kitchen()] }) });
+    const menu = await menuOf('New tap');
+    expect(names(menu.querySelector<HTMLElement>('.row-menu-panel')!)).toEqual(['Edit', 'Remove']);
+    expect(
+      within(area('Kitchen')).getByRole<HTMLButtonElement>('button', { name: 'Move up' }).disabled,
+    ).toBe(true);
+    await userEvent.click(screen.getByRole('link', { name: 'Kitchen, move-in, photo 1' }));
+    expect(within(dialog('Photos')).getByRole('button', { name: 'Remove photo' })).toBeTruthy();
+    expect(within(dialog('Photos')).queryByRole('button', { name: 'Move' })).toBeNull();
+  });
+});
+
+describe('photos on the full screen', () => {
+  const [one, two, three] = ['p1', 'p2', 'p3'].map((photo) => entry(photo, { photo }));
+  /** Which one is shown: the strip was last moved there. */
+  const shown = () => words(dialog('Photos').querySelector('footer')!).split(', ')[0];
+  const place = () => words(dialog('Photos').querySelector('header')!).split(/ ?(?=[A-Z])/)[0];
+
+  it('go into the room they show, one after the other', async () => {
+    const { next } = show({
+      report: report({ rooms: [room('Entry', [one, two, three]), room('Hall'), room('Attic')] }),
+    });
+    await userEvent.click(screen.getByRole('link', { name: 'Entry, move-in, photo 2' }));
+    await waitFor(() => expect(place()).toBe('2 / 3'));
+    await pressButton('Move', dialog('Photos'));
+    const choice = () =>
+      within(dialog('Move photo')).getByRole<HTMLSelectElement>('combobox', { name: 'Room' });
+    expect(choice().value).toBe('');
+    await userEvent.selectOptions(choice(), 'Hall');
+    next(report({ rooms: [room('Entry', [one, three]), room('Hall', [two]), room('Attic')] }));
+    await pressButton('Move', dialog('Move photo'));
+    expect(actions.moveEntryAction).toHaveBeenCalledWith('p2', 'hall');
+    // The next one of the same room, and the same place proposed for it.
+    await waitFor(() => expect(within(area('Hall')).getByRole('link')).toBeTruthy());
+    await waitFor(() => expect([shown(), place()]).toEqual(['Entry', '2 / 3']));
+    expect(screen.queryByRole('dialog', { name: 'Move photo' })).toBeNull();
+    await pressButton('Move', dialog('Photos'));
+    expect(choice().value).toBe('hall');
+    next(report({ rooms: [room('Entry', [one]), room('Hall', [two, three]), room('Attic')] }));
+    await pressButton('Move', dialog('Move photo'));
+    expect(actions.moveEntryAction).toHaveBeenLastCalledWith('p3', 'hall');
+    // Behind the last one it goes back to the one before.
+    await waitFor(() => expect([shown(), place()]).toEqual(['Entry', '1 / 3']));
+    await pressButton('Move', dialog('Photos'));
+    await userEvent.selectOptions(choice(), 'Attic');
+    next(report({ rooms: [room('Entry'), room('Hall', [two, three]), room('Attic', [one])] }));
+    await pressButton('Move', dialog('Move photo'));
+    // It was the only one left there: it is shown where it is now.
+    await waitFor(() => expect([shown(), place()]).toEqual(['Attic', '3 / 3']));
+  });
+
+  it('are only looked at where somebody else took them', async () => {
+    const theirs = entry('p9', { photo: 'p9', by: 'Alex Rivera', side: 'TENANT', mine: false });
+    show({ report: report({ rooms: [room('Entry', [theirs, one]), room('Hall')] }) });
+    const tools = () =>
+      names(dialog('Photos')).filter((name) => ['Move', 'Remove photo'].includes(name));
+    await userEvent.click(screen.getByRole('link', { name: 'Entry, move-in, photo 1' }));
+    await waitFor(() => expect(place()).toBe('1 / 2'));
+    expect(tools()).toEqual([]);
+    await pressButton('Next photo', dialog('Photos'));
+    await waitFor(() => expect(place()).toBe('2 / 2'));
+    expect(tools()).toEqual(['Move', 'Remove photo']);
+  });
+});
+
+describe('the order of the rooms', () => {
+  it('changes one place at a time', async () => {
+    const rooms = [room('Entry'), room('Hall'), room('Attic')];
+    const { next } = show({ report: report({ rooms }) });
+    const off = (name: string, way: string) =>
+      within(area(name)).getByRole<HTMLButtonElement>('button', { name: `Move ${way}` }).disabled;
+    expect(['Entry', 'Hall', 'Attic'].map((name) => [off(name, 'up'), off(name, 'down')])).toEqual([
+      [true, false],
+      [false, false],
+      [false, true],
+    ]);
+    next(report({ rooms: [rooms[1], rooms[0], rooms[2]] }));
+    await pressButton('Move up', area('Hall'));
+    expect(actions.moveRoomAction).toHaveBeenCalledWith('hall', 'up');
+    const order = () =>
+      texts(screen.getAllByRole('heading', { level: 2 })).filter((name) => name !== 'Photos');
+    await waitFor(() => expect(order()).toEqual(['Hall', 'Entry', 'Attic']));
+    next(report({ rooms: [rooms[1], rooms[2], rooms[0]] }));
+    await pressButton('Move down', area('Entry'));
+    expect(actions.moveRoomAction).toHaveBeenLastCalledWith('entry', 'down');
+    await waitFor(() => expect(order()).toEqual(['Hall', 'Attic', 'Entry']));
+    // The menu that was used has the focus also in its new place.
+    expect(document.activeElement).toBe(within(area('Entry')).getByLabelText('More for Entry'));
+  });
+});
+
+describe('the day', () => {
+  it('can be put right by the landlord', async () => {
+    const { next } = show();
+    expect(top()).toBe('Dec 15, 2026 · Edit');
+    await pressButton('Edit: Move-in');
+    const date = () =>
+      within(dialog('Move-in date')).getByLabelText<HTMLInputElement>('Date', { exact: false });
+    expect(date().value).toBe('2026-12-15');
+    // It is the lease's own day, so there is nothing to compare it with.
+    expect(screen.queryByText(/^Lease:/)).toBeNull();
+    fireEvent.change(date(), { target: { value: '2030-01-01' } });
+    actions.saveDayAction.mockResolvedValueOnce({ message: 'This date is too far ahead.' });
+    await pressButton('Save', dialog('Move-in date'));
+    expect((await screen.findByRole('alert')).textContent).toBe('This date is too far ahead.');
+    fireEvent.change(date(), { target: { value: '2026-12-17' } });
+    next(report(), { day: '2026-12-17' });
+    await pressButton('Save', dialog('Move-in date'));
+    expect(actions.saveDayAction.mock.calls).toEqual([
+      ['report-1', '2030-01-01'],
+      ['report-1', '2026-12-17'],
+    ]);
+    expect(await screen.findByText('Move-in date saved')).toBeTruthy();
+    expect(await screen.findByText('Dec 17, 2026')).toBeTruthy();
+    await pressButton('Edit: Move-in');
+    expect(screen.getByText('Lease: Dec 15, 2026')).toBeTruthy();
+    // Without one the lease's counts again.
+    fireEvent.change(date(), { target: { value: '' } });
+    await pressButton('Save', dialog('Move-in date'));
+    expect(actions.saveDayAction).toHaveBeenLastCalledWith('report-1', '');
+  });
+
+  it('can be added where nobody knows it yet', async () => {
+    show({ at: 'MOVE_OUT', day: null, usual: null });
+    await pressButton('Add date: Move-out');
+    expect(within(dialog('Move-out date')).getByLabelText<HTMLInputElement>('Date').value).toBe('');
+  });
+
+  it('is only read by tenants, and once it is confirmed', () => {
+    const read: Partial<ConditionView>[] = [
+      ...[{ side: 'TENANT' as const }, { report: report({ closed: true }) }, { report: null }],
+    ];
+    for (const over of read) {
+      show(over);
+      expect(top()).toBe('Dec 15, 2026');
+      cleanup();
+    }
+    show({ side: 'TENANT', day: null, usual: null });
+    expect(document.querySelector('time[datetime="2026-12-15"]')).toBeNull();
+    expect(screen.queryByRole('button', { name: /date/ })).toBeNull();
   });
 });
 
@@ -350,7 +621,7 @@ describe('confirming', () => {
     expect(await screen.findByText('Move-in confirmed')).toBeTruthy();
     await waitFor(() =>
       expect(words(area('Confirmation'))).toBe(
-        'LandlordJordan MillsDec 16, 2026TenantNot confirmedPDF',
+        'LandlordJordan MillsDec 16, 2026TenantNot confirmedSigned on paperPDF',
       ),
     );
   });
@@ -383,6 +654,120 @@ describe('confirming', () => {
     const side = within(area('Confirmation'));
     expect(side.getByRole<HTMLButtonElement>('button', { name: 'Confirm' }).disabled).toBe(true);
     expect(side.queryByRole('link', { name: 'PDF' })).toBeNull();
+    expect(side.queryByRole('button', { name: 'Signed on paper' })).toBeNull();
+  });
+});
+
+describe('a signature on paper', () => {
+  const paper = { by: 'Jordan Mills', on: '2026-12-20T15:00:00.000Z' };
+  const signed: Confirmed = { by: 'Alex Rivera', on: '2026-12-18T12:00:00.000Z', paper };
+  const jordan: Confirmed = { by: 'Jordan Mills', on: '2026-12-16T18:00:00.000Z' };
+  const by = (LANDLORD: Confirmed, TENANT: Confirmed, over: Partial<Report> = {}) =>
+    report({ confirmed: { LANDLORD, TENANT }, ...over });
+  const rows = () => texts(area('Confirmation').querySelectorAll('dl > div'));
+
+  it('is written down for whoever signed, with its day', async () => {
+    const { next } = show({ tenants: ['Alex Rivera', 'Ben Osei'] });
+    await pressButton('Signed on paper', area('Confirmation'));
+    const box = dialog('Signed on paper');
+    const ticks = within(box).getAllByRole<HTMLInputElement>('checkbox');
+    expect(within(box).getByRole('group', { name: 'Signed by' })).toBeTruthy();
+    expect(ticks.map((tick) => [tick.closest('label')!.textContent, tick.checked])).toEqual([
+      ['Alex Rivera', true],
+      ['Ben Osei', true],
+    ]);
+    const date = within(box).getByLabelText<HTMLInputElement>('Signed on');
+    expect(date.value).toBe('2026-12-20');
+    for (const tick of ticks) await userEvent.click(tick);
+    await pressButton('Save', box);
+    // It is said where they are chosen, not at the date.
+    const alert = await within(box).findByRole('alert');
+    expect([alert.textContent, alert.closest('fieldset') !== null]).toEqual([
+      ...['Choose who signed.', true],
+    ]);
+    expect(date.getAttribute('aria-invalid')).toBeNull();
+    expect(actions.signedOnPaperAction).not.toHaveBeenCalled();
+    await userEvent.click(ticks[0]);
+    fireEvent.change(date, { target: { value: '2027-01-18' } });
+    actions.signedOnPaperAction.mockResolvedValueOnce({ message: 'This date is in the future.' });
+    await pressButton('Save', box);
+    await waitFor(() => expect(date.getAttribute('aria-invalid')).toBe('true'));
+    expect(within(box).getByRole('alert').textContent).toBe('This date is in the future.');
+    fireEvent.change(date, { target: { value: '2026-12-18' } });
+    next(by(null, signed));
+    await pressButton('Save', box);
+    expect(actions.signedOnPaperAction).toHaveBeenLastCalledWith(
+      ...['report-1', 4, ['Alex Rivera'], '2026-12-18'],
+    );
+    expect(await screen.findByText('Signature recorded')).toBeTruthy();
+    // The paper itself belongs to the lease.
+    expect(screen.getByRole('link', { name: 'Upload it' }).getAttribute('href')).toBe(
+      '/leases/lease-1?tab=documents',
+    );
+    expect(document.activeElement).toBe(area('Confirmation'));
+    await waitFor(() =>
+      expect(rows()).toEqual([
+        'LandlordNot confirmed',
+        'TenantAlex RiveraDec 18, 2026, on paperRecorded by Jordan MillsUndo',
+      ]),
+    );
+  });
+
+  it('needs no choice where one person lives there', async () => {
+    show({}, { role: 'HELPER', areas: ['REPAIRS'] });
+    await pressButton('Signed on paper', area('Confirmation'));
+    expect(within(dialog('Signed on paper')).queryByRole('checkbox')).toBeNull();
+    await pressButton('Save', dialog('Signed on paper'));
+    expect(actions.signedOnPaperAction).toHaveBeenCalledWith(
+      ...['report-1', 4, ['Alex Rivera'], '2026-12-20'],
+    );
+    expect(await screen.findByText('Signature recorded')).toBeTruthy();
+    // They can't open the lease's files.
+    expect(screen.queryByRole('link', { name: 'Upload it' })).toBeNull();
+  });
+
+  it('can be taken back, also once the landlord has confirmed it', async () => {
+    const { next } = show({ report: by(jordan, signed, { closed: true }) });
+    expect(names(area('Confirmation'))).toEqual(['Undo: Signed on paper']);
+    expect(names(area('Kitchen'))).toEqual([]);
+    next(by(jordan, null));
+    await pressButton('Undo: Signed on paper');
+    expect(actions.notOnPaperAction).toHaveBeenCalledWith('report-1');
+    expect(await screen.findByText('Signature removed')).toBeTruthy();
+    await waitFor(() => expect(rows()[1]).toBe('TenantNot confirmedSigned on paper'));
+    expect(document.activeElement).toBe(area('Confirmation'));
+  });
+
+  it('stays once the deposit is settled', () => {
+    show({ report: by(jordan, signed, { closed: true, settled: true }) });
+    expect(names(area('Confirmation'))).toEqual([]);
+    cleanup();
+    show({ report: by(jordan, null, { closed: true, settled: true }) });
+    expect(names(area('Confirmation'))).toEqual([]);
+  });
+
+  it('isn’t offered where a tenant has confirmed it, nor to tenants', () => {
+    show({ report: by(null, jordan) });
+    expect(names(area('Confirmation'))).toEqual(['Confirm']);
+    cleanup();
+    show({ side: 'TENANT' });
+    expect(names(area('Confirmation'))).toEqual(['Confirm']);
+  });
+
+  it('never ends it: the landlord’s and the tenant’s word still take one press', async () => {
+    show({ report: by(null, signed) });
+    await pressButton('Confirm', area('Confirmation'));
+    expect(actions.confirmReportAction).toHaveBeenCalledTimes(1);
+    cleanup();
+    // The tenant sees who wrote it down, can still add something, and confirm it for themselves.
+    const { next } = show({ side: 'TENANT', report: by(null, signed) });
+    expect(rows()[1]).toBe('TenantAlex RiveraDec 18, 2026, on paperRecorded by Jordan Mills');
+    expect(names(area('Entry'))).toContain('Add a note about Entry');
+    next(by(null, { by: 'Alex Rivera', on: '2026-12-20T15:00:00.000Z' }));
+    await pressButton('Confirm', area('Confirmation'));
+    expect(actions.confirmReportAction).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(rows()[1]).toBe('TenantAlex RiveraDec 20, 2026'));
+    expect(names(area('Confirmation'))).toEqual([]);
   });
 });
 
@@ -407,14 +792,14 @@ describe('a move-out', () => {
       texts([...area(name).querySelectorAll('h3')].map((title) => title.parentElement!));
     expect(columns('Kitchen')).toEqual([
       'Move-inSmall chipJordan Mills, Dec 16, 2026',
-      'Move-outOven cleanedJordan Mills, Dec 16, 2026',
+      'Move-outOven cleanedJordan Mills, Dec 16, 2026EditMoveRemove',
     ]);
     expect(columns('Bedroom')).toEqual(['Move-in', 'Move-outNothing added']);
     expect(columns('Entry')).toEqual(['Move-inNothing added', 'Move-out']);
     expect(columns('Bathroom')).toEqual([]);
     // What was written down at first stays as it is.
-    expect(screen.queryByRole('button', { name: 'Remove note: Small chip' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Remove note: Oven cleaned' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'More for “Small chip”' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'More for “Oven cleaned”' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Kitchen, move-in, photo 1' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Entry, move-out, photo 1' })).toBeTruthy();
   });

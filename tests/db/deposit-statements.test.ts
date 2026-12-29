@@ -1,7 +1,7 @@
 import type { PrismaClient as Client } from '@prisma/client';
 import { PDFDocument } from 'pdf-lib';
 import { afterAll, describe, expect, it } from 'vitest';
-import { addNote, addPhoto, addRoom } from '@/lib/condition/store';
+import { addNote, addPhoto, addRoom, changeNote } from '@/lib/condition/store';
 import { connect } from '@/lib/db/connect';
 import { previewLetter, reopenStatement, sendStatement } from '@/lib/deposits/send';
 import {
@@ -950,7 +950,9 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('deposit statements', ()
       const last = await h.start(jordan, lease.id, 'MOVE_OUT', d('2026-12-30'));
       const cracked = await h.room(last, 'Bay window');
       await addPhoto(jordan, cracked, await phonePhoto(), options);
-      await addNote(alex, cracked, 'It was the storm', options);
+      const written = { ...options, now: d('2027-01-02') };
+      const note = await addNote(alex, cracked, 'It was a storm', written);
+      await changeNote(alex, note, 'It was the storm', options);
       const kitchen = await h.room(last, 'Kitchen');
       await addNote(jordan, kitchen, 'Clean', options);
       await leave(h, client, lease.id);
@@ -1000,7 +1002,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('deposit statements', ()
       );
       expect(text).toContain('New glass Bay window $240.00');
       expect(text).toContain('Move-in Move-out');
-      expect(text).toContain('It was the storm');
+      expect(text).toContain('It was the storm Alex Rivera, Jan 2, 2027, edited Jan 4, 2027');
       expect(text).not.toContain('Clean');
       expect(text).toContain('Glazier.pdf, attached Broken.pdf, can’t be shown');
       // The pages of the receipt come last, as they are.

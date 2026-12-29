@@ -678,8 +678,11 @@ export async function completeLandlord(
   });
 
   // What a home was like as they moved in, and as somebody else moved out.
-  const conditionAt = async (leaseId: string, at: 'MOVE_IN' | 'MOVE_OUT') =>
-    (await client.conditionReport.create({ data: { ...own, leaseId, at } })).id;
+  const conditionAt = async (
+    leaseId: string,
+    at: 'MOVE_IN' | 'MOVE_OUT',
+    data: Partial<Prisma.ConditionReportUncheckedCreateInput> = {},
+  ) => (await client.conditionReport.create({ data: { ...own, leaseId, at, ...data } })).id;
   const roomIn = async (reportId: string, name: string, position = 0) =>
     (
       await client.conditionRoom.create({
@@ -706,7 +709,12 @@ export async function completeLandlord(
     hers: await seenIn(kitchen, tess, `Stain of ${word}`),
     herPhoto: await seenIn(kitchen, tess, null),
   };
-  const movedOut = await conditionAt(gone, 'MOVE_OUT');
+  await client.conditionEntry.update({ where: { id: seen.note }, data: { editedAt: ago(2) } });
+  // He signed it on paper, a day later than the lease has it.
+  const movedOut = await conditionAt(gone, 'MOVE_OUT', {
+    ...{ day: first(-3), tenantOn: first(-3), tenantBy: people.gus.name },
+    ...{ paperBy: manager.name, paperOn: ago(30) },
+  });
   const hall = await roomIn(movedOut, 'Hall');
   await seenIn(hall, null, `Door of ${word} is broken`);
   // His deposit, which nobody has given back yet.
@@ -1147,7 +1155,10 @@ export async function completeLandlord(
       key: paper.storageKey,
       uploaded,
     },
-    condition: { report: movedIn, room: kitchen, empty: balcony, hall, ...seen },
+    condition: {
+      ...{ report: movedIn, room: kitchen, empty: balcony, ...seen },
+      ...{ onPaper: movedOut, hall },
+    },
     deduction,
     listing: { ...asks, landlord: landlordSlug, home: homeSlug, photo: toLet.home.photos[0].id },
     question: question!,

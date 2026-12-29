@@ -266,8 +266,16 @@ Labels (`Badge`) follow them: `success` is green, `info` blue, `danger` red, `wa
   stay and a move-out to the last: a renewal is no move (`src/lib/leases/tenancy.ts`).
 - Opening the page around the day of the move makes the report, with the rooms the home has
   (`roomsOf`), or with those of the move-in when somebody leaves. At any other time **Start** does it.
-- Every change raises `version` and takes both confirmations back. Whoever confirms says which version
-  they have seen, so nobody confirms something they haven't. Once both have, the report is closed.
+- Every change raises `version` and takes both confirmations back, except the order of the rooms and
+  what leaves everything as it was. Whoever confirms says which version they have seen, so nobody
+  confirms something they haven't. Once both have, the report is closed.
+- A note is changed, and a photo or a note moved to another room, by whoever added it (`editedAt` says
+  so for a note). `day` is the day of the move where it isn't the lease's, and only the landlord sets
+  it. The report is asked for around that day (`days.ts`).
+- **Signed on paper:** a manager writes down which tenants signed, and when (`tenantBy`, `tenantOn`),
+  and it stays with who wrote that (`paperBy`, `paperOn`). With the landlord's own confirmation it
+  closes the report for the landlord only. A tenant can still add something, which opens it again, or
+  confirm it in the app, which takes its place. **Undo** works until the deposit is settled by it.
 - Photos are sent one by one while the page stays usable (`uploads.ts`); one that didn't arrive can be
   sent again.
 - The PDF is drawn when it is asked for (`src/lib/condition/pdf.ts`), with the tools that signed leases
@@ -409,7 +417,7 @@ They are drawn for a phone and stay one column on a larger screen.
 `tests/applications`, `tests/listings`, `tests/condition`, `tests/deposits`, `tests/rules`,
 `tests/messages`, `tests/team`, `tests/lease-editor`, `tests/lease-create`, `tests/lease-templates`,
 `tests/shell`, `tests/find`, `tests/look`,
-`tests/db/{today,homes,money,leasing,listings,listing-apply,listing-photos,condition,deposit-statements,deposit-news,choose-applicants,applications-by-hand,invitations-by-hand,renewal-offers,lease-template,find,recorded-repairs,reported-repairs,repairs-by-hand,vendors,house-rules,rule-mails,messages,message-mails,repair-mails,team,helper-lists}.test.ts`
+`tests/db/{today,homes,money,leasing,listings,listing-apply,listing-photos,condition,condition-by-hand,deposit-statements,deposit-news,choose-applicants,applications-by-hand,invitations-by-hand,renewal-offers,lease-template,find,recorded-repairs,reported-repairs,repairs-by-hand,vendors,house-rules,rule-mails,messages,message-mails,repair-mails,team,helper-lists}.test.ts`
 and the browser tests
 `tests/{today,homes,maintenance,money,leasing,applications,listings,condition,deposits,rules,messages,team,lease-create,lease-templates}/*.spec.ts`,
 which run at 1440 px and at 390 px. The tenant's pages have

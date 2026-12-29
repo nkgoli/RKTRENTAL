@@ -63,7 +63,12 @@ export function noteText(value: unknown): string {
   return text;
 }
 
-export type Confirmed = { on: string; by: string } | null;
+export type Confirmed = {
+  on: string;
+  by: string;
+  /** They signed it on paper that day. This is who wrote it down here, and when. */
+  paper?: { by: string; on: string };
+} | null;
 
 export type Entry = {
   id: string;
@@ -71,7 +76,9 @@ export type Entry = {
   by: string;
   side: Side;
   on: string;
-  /** Whoever looks at it can take it away again. */
+  /** When its words were changed last. */
+  edited: string | null;
+  /** Whoever looks at it can change it or take it away again. */
   mine: boolean;
   /** Either of the two. */
   text: string | null;
@@ -92,8 +99,10 @@ export type Report = {
   version: number;
   rooms: Room[];
   confirmed: Record<Side, Confirmed>;
-  /** Both have confirmed it, or their deposit is settled: it stays as it is. */
+  /** Both have confirmed it, or their deposit is settled: whoever looks at it can't change it any more. */
   closed: boolean;
+  /** Their deposit is settled by it. */
+  settled: boolean;
 };
 
 /** How far a report is, where only that is of interest. */

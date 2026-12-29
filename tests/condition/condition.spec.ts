@@ -45,6 +45,8 @@ const photo = async (name: string, background: string, [width, height] = [2400, 
     .toBuffer(),
 });
 const room = (page: Page, name: string) => page.getByRole('region', { name, exact: true });
+/** The photos of a room as somebody moved in, also behind the one that fills the screen. */
+const shot = (page: Page, name: string) => page.locator(`a[aria-label^="${name}, move-in, photo"]`);
 /** What can be done about a room other than adding to it. */
 async function more(page: Page, name: string, what: string) {
   await page.getByLabel(`More for ${name}`).click();
@@ -59,9 +61,32 @@ async function note(page: Page, about: string, words: string) {
 const confirmation = (page: Page) => page.getByRole('region', { name: 'Confirmation' });
 const confirm = (page: Page) =>
   confirmation(page).getByRole('button', { name: 'Confirm', exact: true });
+/** Presses an entry of the menu of a note. */
+async function about(page: Page, words: string, what: string) {
+  await page.getByRole('button', { name: `More for “${words}”` }).click();
+  await page.getByRole('button', { name: what, exact: true }).click();
+}
+const dialog = (page: Page, name: string) => page.getByRole('dialog', { name, exact: true });
+/** Fills in what a dialog asks for, and waits until the page has said that it is done. */
+async function save(page: Page, title: string, fill: () => Promise<unknown>, says: string) {
+  await expect(dialog(page, title)).toBeVisible();
+  await fill();
+  await dialog(page, title)
+    .getByRole('button', { name: /^(Save|Move)$/ })
+    .click();
+  await expect(dialog(page, title)).toBeHidden();
+  await told(page, says);
+}
+/** A message at the edge of the page would lie over what is pressed next. */
+async function told(page: Page, words: string) {
+  const toast = page.getByRole('status').filter({ hasText: words });
+  await toast.getByRole('button', { name: 'Dismiss' }).click();
+  await expect(toast).toHaveCount(0);
+}
 /** Nothing is left with which it could be changed. */
 async function closed(page: Page) {
-  await expect(page.getByRole('button', { name: /^(Add (a note|room)|Confirm)/ })).toHaveCount(0);
+  const change = /^(Add (a note|room|date)|Edit|Confirm)/;
+  await expect(page.getByRole('button', { name: change })).toHaveCount(0);
   await expect(page.getByLabel(/^(Add photos|More for)/)).toHaveCount(0);
 }
 /** As a person sees it, and as an accessibility check does. */
@@ -129,8 +154,8 @@ test('both sides walk through a home as somebody moves in and out', async ({ pag
   await check(theirs);
   await card.getByRole('link', { name: 'Review' }).click();
   await expect(room(theirs, 'Kitchen').getByText('Small chip in the counter')).toBeVisible();
-  // What somebody else wrote is not theirs to take away.
-  await expect(theirs.getByRole('button', { name: /^Remove note/ })).toHaveCount(0);
+  // What somebody else wrote is not theirs to change.
+  await expect(theirs.getByRole('button', { name: /^More for “/ })).toHaveCount(0);
   await note(theirs, 'Bathroom', 'Loose tile behind the door');
   await expect(confirmation(theirs).getByText('Morgan Manager')).toHaveCount(0);
   await theirs
@@ -216,6 +241,126 @@ test('both sides walk through a home as somebody moves in and out', async ({ pag
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Maple Court 1B · Move-out');
   await expect(page.getByRole('link', { name: /^Kitchen, move-(in|out), photo/ })).toHaveCount(3);
   await check(page);
+  await phone.close();
+});
+
+test('the landlord puts a report right, and writes down who signed it on paper', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const { organizationId, vacant, email } = await office(db);
+  const { leaseId, email: mia } = await movedIn(organizationId, vacant, 'Mia Chen');
+  const path = `/leases/${leaseId}/condition?at=move-in`;
+  await signInTo(page, path, email, PASSWORD);
+  await page
+    .getByLabel('Add photos of Kitchen')
+    .setInputFiles([await photo('1.jpg', '#88aadd'), await photo('2.jpg', '#aadd88')]);
+  await expect(page.getByRole('link', { name: 'Kitchen, move-in, photo 2' })).toBeVisible();
+  await note(page, 'Kitchen', 'Lose tile behind the door');
+
+  // They got the keys a day later than the lease has it.
+  const today = inDays(0).toISOString().slice(0, 10);
+  await page.getByRole('button', { name: 'Edit: Move-in' }).click();
+  await save(
+    page,
+    'Move-in date',
+    () => dialog(page, 'Move-in date').getByLabel('Date').fill(today),
+    'Move-in date saved',
+  );
+  await expect(page.locator('time').first()).toHaveAttribute('datetime', today);
+
+  // The note has a mistake in it, and is about another room.
+  await about(page, 'Lose tile behind the door', 'Edit');
+  await check(page);
+  await save(
+    page,
+    'Edit note',
+    () => page.getByRole('textbox', { name: 'Note' }).fill('Loose tile behind the door'),
+    'Note saved',
+  );
+  await expect(room(page, 'Kitchen').getByText(/Edited/)).toBeVisible();
+  await about(page, 'Loose tile behind the door', 'Move');
+  const into = (name: string) => () =>
+    page.getByRole('combobox', { name: 'Room' }).selectOption({ label: name });
+  await save(page, 'Move note', into('Bathroom'), 'Moved to Bathroom');
+  await expect(room(page, 'Bathroom').getByText('Loose tile behind the door')).toBeVisible();
+  await expect(room(page, 'Kitchen').getByRole('button', { name: /^More for “/ })).toHaveCount(0);
+
+  // Rooms stand in the order in which somebody walks through them.
+  await more(page, 'Bedroom', 'Move down');
+  await expect(page.getByRole('heading', { level: 2 })).toHaveText([
+    ...['Entry', 'Living room', 'Kitchen', 'Bathroom', 'Bedroom', 'Keys and meters'],
+  ]);
+  await expect(page.getByLabel('More for Bedroom')).toBeFocused();
+
+  // One photo after the other goes where it belongs, without leaving the full screen.
+  await page.getByRole('link', { name: 'Kitchen, move-in, photo 1' }).click();
+  const viewer = dialog(page, 'Photos');
+  await expect(viewer.getByText('1 / 2')).toBeVisible();
+  for (const where of ['Entry', 'Living room']) {
+    await viewer.getByRole('button', { name: 'Move', exact: true }).click();
+    await check(page);
+    await into(where)();
+    await dialog(page, 'Move photo').getByRole('button', { name: 'Move', exact: true }).click();
+    await expect(dialog(page, 'Move photo')).toBeHidden();
+    await expect(shot(page, where)).toHaveCount(1);
+  }
+  await expect(viewer.getByText(/^Living room, move-in/)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(viewer).toBeHidden();
+
+  // The tenant has signed the printed one. The app says so, and who wrote it down.
+  await confirmation(page).getByRole('button', { name: 'Signed on paper' }).click();
+  await check(page);
+  await dialog(page, 'Signed on paper').getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('link', { name: 'Upload it' })).toHaveAttribute(
+    'href',
+    `/leases/${leaseId}?tab=documents`,
+  );
+  await told(page, 'Signature recorded');
+  const paper = confirmation(page).getByText('Recorded by Morgan Manager');
+  await expect(paper).toBeVisible();
+  await emails(organizationId).toEqual([['mia', 'Move-in condition of Maple Court 1B']]);
+  await confirm(page).click();
+  await told(page, 'Move-in confirmed');
+  await closed(page);
+  await check(page);
+  await page.goto(`/leases/${leaseId}`);
+  await expect(page.getByRole('region', { name: 'Condition' }).getByRole('link')).toHaveText([
+    'Confirmed',
+    /./,
+  ]);
+
+  // The tenant is not bound by that, and has something to add.
+  const phone = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const theirs = await phone.newPage();
+  await signInTo(theirs, `/condition?lease=${leaseId}`, mia, PASSWORD);
+  await expect(confirmation(theirs).getByText('Recorded by Morgan Manager')).toBeVisible();
+  await expect(confirmation(theirs).getByRole('button')).toHaveText(['Confirm']);
+  await check(theirs);
+  await note(theirs, 'Kitchen', 'Drawer sticks');
+  await expect(confirmation(theirs).getByText('Not confirmed')).toHaveCount(2);
+
+  // On a phone the landlord finds everything as well.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(path);
+  await expect(room(page, 'Kitchen').getByText('Drawer sticks')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'More for “Drawer sticks”' })).toHaveCount(0);
+  await check(page);
+  await page.getByRole('button', { name: 'More for “Loose tile behind the door”' }).click();
+  await check(page);
+  await page.getByRole('button', { name: 'Remove', exact: true }).click();
+  await check(page);
+  await dialog(page, 'Remove this note?').getByRole('button', { name: 'Remove' }).click();
+  await expect(room(page, 'Bathroom').getByText('Loose tile')).toHaveCount(0);
+  await confirmation(page).getByRole('button', { name: 'Signed on paper' }).click();
+  await check(page);
+  await dialog(page, 'Signed on paper').getByRole('button', { name: 'Save' }).click();
+  await told(page, 'Signature recorded');
+  await confirmation(page).getByRole('button', { name: 'Undo: Signed on paper' }).click();
+  await told(page, 'Signature removed');
+  await expect(paper).toHaveCount(0);
   await phone.close();
 });
 

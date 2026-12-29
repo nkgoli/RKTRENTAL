@@ -671,12 +671,16 @@ export const repairCommentMail = ({
   ...(!notice.origin && { note: BY_EMAIL }),
 });
 
-/** To the other side, once somebody has said that the photos and notes of a home are right. */
+/**
+ * To the other side, once somebody has said that the photos and notes of a home are right, and to the
+ * tenants when a manager wrote down that they signed them on paper.
+ */
 export function conditionMail({
   who,
   at,
   amount,
   both,
+  paper,
   landlord,
   path,
   ...notice
@@ -688,24 +692,35 @@ export function conditionMail({
   amount: string;
   /** Everybody has said so by now. */
   both: boolean;
+  paper?: { names: string; on: Date };
   /** The reader is the landlord. */
   landlord: boolean;
   path: string;
 }): MailContent {
+  const [heading, text] = paper
+    ? [
+        `${at} condition signed on paper`,
+        `${who} wrote down that ${paper.names} signed it on ${dateText(paper.on)}. If something is missing, you can still add it.`,
+      ]
+    : both
+      ? [
+          `${at} condition confirmed`,
+          `${who} confirmed it, too. The photos and notes can’t change any more.`,
+        ]
+      : [
+          `Check the ${at.toLowerCase()} condition`,
+          `${who} confirmed it. Look at the photos and notes, add what is missing, and confirm it as well.`,
+        ];
   return {
     subject: `${at} condition of ${notice.place}`,
-    heading: both ? `${at} condition confirmed` : `Check the ${at.toLowerCase()} condition`,
-    text: [
-      both
-        ? `${who} confirmed it, too. The photos and notes can’t change any more.`
-        : `${who} confirmed it. Look at the photos and notes, add what is missing, and confirm it as well.`,
-    ],
+    heading,
+    text: [text],
     facts: [
       { label: 'Home', value: notice.place },
       { label: at, value: amount },
     ],
-    mark: both ? 'paid' : 'soon',
-    ...(landlord ? button : ending)(notice, both ? 'View' : 'Review', path),
+    mark: both || paper ? 'paid' : 'soon',
+    ...(landlord ? button : ending)(notice, both || paper ? 'View' : 'Review', path),
   };
 }
 

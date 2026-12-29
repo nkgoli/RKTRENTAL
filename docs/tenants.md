@@ -111,9 +111,13 @@ back. **Home** leads there around both days, and **Your lease** at any time.
 
 - Add photos and notes to each room. Your manager adds theirs to the same page,
   and everything says who added it and when.
-- Press **Confirm** when you agree with what is there. If anybody adds something
-  after that, both of you confirm again. Once you both have, nothing can be
-  changed any more.
+- **⋯** beside a note of yours changes it or moves it to another room. To move a
+  photo of yours, open it.
+- Press **Confirm** when you agree with what is there. If anybody adds or
+  changes something after that, both of you confirm again. Once you both have,
+  nothing can be changed any more.
+- If you signed a printed one, your manager can write that down here. You are
+  emailed about it, and can still add something or press **Confirm** yourself.
 - When you leave, the photos from the day you moved in are beside the new ones.
   **PDF** saves all of it.
 

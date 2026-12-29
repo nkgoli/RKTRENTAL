@@ -12,7 +12,7 @@ export function Dots({ items, lines }: { items: ReactNode[] | string; lines?: bo
     .flat()
     .flatMap((item) => (typeof item === 'string' ? item.split(' · ') : [item]))
     .filter(Boolean);
-  if (facts.length < 2) return <>{facts}</>;
+  if (facts.length < 2) return <>{facts[0]}</>;
   return (
     <span className={cx(styles.dots, lines && styles.lines)}>
       <span>

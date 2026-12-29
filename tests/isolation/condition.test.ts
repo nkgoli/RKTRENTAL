@@ -32,15 +32,35 @@ keepsLandlordsApart([
     },
     addRoomAction: { works: both, send: (of) => [of.condition.report, 'Balcony'] },
     renameRoomAction: { works: both, send: (of) => [of.condition.room, 'Pantry'] },
+    moveRoomAction: [
+      { works: both, send: (of) => [of.condition.room, 'down'] },
+      { works: both, send: (of) => [of.condition.empty, 'up'] },
+    ],
     removeRoomAction: { works: both, send: (of) => [of.condition.empty] },
     addNoteAction: { works: both, send: (of) => [of.condition.room, 'A chip in the sink'] },
+    changeNoteAction: [
+      { send: (of) => [of.condition.note, 'A chip in the sink'] },
+      { works: ['tenant'], send: (of) => [of.condition.hers, 'A chip in the sink'] },
+    ],
+    moveEntryAction: [
+      { send: (of) => [of.condition.photo, of.condition.empty] },
+      { works: ['tenant'], send: (of) => [of.condition.hers, of.condition.empty] },
+    ],
     removeEntryAction: [
       { send: (of) => [of.condition.note] },
       { send: (of) => [of.condition.photo] },
       { works: ['tenant'], send: (of) => [of.condition.hers] },
       { works: ['tenant'], send: (of) => [of.condition.herPhoto] },
     ],
+    saveDayAction: { send: (of) => [of.condition.report, of.day.today] },
     confirmReportAction: { works: both, send: seen },
+    signedOnPaperAction: {
+      send: async (of) => {
+        const { name } = await db.tenant.findUniqueOrThrow({ where: { id: of.tenant.tess } });
+        return [...(await seen(of)), [name], of.day.today];
+      },
+    },
+    notOnPaperAction: { send: (of) => [of.condition.onPaper] },
   }),
   suite('api/condition', () => import('@/app/api/condition/route'), helpers, {
     POST: {

@@ -21,11 +21,14 @@ export type Viewed = {
 export function Viewer({
   photos,
   start,
+  next,
   onClose,
 }: {
   photos: Viewed[];
   /** The id of the one to begin with, or null while it is closed. */
   start: string | null;
+  /** What to go on with, once the one that was seen stands in another place. */
+  next?: { id: string } | null;
   onClose: () => void;
 }) {
   const viewer = useRef<HTMLDialogElement>(null);
@@ -35,8 +38,17 @@ export function Viewer({
   const count = photos.length;
   if (start !== null && !opened) setOpened(true);
 
-  const go = (place: number, smooth: boolean) => {
+  /** To a place in the strip, or to the photo with this id. */
+  const go = (to: number | string, smooth: boolean) => {
     const box = strip.current!;
+    const all = Array.from(box.children) as HTMLElement[];
+    const place =
+      typeof to === 'number'
+        ? to
+        : Math.max(
+            0,
+            all.findIndex(({ dataset }) => dataset.photo === to),
+          );
     const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     box.scrollTo({
       left: place * box.clientWidth,
@@ -47,13 +59,12 @@ export function Viewer({
   useEffect(() => {
     if (start === null) return viewer.current!.close();
     viewer.current!.showModal();
-    const frame = requestAnimationFrame(() => {
-      const all = Array.from(strip.current!.children) as HTMLElement[];
-      const place = all.findIndex(({ dataset }) => dataset.photo === start);
-      go(Math.max(0, place), false);
-    });
+    const frame = requestAnimationFrame(() => go(start, false));
     return () => cancelAnimationFrame(frame);
   }, [start]);
+  useEffect(() => {
+    if (next && viewer.current!.open) go(next.id, false);
+  }, [next]);
   const step = (by: 1 | -1) => {
     const place = at + by;
     if (place >= 0 && place < count) go(place, true);

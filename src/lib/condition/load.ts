@@ -6,7 +6,6 @@ import { hasStarted, onLease } from '@/lib/leases/current';
 import {
   isOver,
   lastOf,
-  leavesOn,
   loadStay,
   stayLease,
   staysIn,
@@ -14,22 +13,10 @@ import {
   type StayLease,
 } from '@/lib/leases/tenancy';
 import type { At, ConditionLine, Entry, Progress, Report } from './core';
-import { isSettled, mayOpen, startReport } from './store';
+import { isTime, leaseDay } from './days';
+import { isConfirmed, isSettled, leaseOf, mayOpen, startReport } from './store';
 
-const DAY_MS = 86_400_000;
 const iso = (date: Date) => date.toISOString().slice(0, 10);
-
-/** The day they moved in, or the one they left or plan to; null while nobody knows. */
-export const dayOf = (stay: readonly StayLease[], at: At, now: Date): Date | null =>
-  at === 'MOVE_IN' ? (stay[0]?.startDate ?? null) : leavesOn(stay, now);
-
-/** Around that day a report is there without being asked for. */
-export function isTime(stay: readonly StayLease[], at: At, now: Date): boolean {
-  const day = dayOf(stay, at, now)?.getTime();
-  if (day === undefined) return false;
-  const [before, after] = at === 'MOVE_IN' ? [14, 30] : [14, 60];
-  return now.getTime() >= day - before * DAY_MS && now.getTime() < day + (after + 1) * DAY_MS;
-}
 
 export type ConditionView = {
   /** The lease whose page this is. */
@@ -39,7 +26,10 @@ export type ConditionView = {
   home: string;
   /** Who lives there, or did: those on the lease the report belongs to. */
   tenants: string[];
+  /** The day they moved in or out: the one typed for this report, else the lease's. */
   day: string | null;
+  /** The lease's. */
+  usual: string | null;
   report: Report | null;
   /** Somebody can begin one that isn't there yet. */
   open: boolean;
@@ -63,7 +53,7 @@ export async function loadCondition(
   const { organizationId, side, id } = person;
   const stay = await loadStay(client, organizationId, leaseId);
   if (!mayOpen(person, stay, at, now)) return null;
-  const own = at === 'MOVE_IN' ? stay[0] : lastOf(stay, now)!;
+  const own = leaseOf(stay, at, now);
   const find = () =>
     client.conditionReport.findFirst({
       where: { organizationId, at, leaseId: { in: stay.map((lease) => lease.id) } },
@@ -89,9 +79,9 @@ export async function loadCondition(
     find(),
   ]);
   const began = at === 'MOVE_IN' || hasStarted(own, now);
-  const day = dayOf(stay, at, now);
+  const usual = leaseDay(stay, at, now);
   let report = found;
-  if (!report && !settled && began && isTime(stay, at, now)) {
+  if (!report && !settled && began && isTime(usual, at, now)) {
     await startReport(person, leaseId, at, { client, now });
     report = await find();
   }
@@ -100,10 +90,12 @@ export async function loadCondition(
     by: entry.by,
     side: entry.side,
     on: entry.createdAt.toISOString(),
+    edited: entry.editedAt && entry.editedAt.toISOString(),
     mine: entry.side === side && (side === 'LANDLORD' || entry.byId === id),
     text: entry.text,
     photo: entry.photo?.id ?? null,
   });
+  const day = report?.day ?? usual;
   return {
     leaseId,
     at,
@@ -111,6 +103,7 @@ export async function loadCondition(
     home: homeName(lease.unit),
     tenants: lease.tenants.map(({ tenant }) => tenant.name),
     day: day && iso(day),
+    usual: usual && iso(usual),
     report: report && {
       id: report.id,
       version: report.version,
@@ -125,9 +118,16 @@ export async function loadCondition(
           on: report.landlordOn.toISOString(),
           by: report.landlordBy ?? '',
         },
-        TENANT: report.tenantOn && { on: report.tenantOn.toISOString(), by: report.tenantBy ?? '' },
+        TENANT: report.tenantOn && {
+          on: report.tenantOn.toISOString(),
+          by: report.tenantBy ?? '',
+          ...(report.paperOn && {
+            paper: { by: report.paperBy ?? '', on: report.paperOn.toISOString() },
+          }),
+        },
       },
-      closed: settled || Boolean(report.landlordOn && report.tenantOn),
+      closed: settled || isConfirmed(report, side),
+      settled,
     },
     open: !settled && began,
     moveOut: mayOpen(person, stay, 'MOVE_OUT', now) && hasStarted(stay[0], now),
@@ -145,8 +145,8 @@ const named = {
   },
 } as const satisfies Prisma.LeaseSelect;
 
-/** What is known about a stay: its reports, and whether its deposit is settled. */
-type Known = { reports: Progress[]; settled: boolean };
+/** What is known about a stay: its reports, the days typed for them, and whether its deposit is settled. */
+type Known = { reports: Progress[]; days: Partial<Record<At, Date>>; settled: boolean };
 
 async function known(
   organizationId: string,
@@ -154,7 +154,7 @@ async function known(
   client: PrismaClient,
 ): Promise<Map<NamedStay, Known>> {
   const all = new Map(
-    stays.map((stay): [NamedStay, Known] => [stay, { reports: [], settled: false }]),
+    stays.map((stay): [NamedStay, Known] => [stay, { reports: [], days: {}, settled: false }]),
   );
   if (!stays.length) return all;
   const of = new Map(stays.flatMap((stay) => stay.map(({ id }) => [id, all.get(stay)!] as const)));
@@ -166,6 +166,7 @@ async function known(
       select: {
         leaseId: true,
         at: true,
+        day: true,
         landlordOn: true,
         tenantOn: true,
         rooms: { select: { entries: { select: { text: true } } } },
@@ -177,8 +178,9 @@ async function known(
     }),
   ]);
   for (const one of sent) of.get(one.leaseId)!.settled = true;
-  for (const { leaseId, at, landlordOn, tenantOn, rooms } of reports) {
+  for (const { leaseId, at, day, landlordOn, tenantOn, rooms } of reports) {
     const stay = of.get(leaseId)!;
+    if (day) stay.days[at] ??= day;
     const entries = rooms.flatMap((room) => room.entries);
     const notes = entries.filter(({ text }) => text !== null).length;
     // One that was only looked at is nothing to come back to.
@@ -198,14 +200,14 @@ async function known(
 function lineOf(
   stay: NamedStay,
   at: At,
-  { reports, settled }: Known,
+  { reports, days, settled }: Known,
   now: Date,
   always = false,
 ): ConditionLine[] {
   const last = lastOf(stay, now);
   if (!last) return [];
   const progress = reports.find((report) => report.at === at) ?? null;
-  const due = !settled && isTime(stay, at, now);
+  const due = !settled && isTime(days[at] ?? leaseDay(stay, at, now), at, now);
   if (!progress && !due && !always) return [];
   const { tenants } = at === 'MOVE_IN' ? stay[0] : last;
   return [{ at, leaseId: last.id, who: tenants.map(({ tenant }) => tenant.name), due, progress }];
@@ -225,7 +227,9 @@ export async function conditionsIn(
   const staysOf = new Map(
     [...homes].map(([unitId, all]) => [
       unitId,
-      staysIn(all).filter((stay) => !isOver(stay) || isTime(stay, 'MOVE_OUT', now)),
+      staysIn(all).filter(
+        (stay) => !isOver(stay) || isTime(leaseDay(stay, 'MOVE_OUT', now), 'MOVE_OUT', now),
+      ),
     ]),
   );
   const found = await known(organizationId, [...staysOf.values()].flat(), client);

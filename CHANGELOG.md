@@ -201,7 +201,11 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - **Email again** sends a deposit statement once more, for example when an address was wrong. It had to be reopened and sent anew.
 - A deposit statement can have a **Note** of yours. It stands in the letter and in the email.
 - A deposit statement can be reopened when somebody has begun with the one for their next lease: the two become one. It was refused.
-- New migrations `20261228180000_undo_endings`, `20261229000000_rent_steps`, `20261230000000_people_on_a_lease`, `20261231000000_payouts_by_hand`, `20261231120000_refunds_by_hand`, `20270101000000_charges_by_hand`, `20270101120000_files_by_hand`, `20270102000000_payments_by_lease`, `20270103000000_repairs_by_hand`, `20270104000000_people_by_hand`, `20270105000000_applications_by_hand`, `20270106000000_own_email`, `20270107000000_reminders_again`, `20270108000000_offers_withdrawn` and `20270109000000_deposits_by_hand`.
+- In a condition report a note can be changed, and a photo or a note moved to another room. Each had to be removed and added again.
+- The rooms of a condition report can be put in the order you walk through them. One that was added stayed at the end.
+- The date of a condition report can be changed, for when somebody got the keys on another day than the lease says. It was always the lease’s.
+- **Signed on paper** writes down who of the tenants signed the printed condition report, and when. Tenants with a login are emailed about it and can still add what is missing. Without a login their side stayed **Not confirmed**.
+- New migrations `20261228180000_undo_endings`, `20261229000000_rent_steps`, `20261230000000_people_on_a_lease`, `20261231000000_payouts_by_hand`, `20261231120000_refunds_by_hand`, `20270101000000_charges_by_hand`, `20270101120000_files_by_hand`, `20270102000000_payments_by_lease`, `20270103000000_repairs_by_hand`, `20270104000000_people_by_hand`, `20270105000000_applications_by_hand`, `20270106000000_own_email`, `20270107000000_reminders_again`, `20270108000000_offers_withdrawn`, `20270109000000_deposits_by_hand` and `20270110000000_condition_by_hand`.
 
 ### Tenants who have a lease already
 

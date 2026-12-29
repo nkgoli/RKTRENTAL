@@ -315,6 +315,21 @@ describe('emails about how a home was', () => {
     // Managers have no switch for these.
     expect(done).not.toHaveProperty('footer');
   });
+
+  it('tell tenants that a manager wrote down their signature', () => {
+    const paper = { names: 'Alex Rivera and Ben Osei', on: new Date('2026-12-18T12:00:00Z') };
+    for (const both of [false, true])
+      expect(told({ paper, both })).toMatchObject({
+        subject: 'Move-in condition of Maple Court 4B',
+        heading: 'Move-in condition signed on paper',
+        text: [
+          'Jordan Mills wrote down that Alex Rivera and Ben Osei signed it on December 18, 2026. If something is missing, you can still add it.',
+        ],
+        action: { label: 'View', url: 'https://rentals.example/condition?lease=l1&at=move-in' },
+        footer: expect.stringContaining('Email notices'),
+        mark: 'paid',
+      });
+  });
 });
 
 describe('emails about a deposit', () => {

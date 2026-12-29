@@ -251,11 +251,18 @@ your login back for a week, in case it was somebody else who knew your password.
 - **Moving in and out** — **Condition** on a home, or on the page of its lease,
   keeps how the home was when somebody moved in and how it is when they leave,
   with photos and notes for each room. The rooms are there already; rename,
-  remove or add some. Tenants with a login add theirs on the same page. Press
-  **Confirm** when it is right: the other side is emailed, and once both have
-  confirmed, nothing can be changed any more. Whatever is added before that takes
-  both confirmations back. At a move-out the photos from the move-in stand beside
-  the new ones. **PDF** has all of it, with who added what and when.
+  remove or add some. Tenants with a login add theirs on the same page. Under
+  **⋯** you change a note, move it to another room, or put the rooms in the
+  order you walk through them; a photo is moved on the full screen. **Edit**
+  beside the date is there for when they got the keys on another day than the
+  lease says. Press **Confirm** when it is right: the other side is emailed, and
+  once both have confirmed, nothing can be changed any more. Whatever is added
+  or changed before that takes both confirmations back. If they signed the
+  printed one, say who and when under **Signed on paper**. Tenants with a login
+  are emailed about that, and can still add what is missing: then it is open
+  again. **Undo** takes it back until the deposit is settled. At a move-out the
+  photos from the move-in stand beside the new ones. **PDF** has all of it, with
+  who added what and when.
 - **Returning a deposit** — once everybody has left, their deposit waits on
   **Today**, on the home and on the page of its lease, with the day it has to be
   back by: their lease names it, or else the state does. **Open** leads to its

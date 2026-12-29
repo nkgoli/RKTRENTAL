@@ -22,7 +22,7 @@ What the app emails, how to turn it on, and what to do when an email doesn't arr
 | Message        | Leasing, or the tenants it was written to        | They haven't read it in the app a minute later                                         |
 | New repair     | Whoever does repairs                             | A tenant reports one                                                                   |
 | Repair comment | Whoever does repairs, or the tenant              | Somebody writes a comment on a repair                                                  |
-| Condition      | Leasing and repairs, or the tenants with a login | The other side confirms how a home was at a move-in or move-out                        |
+| Condition      | Leasing and repairs, or the tenants with a login | The other side confirms a move-in or move-out, or notes that it was signed on paper    |
 | Deposit        | Every tenant on the lease                        | **Send** on their deposit statement, unless **Email** is off there; **Email again**    |
 | Deposit due    | Whoever keeps the books                          | A week before the last day to return a deposit                                         |
 | House rule     | Every tenant it counts for                       | It is added, changed or removed, unless **Email tenants** is off there                 |

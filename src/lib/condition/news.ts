@@ -9,12 +9,31 @@ import { teamToTell } from '@/lib/mail/team';
 import { noticeRecipients } from '@/lib/notifications/notices';
 import { amountOf, AT_NAME, AT_WORD } from './core';
 
+type Options = { client?: PrismaClient; now?: Date };
+type Channel = Pick<OpenChannel, 'origin' | 'transport'>;
+
 /** Tells the other side that somebody has confirmed how a home was, once a day at most. */
-export async function tellConfirmed(
+export const tellConfirmed = (
+  person: Person,
+  reportId: string,
+  channel: Channel,
+  options?: Options,
+): Promise<void> => tell(person, reportId, false, channel, options);
+
+/** Tells the tenants what was written down about them: that they signed it on paper. */
+export const tellSigned = (
+  person: Person,
+  reportId: string,
+  channel: Channel,
+  options?: Options,
+): Promise<void> => tell(person, reportId, true, channel, options);
+
+async function tell(
   { organizationId, side, name: who }: Person,
   reportId: string,
-  channel: Pick<OpenChannel, 'origin' | 'transport'>,
-  { client = db, now = new Date() }: { client?: PrismaClient; now?: Date } = {},
+  signed: boolean,
+  channel: Channel,
+  { client = db, now = new Date() }: Options = {},
 ): Promise<void> {
   const [report, photos, notes] = await Promise.all([
     client.conditionReport.findFirst({
@@ -24,6 +43,8 @@ export async function tellConfirmed(
         at: true,
         landlordOn: true,
         tenantOn: true,
+        tenantBy: true,
+        paperOn: true,
         organization: { select: { name: true } },
         lease: {
           select: {
@@ -51,10 +72,14 @@ export async function tellConfirmed(
     client.conditionEntry.count({ where: { room: { reportId }, text: null } }),
     client.conditionEntry.count({ where: { room: { reportId }, text: { not: null } } }),
   ]);
-  // Somebody has added something in the meantime.
-  if (!report || !(side === 'LANDLORD' ? report.landlordOn : report.tenantOn)) return;
-  const { leaseId, at, lease, organization } = report;
-  const both = Boolean(report.landlordOn && report.tenantOn);
+  // Somebody has added something in the meantime, or took it back.
+  if (!report || !(side === 'TENANT' || signed ? report.tenantOn : report.landlordOn)) return;
+  const { leaseId, at, lease, organization, tenantOn, tenantBy, paperOn } = report;
+  // Whoever signed it on paper has nothing to confirm any more, and was told about that.
+  if (signed !== Boolean(side === 'LANDLORD' && paperOn)) return;
+  const both = Boolean(report.landlordOn && tenantOn);
+  const today = now.toISOString().slice(0, 10);
+  const what = signed ? `paper:${today}` : `${side}:${both ? 'both' : today}`;
   const landlord = side === 'TENANT';
   const page = landlord ? `/leases/${leaseId}/condition?` : `/condition?lease=${leaseId}&`;
   const readers = landlord
@@ -68,13 +93,14 @@ export async function tellConfirmed(
       {
         organizationId,
         kind: 'CONDITION',
-        eventKey: `condition:${reportId}:${side}:${both ? 'both' : now.toISOString().slice(0, 10)}`,
+        eventKey: `condition:${reportId}:${what}`,
         recipient,
         content: conditionMail({
           who,
           at: AT_NAME[at],
           amount: amountOf({ photos, notes }),
           both,
+          paper: signed ? { names: tenantBy!, on: tenantOn! } : undefined,
           landlord,
           path: `${page}at=${AT_WORD[at]}`,
           name,

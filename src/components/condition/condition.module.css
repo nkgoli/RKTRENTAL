@@ -10,6 +10,22 @@
   gap: 8px 24px;
   margin-bottom: 20px;
 }
+.when {
+  margin: 0;
+}
+/* Quieter than what it changes. */
+.when button,
+.side small button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--design-text);
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: #c5c8cf;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
 .body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 280px;
@@ -181,8 +197,10 @@
   font-size: 13px;
   line-height: 18px;
 }
-.notes button {
-  margin: -8px -10px 0 0;
+/* Its dots end where the photos do. */
+.notes .more {
+  flex: none;
+  margin: -8px -9px 0 0;
 }
 .words {
   display: grid;
@@ -221,7 +239,12 @@
   min-width: 0;
   margin: 0;
   text-align: right;
+  text-wrap: balance;
   overflow-wrap: anywhere;
+}
+.ticks {
+  display: grid;
+  gap: 10px;
 }
 .none {
   display: grid;
@@ -247,6 +270,14 @@
     grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
   }
 }
+@media (max-width: 640px) {
+  .ticks {
+    gap: 0;
+  }
+  .notes .more {
+    margin-top: -12px;
+  }
+}
 @media (max-width: 600px) {
   .both {
     grid-template-columns: minmax(0, 1fr);
@@ -254,7 +285,7 @@
   }
   .tools {
     gap: 4px;
-    margin-right: -8px;
+    margin-right: -13px;
   }
   /* What they show says enough. */
   .tools .tool,

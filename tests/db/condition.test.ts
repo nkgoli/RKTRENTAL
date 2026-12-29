@@ -413,6 +413,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('condition reports', () 
             by: 'Alex Rivera',
             side: 'TENANT',
             on: now.toISOString(),
+            edited: null,
             mine: true,
             text: 'Oven cleaned',
             photo: null,

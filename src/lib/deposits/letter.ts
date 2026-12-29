@@ -234,8 +234,9 @@ export async function letterOf(
   ]);
   const shown = (all: (typeof found)[number]['entries']) =>
     shownIn(
-      all.map(({ photo, text, by, createdAt }) => ({
+      all.map(({ photo, text, by, createdAt, editedAt }) => ({
         ...{ photo: photo?.id ?? null, text, by, on: createdAt.toISOString() },
+        edited: editedAt && editedAt.toISOString(),
       })),
       photos,
     );

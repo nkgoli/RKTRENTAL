@@ -2,6 +2,7 @@ import { MaintenanceStatus, type Prisma } from '@prisma/client';
 import type { AuthSession } from '@/lib/auth/session';
 import { db } from '@/lib/db/client';
 import { startOfUtcDay } from '@/lib/ledger/core';
+import { dayIn } from '@/lib/reader-day';
 import { parseIsoDate } from '@/lib/tenants/validation';
 import { MaintenanceError } from './error';
 import { keepEvents, whatHappened } from './history';
@@ -45,8 +46,8 @@ function bookedDay(typed: string, now: Date): Date | null {
   return day;
 }
 
-function finishedAt(typed: string, now: Date): Date {
-  const at = momentOn(typed, now);
+function finishedAt(typed: string, now: Date, zone?: string): Date {
+  const at = momentOn(typed, now, zone);
   if (at === 'ahead') throw new MaintenanceError('This date is in the future.', 'finishedOn');
   if (!at) throw new MaintenanceError('Enter a date.', 'finishedOn');
   return at;
@@ -68,6 +69,7 @@ async function reportedBy(
   { tenantId, reportedOn }: RepairChange,
   propertyId: string,
   now: Date,
+  zone?: string,
 ): Promise<Pick<Known, 'tenantId' | 'createdAt'>> {
   if (!enteredByManager(known)) return known;
   const from = tenantId === undefined ? known.tenantId : tenantId || null;
@@ -76,9 +78,9 @@ async function reportedBy(
     await assertResident(tx, known.organizationId, { propertyId }, from);
   // The same day keeps its time.
   const at =
-    reportedOn === undefined || reportedOn === dayOf(known.createdAt)
+    reportedOn === undefined || reportedOn === dayIn(zone, known.createdAt)
       ? known.createdAt
-      : reportedAt(reportedOn, now);
+      : reportedAt(reportedOn, now, zone);
   if (typeof at === 'string') throw new MaintenanceError(at, 'reportedOn');
   return { tenantId: from, createdAt: at };
 }
@@ -89,6 +91,7 @@ function daysOf(
   status: MaintenanceStatus,
   { bookedFor = dayOf(known.bookedFor), finishedOn }: RepairChange,
   now: Date,
+  zone?: string,
 ): Pick<Known, 'bookedFor' | 'completedAt'> {
   if (status === 'NEW') return { bookedFor: null, completedAt: null };
   if (status === 'CANCELLED') return { bookedFor: known.bookedFor, completedAt: null };
@@ -96,16 +99,15 @@ function daysOf(
     const same = bookedFor === dayOf(known.bookedFor);
     return { bookedFor: same ? known.bookedFor : bookedDay(bookedFor, now), completedAt: null };
   }
-  const same =
-    known.status === 'DONE' &&
-    (finishedOn === undefined || finishedOn === dayOf(known.completedAt));
+  const was = known.completedAt ? dayIn(zone, known.completedAt) : '';
+  const same = known.status === 'DONE' && (finishedOn === undefined || finishedOn === was);
   return {
     bookedFor: known.bookedFor,
     completedAt: same
       ? known.completedAt
       : finishedOn === undefined
         ? now
-        : finishedAt(finishedOn, now),
+        : finishedAt(finishedOn, now, zone),
   };
 }
 
@@ -122,7 +124,7 @@ export async function changeRepair(
   { client = db, now = new Date() } = {},
 ): Promise<{ propertyIds: string[] }> {
   assertRepairer(session);
-  const { organizationId } = session;
+  const { organizationId, zone } = session;
   const words = wordsOf(input);
   const vendor = input.vendor === undefined ? undefined : vendorTyped(input.vendor);
   const status = Object.values(MaintenanceStatus).find((one) => one === input.status);
@@ -148,9 +150,9 @@ export async function changeRepair(
     const to =
       place === whereValue(known) ? null : await placeOf(tx, organizationId, parseWhere(place));
     const { propertyId, unitId } = to ?? known;
-    const { tenantId, createdAt } = await reportedBy(tx, known, input, propertyId, now);
+    const { tenantId, createdAt } = await reportedBy(tx, known, input, propertyId, now, zone);
     const { vendorId, vendorName } = await doneBy(tx, known, vendor);
-    const { bookedFor, completedAt } = daysOf(known, status, input, now);
+    const { bookedFor, completedAt } = daysOf(known, status, input, now, zone);
     const steps = whatHappened(
       { ...known, vendorName: vendorOf(known) },
       { status, vendorName, bookedFor },

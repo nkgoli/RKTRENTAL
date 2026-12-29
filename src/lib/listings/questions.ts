@@ -1,6 +1,7 @@
 import type { PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { lock } from '@/lib/ledger/store';
+import { dayIn } from '@/lib/reader-day';
 import type { Asking } from './ask';
 import { ListingError } from './core';
 import type { OpenHome } from './offered';
@@ -58,6 +59,8 @@ export async function questionsOn(
   /** From when on a home has been free. */
   since: (unitId: string) => Date,
   client: PrismaClient = db,
+  /** Of whoever reads them. */
+  zone?: string,
 ): Promise<Map<string, Question[]>> {
   const rows = await client.listingQuestion.findMany({
     where: { organizationId, listing: { unitId: { in: unitIds } } },
@@ -76,7 +79,7 @@ export async function questionsOn(
         unitId,
         [...wait, ...over].map(({ id, name, email, phone, text, createdAt, answeredAt }) => ({
           ...{ id, name, email, phone, text },
-          asked: createdAt.toISOString().slice(0, 10),
+          asked: dayIn(zone, createdAt),
           answered: answeredAt !== null,
         })),
       ];

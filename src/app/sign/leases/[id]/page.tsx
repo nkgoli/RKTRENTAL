@@ -9,8 +9,8 @@ import { getSession } from '@/lib/auth/server-session';
 import { db } from '@/lib/db/client';
 import { readSigningAgreement } from '@/lib/esign/service';
 import { EsignError } from '@/lib/esign/types';
-import { dateInput } from '@/lib/leases/core';
 import { unitLabel } from '@/lib/properties/format';
+import { todayIn } from '@/lib/reader-day';
 import { rulesOf } from '@/lib/rules/counts';
 
 export const dynamic = 'force-dynamic';
@@ -70,7 +70,7 @@ export default async function SignLeasePage({ params }: { params: Promise<{ id: 
         initial={view}
         problem={problem}
         rules={rules}
-        today={dateInput(now)}
+        today={todayIn(session.zone, now)}
       />
     </ToastProvider>
   );

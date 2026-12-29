@@ -3,7 +3,6 @@ import { buildLeaseAccessWhere } from '@/lib/auth/policy';
 import type { AuthSession } from '@/lib/auth/session';
 import { db } from '@/lib/db/client';
 import { homeName } from '@/lib/homes/plan';
-import type { Offer } from '@/lib/homes/types';
 import { agreementText, nextLeaseStart } from '@/lib/leases/core';
 import {
   activeLeases,
@@ -25,8 +24,7 @@ import {
   type LeasePeople,
   type LeaseSpan,
 } from '@/lib/leases/current';
-import { startAfter } from '@/lib/leases/next';
-import { offersOn } from '@/lib/leasing/offers';
+import { offerTo } from '@/lib/leasing/offers';
 import { signedTerms, type WhenSigned } from '@/lib/esign/when-signed';
 import { extrasOn, rentOn, rentTerms, type RentChange, type RentSchedule } from '@/lib/ledger/core';
 import { extraViews, listed, wholeRent, type ExtraView, type Price } from '@/lib/ledger/extras';
@@ -54,7 +52,10 @@ import {
 type Client = PrismaClient;
 
 /** The slice of the session the portal needs. Only an authenticated tenant yields a scope. */
-export type TenantScope = Pick<AuthSession, 'role' | 'organizationId' | 'tenantId' | 'subjectId'>;
+export type TenantScope = Pick<
+  AuthSession,
+  'role' | 'organizationId' | 'tenantId' | 'subjectId' | 'zone'
+>;
 
 export class TenantPortalAccessError extends Error {
   readonly status = 404;
@@ -251,10 +252,10 @@ export async function loadTenantHome(
   const leases = await tenantLeases(scope, lease.unitId, client);
   const next = nextStart(lease);
   const open = !next && !lease.moveOutDate;
-  const [pay, manager, offers, repairs, files] = await Promise.all([
+  const [pay, manager, offer, repairs, files] = await Promise.all([
     loadTenantPayView(organizationId, tenantId, now, client),
     managerContact(organizationId, client),
-    offersOn(organizationId, open ? [lease.id] : [], client),
+    open ? offerTo(organizationId, lease, { client, zone: scope.zone }) : null,
     client.maintenanceRequest.findMany({
       where: repairsOf(scope, lease, leases),
       orderBy: { createdAt: 'desc' },
@@ -263,7 +264,6 @@ export async function loadTenantHome(
     latestFiles(client, organizationId, lease.id),
   ]);
   if (!pay) return null;
-  const offer = offers.get(lease.id);
   const term = spanOf(lease, now, next);
   const after = leases.find(({ id }) => id === leaseAfter(lease)?.id);
   const rent = rentSchedule(lease);
@@ -295,12 +295,11 @@ export async function loadTenantHome(
 
 /** What is charged with the rent goes on with the new lease. */
 function offeredTo(
-  lease: Parameters<typeof startAfter>[0] & Parameters<typeof withoutRenewal>[0],
+  lease: Parameters<typeof withoutRenewal>[0],
   rent: RentSchedule,
-  offer: Offer,
+  { starts, ...offer }: NonNullable<Awaited<ReturnType<typeof offerTo>>>,
   now: Date,
 ): OfferedLease {
-  const starts = startAfter(lease, new Date(offer.sent));
   return {
     id: offer.id,
     rentCents: offer.rentCents,

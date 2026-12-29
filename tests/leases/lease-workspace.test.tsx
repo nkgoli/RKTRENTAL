@@ -49,6 +49,8 @@ const fixture = vi.hoisted(() => ({
   post: vi.fn(),
   /** What the form for its terms was given. */
   form: null as ComponentProps<typeof EditTerms> | null,
+  /** The files on its Documents tab. */
+  files: [] as { uploaded: string }[],
 }));
 const rowProps = vi.hoisted(() => [] as Record<string, unknown>[]);
 // Records what the server page hands the client ledger rows (it must stay serializable).
@@ -188,7 +190,10 @@ vi.mock('@/app/(manager)/leases/Terms', () => ({
   RemoveRentChange: ({ says }: { says: string }) => <button aria-label={`Remove: ${says}`} />,
 }));
 vi.mock('@/app/(manager)/leases/[id]/LeaseDocumentGrid', () => ({
-  LeaseDocumentGrid: () => <div>Upload lease document · Document controls</div>,
+  LeaseDocumentGrid: ({ documents }: { documents: typeof fixture.files }) => {
+    fixture.files = documents;
+    return <div>Upload lease document · Document controls</div>;
+  },
 }));
 
 import LeaseDetailPage from '@/app/(manager)/leases/[id]/page';
@@ -1016,6 +1021,86 @@ describe('lease workspace', () => {
     expect(html).toContain('Active · ends in 39 days');
     expect(html).toContain('Month 11 of 12');
     expect(html).toContain('href="/tenants/tenant-1"');
+  });
+
+  it('counts and dates by the day it is where somebody reads', async () => {
+    // Eight in the evening of October 21 in Chicago.
+    const evening = new Date('2026-10-22T01:00:00Z');
+    const note = { kind: 'NOTE', tenant: null, actorName: 'Jordan Mills', createdAt: evening };
+    fixture.lease.events = [{ ...note, message: 'Called about the renewal' }];
+    fixture.lease.documents = [{ ...signedPdf, createdAt: evening }];
+    fixture.deposit = {
+      ...{ leaseId: 'lease-1', who: ['Alex Rivera'], left: '2026-09-21', due: '2026-10-21' },
+      ...{ cents: 210_000, short: 0, sent: null, recorded: true },
+    };
+    const seen = async (zone?: string) => {
+      fixture.who = { role: 'MANAGER', ...(zone && { zone }) } as typeof fixture.who;
+      const overview = await render();
+      const activity = shown(await render({ tab: 'activity' }));
+      await render({ tab: 'documents' });
+      const noted = /Called about the renewal (Oct \d+)/;
+      return {
+        ends: /ends in \d+ days/.exec(overview)?.[0],
+        late: /<dd([^>]*)>Oct 21, 2026/.exec(overview)?.[1].includes('past'),
+        files: fixture.files.map(({ uploaded }) => uploaded),
+        noted: noted.exec(shown(overview))?.[1],
+        listed: noted.exec(activity)?.[1],
+      };
+    };
+    vi.useFakeTimers({ toFake: ['Date'], now: evening });
+    expect(await seen('America/Chicago')).toEqual({
+      ends: 'ends in 40 days',
+      late: false,
+      ...{ noted: 'Oct 21', listed: 'Oct 21', files: ['Oct 21, 2026'] },
+    });
+    expect(await seen()).toEqual({
+      ends: 'ends in 39 days',
+      late: true,
+      ...{ noted: 'Oct 22', listed: 'Oct 22', files: ['Oct 22, 2026'] },
+    });
+  });
+
+  it('says how far it is, and when it was signed, by that day as well', async () => {
+    // Eight in the evening of November 30 in Chicago. From December on it goes from month to month.
+    const evening = new Date('2026-12-01T02:00:00Z');
+    Object.assign(fixture.lease, {
+      ...{ term: 'FIXED_THEN_MONTHLY', monthlyFrom: day('2026-12-01'), signedAt: evening },
+    });
+    // A day that was typed, and a moment of the evening before it.
+    const event = { tenant: null, actorName: 'Jordan Mills', message: null };
+    fixture.lease.events = [
+      { ...event, kind: 'NOTE', message: 'Signed it at the office', createdAt: evening },
+      { ...event, kind: 'COMPLETED', createdAt: day('2026-12-01') },
+    ];
+    vi.useFakeTimers({ toFake: ['Date'], now: evening });
+    const seen = async (zone?: string) => {
+      fixture.who = { role: 'MANAGER', ...(zone && { zone }) } as typeof fixture.who;
+      fixture.asked = [];
+      const overview = shown(await render());
+      const asked = fixture.asked.filter((one) => JSON.stringify(one).includes('"zone"')).length;
+      const activity = shown(await render({ tab: 'activity' }));
+      return {
+        term: /Alex Rivera · (.*?) · \$1,850/.exec(overview)?.[1],
+        month: /Month \d+( of \d+)?/.exec(overview)?.[0],
+        banner: /Signed (Nov|Dec) \d+, 2026 · PDF not stored/.exec(overview)?.[0],
+        beside: shown(await render({ tab: 'agreement' })).match(/Signed (Nov|Dec) \d+, 2026/g),
+        // The deposit and the condition reports count from it as well.
+        asked,
+        noteFirst: activity.indexOf('Signed it') < activity.indexOf('fully signed'),
+      };
+    };
+    expect(await seen('America/Chicago')).toEqual({
+      ...{ term: 'Dec 1, 2025 – Nov 30, 2026', month: 'Month 12 of 12' },
+      banner: 'Signed Nov 30, 2026 · PDF not stored',
+      beside: ['Signed Nov 30, 2026', 'Signed Nov 30, 2026'],
+      ...{ asked: 2, noteFirst: false },
+    });
+    expect(await seen()).toEqual({
+      ...{ term: 'Month to month since Dec 1, 2026', month: 'Month 13' },
+      banner: 'Signed Dec 1, 2026 · PDF not stored',
+      beside: ['Signed Dec 1, 2026', 'Signed Dec 1, 2026'],
+      ...{ asked: 0, noteFirst: true },
+    });
   });
 
   it('leads to the lease that follows instead of asking to renew again', async () => {

@@ -16,6 +16,7 @@ import {
 import { homeLeases } from '@/lib/ledger/store';
 import { mailStatus } from '@/lib/mail/status';
 import { noticeRecipients } from '@/lib/notifications/notices';
+import { dayIn } from '@/lib/reader-day';
 import {
   beginning,
   idsOf,
@@ -689,9 +690,9 @@ export async function unreadCount(
 /** Those that wait for somebody on the team, the newest first. */
 export async function loadWaiting(
   reader: Pick<Person, 'organizationId' | 'id'>,
-  options: Options & { take?: number } = {},
+  options: Options & { take?: number; zone?: string } = {},
 ): Promise<Waiting[]> {
-  const { client = db, take = 50 } = options;
+  const { client = db, take = 50, zone } = options;
   const { organizationId } = reader;
   const lines = await landlordLines({ ...reader, side: 'LANDLORD' }, client, {
     take,
@@ -710,5 +711,6 @@ export async function loadWaiting(
     by,
     text: beginning(text, files, photos),
     at: at.toISOString(),
+    day: dayIn(zone, at),
   }));
 }

@@ -45,6 +45,7 @@ import { inboxPath } from '@/lib/messages/core';
 import { fileEntry } from '@/lib/storage/acts';
 import { kindLabel } from '@/lib/storage/kinds';
 import { listedFor } from '@/lib/storage/lists';
+import { dateIn } from '@/lib/reader-day';
 import { formatBytes, formatDate, formatMoney, initials } from '@/lib/tenants/format';
 import { lastHome, stayOf, whileOn } from '@/lib/tenants/own-leases';
 import { organizationTenants, type TenantDetail } from '@/lib/tenants/queries';
@@ -99,7 +100,8 @@ type Event = {
   note?: TenantDetail['tenant']['notes'][number];
 };
 
-function history(detail: TenantDetail) {
+/** What has happened, each with the day it was where somebody reads of it. The latest first. */
+function history(detail: TenantDetail, zone?: string) {
   const events: Event[] = [];
   for (const note of detail.tenant.notes) {
     events.push({ at: note.createdAt, title: note.body, meta: `Note · ${note.authorName}`, note });
@@ -152,7 +154,10 @@ function history(detail: TenantDetail) {
     }
     // Payments are listed once, in Payment history; this feed keeps notes and lease milestones.
   }
-  return events.sort((a, b) => b.at.getTime() - a.at.getTime());
+  // Some are only known by their day, and so stand at its beginning.
+  return events
+    .map((event) => ({ ...event, on: dateIn(zone, event.at) }))
+    .sort((a, b) => b.on.getTime() - a.on.getTime() || b.at.getTime() - a.at.getTime());
 }
 
 function PropertyCourtIcon() {
@@ -200,6 +205,8 @@ export default async function TenantDetailPage({
   const { id } = await params;
   const raw = await searchParams;
   const now = new Date();
+  /** The day something happened, for whoever reads of it. */
+  const onDay = (moment: Date) => formatDate(dateIn(session.zone, moment));
   // Not everybody who finds the tenants keeps the books, or looks after the repairs.
   const [money, fixes] = [may(session, 'MONEY'), may(session, 'REPAIRS')];
   const recording = money && raw.record !== undefined;
@@ -276,7 +283,7 @@ export default async function TenantDetailPage({
   const autopay = own && inShort(own);
   const reminders = channels && reminderWays(tenant, channels);
   const leaving = activeLease ? leavingDates(activeLease, now) : null;
-  const events = history(detail);
+  const events = history(detail, session.zone);
 
   return (
     <div className={styles.scope}>
@@ -684,7 +691,7 @@ export default async function TenantDetailPage({
                         <Dots
                           items={[
                             kindLabel(doc.kind),
-                            formatDate(doc.createdAt),
+                            onDay(doc.createdAt),
                             formatBytes(doc.sizeBytes),
                           ]}
                         />
@@ -880,7 +887,7 @@ export default async function TenantDetailPage({
                     <Link href={repairHref(repair.id, profileHref)}>
                       <strong>{repair.title}</strong>
                     </Link>
-                    <small>{formatDate(repair.createdAt)}</small>
+                    <small>{onDay(repair.createdAt)}</small>
                   </div>
                   <Badge tone={statusTones[repair.status]}>{statusLabels[repair.status]}</Badge>
                 </div>
@@ -897,12 +904,12 @@ export default async function TenantDetailPage({
               <p className={styles.muted}>No activity yet.</p>
             ) : (
               <Timeline
-                entries={events.map(({ at, title, meta, note }, i) => (
+                entries={events.map(({ on, title, meta, note }, i) => (
                   <li key={note?.id ?? i}>
                     <div>
                       <strong>{title}</strong>
                       <small>
-                        <Dots items={[formatDate(at), meta, note?.editedAt && 'Edited']} />
+                        <Dots items={[formatDate(on), meta, note?.editedAt && 'Edited']} />
                       </small>
                     </div>
                     {note && <NoteMenu tenantId={tenant.id} id={note.id} text={note.body} />}

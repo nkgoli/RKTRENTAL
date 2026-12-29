@@ -178,6 +178,7 @@ export default async function RentAnalysisPage({
         {subject && home && (
           <RentAnalysisComps
             organizationId={session.organizationId}
+            zone={session.zone}
             unitId={subject.id}
             searchParams={query}
             context={rentAnalysisContext(property.id, subject.id)}

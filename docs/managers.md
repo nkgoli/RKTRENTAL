@@ -485,6 +485,10 @@ your login back for a week, in case it was somebody else who knew your password.
 ## Tips
 
 - Start on Today: when **Now** says **All done**, nothing waits.
+- Today, tomorrow and the day something happened go by the clock of the computer
+  or phone you use. Rent is due, and turns late, by the date in UTC. That is the
+  next day from 7 PM in New York and 4 PM in Los Angeles, an hour later in
+  summer. Automatic late fees wait until the day is over in every state.
 - Keep provider errors from Connected services visible: a failed webhook means a
   screening result is still pending, not lost — providers retry.
 - Archive a home you no longer rent out: its leases, payments and files stay

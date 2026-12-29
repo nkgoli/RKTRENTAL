@@ -17,6 +17,7 @@ import { leasesDb } from '@/lib/leases/queries';
 import { sessionChannel } from '@/lib/mail/channel';
 import { propertiesDb } from '@/lib/properties/data';
 import { unitLabel } from '@/lib/properties/format';
+import { dateIn } from '@/lib/reader-day';
 
 export const dynamic = 'force-dynamic';
 
@@ -46,6 +47,8 @@ async function pickerUnits(
   units: Awaited<ReturnType<ReturnType<typeof leasesDb>['formOptions']>>['units'],
   names: ReturnType<typeof homeNames>,
   preferred: string | null,
+  /** Of whoever reads when a draft was saved. */
+  zone?: string,
 ) {
   const [drafts, active] = await Promise.all([
     db.lease.findMany({
@@ -74,7 +77,7 @@ async function pickerUnits(
         (monthlySince(current, now)
           ? 'Month to month'
           : `Until ${shortDate(current.endDate, { year: 'numeric' })}`),
-      draft: draft && { id: draft.id, saved: shortDate(draft.updatedAt) },
+      draft: draft && { id: draft.id, saved: shortDate(dateIn(zone, draft.updatedAt)) },
     };
   });
 }
@@ -147,6 +150,7 @@ export default async function NewLeasePage({ searchParams }: { searchParams: Pro
           ),
           names,
           openDraft,
+          session.zone,
         )}
       />
     );
@@ -183,6 +187,7 @@ export default async function NewLeasePage({ searchParams }: { searchParams: Pro
             tenants: chosen,
             from: search.from,
             templateId: wording?.id,
+            zone: session.zone,
           })),
     listTemplates(organizationId),
     db.lease.findMany({

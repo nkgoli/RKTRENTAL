@@ -27,9 +27,12 @@ export default async function PropertyOverviewPage({
     unitId ? data.getUnit(id, unitId) : Promise.resolve(null),
   ]);
   if (!property || (unitId && !unit)) notFound();
+  const { organizationId, zone } = session;
   const scope = { propertyId: id, unitId: unit && !unit.isImplicit ? unit.id : undefined };
   const [timeline, payments, signals] = await Promise.all([
-    may(session, 'LEASING') ? loadWorkspaceTimeline(session.organizationId, scope) : undefined,
+    may(session, 'LEASING')
+      ? loadWorkspaceTimeline(organizationId, scope, new Date(), zone)
+      : undefined,
     may(session, 'MONEY') ? loadPaymentsMonth(session.organizationId, scope) : undefined,
     data.getOverviewSignals(id, scope.unitId),
   ]);

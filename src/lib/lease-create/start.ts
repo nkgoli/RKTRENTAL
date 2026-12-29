@@ -15,6 +15,7 @@ import {
 import { goingOn } from '@/lib/ledger/extras';
 import { leaseTerms, toLedgerCharge, toLedgerPayment } from '@/lib/ledger/store';
 import { offersOn } from '@/lib/leasing/offers';
+import { todayIn } from '@/lib/reader-day';
 import { coerceDraft, fieldsFromTerms, homeFields, settle, snapshotTerms } from './draft-model';
 import { startingFees } from './fees';
 import { namesInOrder, onlyOccupants } from './format';
@@ -119,6 +120,7 @@ export async function newLeaseDraft(
     tenants = [],
     from,
     templateId,
+    zone,
   }: {
     unitId: string;
     /** Those it is for. The first one is the main contact. */
@@ -127,6 +129,8 @@ export async function newLeaseDraft(
     from?: string;
     /** The wording it was asked for with, in place of the property's own. */
     templateId?: string;
+    /** Where it is written: a home that is free is let from the day it is there. */
+    zone?: string;
   },
   client: PrismaClient = db,
 ): Promise<WizardDraft> {
@@ -138,7 +142,8 @@ export async function newLeaseDraft(
     (templateId && (await getTemplate(organizationId, templateId, client))) ||
     (await usualTemplate(client, organizationId, unit));
   const rent = unit.listedRent?.toString() ?? '';
-  const today = parseLeaseDate(dateInput(new Date()))!;
+  const now = new Date();
+  const today = new Date(todayIn(zone, now));
   // The last lease there is on this home, if somebody still lives there then.
   const last = await client.lease.findFirst({
     where: {
@@ -150,7 +155,7 @@ export async function newLeaseDraft(
     orderBy: { startDate: 'desc' },
     select: { endDate: true, term: true, rentDueDay: true, rentSteps: true, moveOutDate: true },
   });
-  const free = last ? freeAfter(last, today) : today;
+  const free = last ? freeAfter(last, now) : today;
   const wanted = parseLeaseDate(from ?? '');
   const tenantIds = tenants.map(({ id }) => id);
   const primaryTenantId = tenantIds[0] ?? '';

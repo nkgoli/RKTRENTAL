@@ -21,6 +21,7 @@ import { requireArea } from '@/lib/auth/access';
 import { usd } from '@/lib/homes/look';
 import { homeName } from '@/lib/homes/plan';
 import { dateInput } from '@/lib/leases/core';
+import { dateIn, dayIn } from '@/lib/reader-day';
 import { reportFacts, rulesOf } from '@/lib/leasing/applicants';
 import { incomeTimes, shortOf } from '@/lib/leasing/steps';
 import { toCents } from '@/lib/ledger/core';
@@ -118,6 +119,9 @@ export default async function ApplicationsPage({
   searchParams: Promise<SearchParams>;
 }) {
   const [session, params] = await Promise.all([requireArea('LEASING'), searchParams]);
+  const { zone } = session;
+  /** The day something happened, for whoever reads of it. */
+  const onDay = (moment: Date | null | undefined) => formatDate(moment && dateIn(zone, moment));
   const q = params.q?.trim().slice(0, 100) ?? '';
   const status = statuses.includes(params.status as ApplicationStatus)
     ? (params.status as ApplicationStatus)
@@ -378,7 +382,7 @@ export default async function ApplicationsPage({
                             application.unit.isImplicit
                               ? 'Whole property'
                               : unitName(application.unit.number),
-                            shortDate(application.appliedAt),
+                            shortDate(dateIn(zone, application.appliedAt)),
                           ]}
                         />
                       </small>
@@ -439,7 +443,7 @@ export default async function ApplicationsPage({
                         phone: selected.phone,
                         incomeCents,
                         movesIn: selected.moveInDate && dateInput(selected.moveInDate),
-                        appliedOn: dateInput(selected.appliedAt),
+                        appliedOn: dayIn(zone, selected.appliedAt),
                         home: { id: selected.unitId, name: homeName(selected.unit) },
                         note: selected.note,
                       }}
@@ -469,7 +473,7 @@ export default async function ApplicationsPage({
                           ? 'Whole property'
                           : unitName(selected.unit.number)}
                       </Link>,
-                      `Applied ${formatDate(selected.appliedAt)}`,
+                      `Applied ${onDay(selected.appliedAt)}`,
                       selected.moveInDate && `Moving in ${formatDate(selected.moveInDate)}`,
                       selected.applicantEmail && (
                         <EmailLink key="email" address={selected.applicantEmail} />
@@ -495,7 +499,7 @@ export default async function ApplicationsPage({
                   <Dots
                     items={
                       report
-                        ? `Report ${report.status} · ${providerName(report.provider)} · ${formatDate(report.completedAt ?? report.createdAt)}`
+                        ? `Report ${report.status} · ${providerName(report.provider)} · ${onDay(report.completedAt ?? report.createdAt)}`
                         : 'No screening report yet'
                     }
                   />
@@ -520,7 +524,7 @@ export default async function ApplicationsPage({
                     }}
                     made={
                       report?.provider === OUTSIDE
-                        ? dateInput(report.completedAt ?? report.createdAt)
+                        ? dayIn(zone, report.completedAt ?? report.createdAt)
                         : null
                     }
                     asks={!consent}
@@ -600,7 +604,7 @@ export default async function ApplicationsPage({
                 </Badge>
                 <span>
                   {consent
-                    ? `${formatDate(selectedConsent?.consentedAt)} · ${selectedConsent?.consentVersion}`
+                    ? `${onDay(selectedConsent?.consentedAt)} · ${selectedConsent?.consentVersion}`
                     : 'Screening is blocked until the applicant authorizes it.'}
                 </span>
               </p>
@@ -625,9 +629,7 @@ export default async function ApplicationsPage({
                 <div className={styles.decision}>
                   <div>
                     <h3>
-                      {selected.decidedAt
-                        ? `Declined ${formatDate(selected.decidedAt)}`
-                        : 'Declined'}
+                      {selected.decidedAt ? `Declined ${onDay(selected.decidedAt)}` : 'Declined'}
                     </h3>
                     <p className={styles.decisionHelp}>
                       {reasonText(selected.decisionReason, letter)}
@@ -645,7 +647,7 @@ export default async function ApplicationsPage({
                 </div>
               ) : selected.status === 'WITHDRAWN' ? (
                 <h3>
-                  {selected.decidedAt ? `Withdrawn ${formatDate(selected.decidedAt)}` : 'Withdrawn'}
+                  {selected.decidedAt ? `Withdrawn ${onDay(selected.decidedAt)}` : 'Withdrawn'}
                 </h3>
               ) : (
                 <DecisionForm
@@ -679,6 +681,7 @@ export default async function ApplicationsPage({
       {await InvitationList({
         showSend: false,
         organizationId: session.organizationId,
+        zone,
         scope,
         linksUnavailable,
       })}

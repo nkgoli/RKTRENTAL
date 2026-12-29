@@ -36,7 +36,8 @@ const initial: MaintenanceEditorData = {
   status: 'NEW',
   createdAt: '2026-10-20T12:00:00.000Z',
   updatedAt: '2026-10-21T12:00:00.000Z',
-  completedAt: null,
+  reportedOn: '2026-10-20',
+  finishedOn: null,
   bookedFor: null,
   propertyId: 'property',
   property: { id: 'property', name: 'Test Court' },
@@ -222,6 +223,7 @@ describe('dedicated maintenance editor workflow', () => {
         request: {
           ...initial,
           createdAt: '2026-10-18T12:00:00.000Z',
+          reportedOn: '2026-10-18',
           reporter: { id: 'alex', name: 'Alex Rivera' },
         },
       }),
@@ -595,7 +597,7 @@ describe('what can be put right about a repair', () => {
     expect(screen.queryByLabelText('Booked for')).toBeNull();
     expect(getValue('Finished on')).toBe('2026-10-21');
     fill({ 'Finished on': '2026-10-19' });
-    answers({ status: 'DONE', completedAt: '2026-10-19T12:00:00.000Z' });
+    answers({ status: 'DONE', finishedOn: '2026-10-19' });
     await save();
     // The day it was booked for stays as it was.
     expect(posted().has('bookedFor')).toBe(false);

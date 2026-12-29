@@ -20,6 +20,6 @@ export default async function PropertyMediaPage({ params, searchParams }: {
   const papers = may(session, 'LEASING');
   return <Card>
     <CardHeader title={papers ? 'Photos & documents' : 'Photos'} />
-    <WorkspaceMedia target={target} photos={photos} files={papers ? record.files : null} arranges={may(session, 'LEASING', 'REPAIRS')} />
+    <WorkspaceMedia target={target} photos={photos} files={papers ? record.files : null} zone={session.zone} arranges={may(session, 'LEASING', 'REPAIRS')} />
   </Card>;
 }

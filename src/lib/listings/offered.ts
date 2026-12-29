@@ -3,6 +3,7 @@ import { db } from '@/lib/db/client';
 import { byNumber } from '@/lib/homes/plan';
 import { toCents } from '@/lib/ledger/core';
 import { unitName } from '@/lib/properties/format';
+import { dayIn } from '@/lib/reader-day';
 import { kindOf, sizeOf, type Offered } from './core';
 
 /** What is open to everybody, and until when. */
@@ -224,6 +225,8 @@ export async function openListings(
   organizationId: string,
   unitIds: string[],
   client: Client = db,
+  /** Of the one who offers them. */
+  zone?: string,
 ): Promise<Map<string, OpenListing>> {
   const rows = await client.listing.findMany({
     where: { organizationId, unitId: { in: unitIds }, openSince: { not: null } },
@@ -234,7 +237,7 @@ export async function openListings(
       const since = openSince(row);
       const landlord = row.organization.listingSlug;
       return since && landlord
-        ? [[row.unitId, { since: dayOf(since), landlord, home: offered(row) }]]
+        ? [[row.unitId, { since: dayIn(zone, since), landlord, home: offered(row) }]]
         : [];
     }),
   );

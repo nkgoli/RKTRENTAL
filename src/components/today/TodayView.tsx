@@ -23,7 +23,6 @@ import { dateFormat } from '@/lib/date-format';
 import { tasksOf, waitingIn, withDone, type Task, type Today } from '@/lib/today/tasks';
 import { useBeside } from '../homes/beside';
 import { useAddress } from '../look/address';
-import { useToday } from '../look/day';
 import { useLive } from '../look/live';
 import look from '../look/look.module.css';
 import { Icon, type IconName } from '../shell/Icons';
@@ -41,7 +40,6 @@ const MANY = 200;
 const HOMES = '/properties';
 
 const dayName = dateFormat({ weekday: 'long', month: 'long', day: 'numeric' });
-const useDay = (server: string) => dayName(new Date(useToday(server)));
 
 /** What waits, what comes next, and how the month stands. */
 export function TodayView({
@@ -73,7 +71,6 @@ export function TodayView({
   const [starting] = useState(given.starting);
   const { now, next } = tasksOf(today);
   useWaiting(waitingIn(now));
-  const day = useDay(homes.today);
   const rows = (tasks: Task[]) =>
     tasks.map((task) => (
       <Row
@@ -94,7 +91,7 @@ export function TodayView({
   const side = beside ?? (!today.starting && <Sums homes={homes} />);
   return (
     <div className={cx(look.body, styles.today, !side && styles.alone)}>
-      <h1 className={styles.day}>{day}</h1>
+      <h1 className={styles.day}>{dayName(new Date(homes.today))}</h1>
       <div className={styles.tasks}>
         {starting && <FirstSteps homes={homes} rented={!today.starting} online={today.online} />}
         {(waits.length > 0 || !starting) && (

@@ -14,6 +14,7 @@ import {
 } from '@/lib/comps/navigation';
 import { compsSettings, fetchComps, listPricingUnits, subjectFacts } from '@/lib/comps/service';
 import { bedBath, formatDate, formatMoney, unitLabel } from '@/lib/properties/format';
+import { dateIn } from '@/lib/reader-day';
 import { CompsWorkbench } from '@/app/(manager)/rent-comps/CompsWorkbench';
 import { FilterBar, UnitPicker } from '@/app/(manager)/rent-comps/FilterBar';
 import { refreshCompsAction } from '@/app/(manager)/rent-comps/actions';
@@ -25,6 +26,7 @@ const statusLabel = { OCCUPIED: 'Occupied', VACANT: 'Vacant', TURNOVER: 'Turnove
 
 export async function RentCompsPanel({
   organizationId,
+  zone,
   unitId,
   searchParams = {},
   subjectLabel,
@@ -33,6 +35,8 @@ export async function RentCompsPanel({
   currentLeaseRent,
 }: {
   organizationId: string;
+  /** Of whoever reads when its rent was set. */
+  zone?: string;
   unitId: string;
   searchParams?: Search;
   subjectLabel?: string;
@@ -95,7 +99,7 @@ export async function RentCompsPanel({
   const status = statusLabel[unit.status as keyof typeof statusLabel];
   const appliedNote =
     unit.marketRentSetAt && unit.marketRentSetByName
-      ? `Market rent set by ${unit.marketRentSetByName} on ${formatDate(unit.marketRentSetAt)}.`
+      ? `Market rent set by ${unit.marketRentSetByName} on ${formatDate(dateIn(zone, unit.marketRentSetAt))}.`
       : null;
 
   return (

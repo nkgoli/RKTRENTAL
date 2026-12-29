@@ -18,6 +18,7 @@ import styles from './leasing.module.css';
 import ux from './applications-ux.module.css';
 import { InvitationList } from '@/components/applications/InvitationList';
 import { unitName } from '@/lib/properties/format';
+import { dateIn } from '@/lib/reader-day';
 
 const notices: Record<string, { tone: 'success' | 'warning'; text: string }> = {
   'settings-saved': { tone: 'success', text: 'Application settings saved.' },
@@ -34,12 +35,15 @@ const date = (value: Date) =>
 /** Applications for one property (and optionally one unit), grouped by household; applicants open the existing review page. */
 export async function ApplicationsPanel({
   organizationId,
+  zone,
   scope,
   hideArchived = false,
   notice,
   page,
 }: {
   organizationId: string;
+  /** Of whoever reads when somebody applied. */
+  zone?: string;
   scope: ScopeFilter;
   /** Archived households (archivedAt set) are closed out and no longer in play. */
   hideArchived?: boolean;
@@ -139,7 +143,7 @@ export async function ApplicationsPanel({
         </Button>
       </div>
 
-      {await InvitationList({ organizationId, scope })}
+      {await InvitationList({ organizationId, zone, scope })}
 
       {visible.length === 0 ? (
         <div className={`card ${styles.emptyCard}`}>
@@ -180,7 +184,7 @@ export async function ApplicationsPanel({
                       <Dots
                         items={[
                           group.items.length > 1 && `${group.items.length} applicants`,
-                          `Applied ${date(group.items[0].appliedAt)}`,
+                          `Applied ${date(dateIn(zone, group.items[0].appliedAt))}`,
                         ]}
                       />
                     </small>
@@ -194,7 +198,7 @@ export async function ApplicationsPanel({
                           data-status={application.status}
                           title={[
                             application.applicantEmail,
-                            `applied ${date(application.appliedAt)}`,
+                            `applied ${date(dateIn(zone, application.appliedAt))}`,
                           ]
                             .filter(Boolean)
                             .join(' · ')}

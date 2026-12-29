@@ -6,6 +6,7 @@ import { unitScopeWhere, type ScopeFilter } from '@/lib/workspace/scope';
 import { Alert, Badge, Button, Dots } from '@/components/ui';
 import styles from './invitations.module.css';
 import { unitName } from '@/lib/properties/format';
+import { dateIn } from '@/lib/reader-day';
 
 const SHOWN = 6;
 
@@ -20,6 +21,7 @@ function shortDate(value: Date) {
 /** Open invitations (not yet submitted) and saved drafts. Submitted applications are reviewed below. */
 export async function InvitationList({
   organizationId,
+  zone,
   scope,
   linksUnavailable,
   showSend = true,
@@ -27,6 +29,8 @@ export async function InvitationList({
   /** The portfolio header already offers Send. Embedded property views need it here. */
   showSend?: boolean;
   organizationId: string;
+  /** Of whoever reads until when a link works. */
+  zone?: string;
   scope: ScopeFilter;
   /** Why no links to apply can be made, or empty when they can. */
   linksUnavailable?: string;
@@ -97,8 +101,8 @@ export async function InvitationList({
                       items={[
                         invitationStatus(row, now),
                         delivery.key === 'expired'
-                          ? `expired ${shortDate(row.expiresAt)}`
-                          : `link valid until ${shortDate(row.expiresAt)}`,
+                          ? `expired ${shortDate(dateIn(zone, row.expiresAt))}`
+                          : `link valid until ${shortDate(dateIn(zone, row.expiresAt))}`,
                       ]}
                     />
                   </small>

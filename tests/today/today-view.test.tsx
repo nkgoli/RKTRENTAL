@@ -133,6 +133,12 @@ describe('Today', () => {
     expect(mocks.tell).toHaveBeenLastCalledWith(3);
   });
 
+  it('has the day it is for whoever reads it, also once it is another in UTC', () => {
+    vi.setSystemTime('2026-12-25T02:00:00Z');
+    show();
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Thursday, December 24');
+  });
+
   it('says what each button is about', () => {
     show();
     const now = group('Now');

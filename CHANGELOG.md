@@ -216,6 +216,14 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - Tenants see what comes with their rent on their lease, with their payments and in the offer of a new lease. **Home** has the whole amount.
 - New migrations `20261228180000_undo_endings`, `20261229000000_rent_steps`, `20261230000000_people_on_a_lease`, `20261231000000_payouts_by_hand`, `20261231120000_refunds_by_hand`, `20270101000000_charges_by_hand`, `20270101120000_files_by_hand`, `20270102000000_payments_by_lease`, `20270103000000_repairs_by_hand`, `20270104000000_people_by_hand`, `20270105000000_applications_by_hand`, `20270106000000_own_email`, `20270107000000_reminders_again`, `20270108000000_offers_withdrawn`, `20270109000000_deposits_by_hand`, `20270110000000_condition_by_hand`, `20270111000000_templates_archived` and `20270112000000_rent_extras`.
 
+### Your own day
+
+- **Today**, **Tomorrow** and **Yesterday**, how many days something is late or still has, and the day something happened go by your own date, for tenants too. They went by the date in UTC, which is tomorrow already in an American evening: a visit booked for the next day read **Today**, and rent 27 days late read 28.
+- Forms do the same. A repair that was reported or finished in the evening, and an application, had the next day in its form.
+- A new lease for an empty home starts on your own date, too. In the evening it suggested the next day.
+- When rent is due or late, late fees, autopay and which lease runs still go by one date for everybody.
+- Your browser's time zone is kept in a cookie for this, `rr_zone`.
+
 ### Tenants who have a lease already
 
 - Tenants who live in a home already, or have signed a lease on paper, can be added with it. **Add tenants** is on every vacant home, in Leasing and on Tenants, and **Tenant** is under **Add**. Until now a tenant had to apply and sign in the app.

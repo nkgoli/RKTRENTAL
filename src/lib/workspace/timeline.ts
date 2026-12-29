@@ -1,6 +1,6 @@
 /**
  * Pure rules for the Overview lease summary: each unit's leases as past / current / next / draft
- * entries, with date-relative wording derived from the supplied timeline date.
+ * entries by the day in UTC, with date-relative wording that counts from the reader's own day.
  */
 export type TimelineLease = {
   id: string;
@@ -41,7 +41,7 @@ export type TimelineRow = { unitId: string; label: string; segments: TimelineSeg
 export type Timeline = {
   start: Date;
   end: Date;
-  /** The supplied "now" date, normalized to UTC midnight. */
+  /** The reader's day, normalized to UTC midnight. */
   today: Date;
   /** Percentage position of today on the axis. */
   todayPct: number;
@@ -130,7 +130,7 @@ export function leaseTiming(
       if (endDays > -60) return `Ended ${Math.abs(endDays)} days ago`;
       return `Ended ${months(Math.abs(endDays))} ago`;
     case 'draft':
-      if (startDays > 0) return `Starts in ${startDays < 60 ? `${startDays} days` : months(startDays)} · not signed`;
+      if (startDays > 0) return `${leaseTiming('next', start, end, today)} · not signed`;
       return 'Not yet signed';
     case 'vacant':
       return 'No lease on file';
@@ -145,7 +145,13 @@ export function unitLeaseStatus(segments: TimelineSegment[]): SegmentKind {
   return 'vacant';
 }
 
-export function buildTimeline(units: TimelineUnit[], leases: TimelineLease[], now: Date): Timeline {
+export function buildTimeline(
+  units: TimelineUnit[],
+  leases: TimelineLease[],
+  now: Date,
+  /** Where somebody reads it, as a date in UTC. */
+  readOn = now,
+): Timeline {
   const today = utcDay(now);
   // Keep the axis readable when a lease runs for decades: clamp to a window around today.
   const clamp = (time: number) => Math.min(Math.max(time, today - 730 * DAY), today + 1095 * DAY);
@@ -198,5 +204,6 @@ export function buildTimeline(units: TimelineUnit[], leases: TimelineLease[], no
     return { unitId: unit.id, label: unit.label, segments };
   });
 
-  return { start: new Date(axisStart), end: new Date(axisEnd), today: new Date(today), todayPct: pct(today), rows };
+  const read = utcDay(readOn);
+  return { start: new Date(axisStart), end: new Date(axisEnd), today: new Date(read), todayPct: pct(read), rows };
 }

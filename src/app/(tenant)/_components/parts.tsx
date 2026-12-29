@@ -7,6 +7,7 @@ import { AT_NAME, conditionPath, progressText, type ConditionLine } from '@/lib/
 import { depositPath } from '@/lib/deposits/core';
 import type { TenantDeposit } from '@/lib/deposits/load';
 import { homeName } from '@/lib/homes/plan';
+import { dateIn } from '@/lib/reader-day';
 import {
   autopayText,
   formatUsd,
@@ -85,7 +86,15 @@ export function Conditions({ lines }: { lines: readonly ConditionLine[] }) {
 }
 
 /** Where their deposit should go, and later what became of it. */
-export function Deposit({ deposit, now }: { deposit: TenantDeposit; now: Date }) {
+export function Deposit({
+  deposit,
+  now,
+  zone,
+}: {
+  deposit: TenantDeposit;
+  now: Date;
+  zone?: string;
+}) {
   const { leaseId, sent, address } = deposit;
   const href = depositPath('TENANT', leaseId);
   if (!sent && !address)
@@ -116,7 +125,9 @@ export function Deposit({ deposit, now }: { deposit: TenantDeposit; now: Date })
                   ? `${formatUsd(back)} returned`
                   : 'Settled'}
             </span>
-            <span className={look.mute}>{nearDay(new Date(sent.day ?? sent.on), now)}</span>
+            <span className={look.mute}>
+              {nearDay(sent.day ? new Date(sent.day) : dateIn(zone, new Date(sent.on)), now)}
+            </span>
           </>
         ) : (
           <span className={look.mute}>Goes to {address!.replaceAll('\n', ', ')}</span>
@@ -142,16 +153,18 @@ export const Besides = ({ pay, now }: { pay: TenantPayView; now: Date }) => (
 export function Rent({
   pay,
   now,
+  zone,
   link = false,
   children,
 }: {
   pay: TenantPayView;
   now: Date;
+  zone?: string;
   link?: boolean;
   /** Something to do about it, where nothing has to be paid. */
   children?: ReactNode;
 }) {
-  const state = rentState(pay, now);
+  const state = rentState(pay, now, zone);
   const { pendingCents, totalDueCents } = pay.amountDue;
   // All of it is on its way, and that is said above.
   const sent = state.mark === 'way' && !totalDueCents;

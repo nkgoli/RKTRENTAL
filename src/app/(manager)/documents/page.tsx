@@ -16,6 +16,7 @@ import type { BadgeTone } from '@/components/ui';
 import { SummaryBand } from '@/components/ui/SummaryBand';
 import { PhotoImage, fileKind } from '@/app/(manager)/properties/_components/Media';
 import { formatBytes, formatDate } from '@/lib/properties/format';
+import { dateIn } from '@/lib/reader-day';
 import {
   DOCUMENT_KINDS,
   documentProperty,
@@ -116,7 +117,7 @@ function LockIcon() {
   );
 }
 
-function FileMeta({ file, withKind = true }: { file: LibraryDocument; withKind?: boolean }) {
+function FileMeta({ file, zone }: { file: LibraryDocument; zone?: string }) {
   const type = fileKind(file.mimeType);
   return (
     <span className={styles.fileMeta}>
@@ -124,8 +125,8 @@ function FileMeta({ file, withKind = true }: { file: LibraryDocument; withKind?:
       <small>
         <Dots
           items={[
-            withKind && kindLabel(file.kind),
-            formatDate(file.createdAt),
+            kindLabel(file.kind),
+            formatDate(dateIn(zone, file.createdAt)),
             formatBytes(file.sizeBytes),
             isRestrictedDocument(file) && (
               <span key="restricted">
@@ -143,11 +144,14 @@ function FileMeta({ file, withKind = true }: { file: LibraryDocument; withKind?:
 
 function DocumentRow({
   file,
+  zone,
   selectHref,
   review,
   owner,
 }: {
   file: LibraryDocument;
+  /** Of whoever reads when it was uploaded. */
+  zone?: string;
   selectHref: string;
   review?: { href: string; label: string };
   owner?: { href: string; label: string };
@@ -158,7 +162,7 @@ function DocumentRow({
         <Link className={styles.fileName} href={selectHref}>
           {file.name}
         </Link>
-        <FileMeta file={file} />
+        <FileMeta file={file} zone={zone} />
       </div>
       <div className={styles.documentActions}>
         {owner && (
@@ -210,6 +214,7 @@ export default async function DocumentsPage({
   searchParams: Promise<SearchParams>;
 }) {
   const session = await requireArea('LEASING');
+  const { zone } = session;
   const params = await searchParams;
   const kind = kindFromParam(params.kind);
   const sort = sortFromParam(params.sort);
@@ -489,6 +494,7 @@ export default async function DocumentsPage({
                     <DocumentRow
                       key={file.id}
                       file={file}
+                      zone={zone}
                       selectHref={selectHref(file)}
                       review={review}
                     />
@@ -647,7 +653,8 @@ export default async function DocumentsPage({
                       <li>
                         <span>Uploaded</span>
                         <span>
-                          {formatDate(preview.createdAt)} · {formatBytes(preview.sizeBytes)}
+                          {formatDate(dateIn(zone, preview.createdAt))} ·{' '}
+                          {formatBytes(preview.sizeBytes)}
                         </span>
                       </li>
                       <li>
@@ -714,6 +721,7 @@ export default async function DocumentsPage({
                   <DocumentRow
                     key={file.id}
                     file={file}
+                    zone={zone}
                     selectHref={selectHref(file)}
                     owner={fileOwner(file)}
                   />
@@ -769,7 +777,7 @@ export default async function DocumentsPage({
                               items={[
                                 property?.name ?? 'Portfolio photo',
                                 unit && unitLabel(unit),
-                                formatDate(photo.createdAt),
+                                formatDate(dateIn(zone, photo.createdAt)),
                               ]}
                             />
                           </div>

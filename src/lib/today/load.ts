@@ -9,13 +9,14 @@ import type { Homes } from '@/lib/homes/types';
 import { loadWaiting } from '@/lib/messages/load';
 import { emailTrouble } from '@/lib/notifications/history';
 import { onlineStep } from '@/lib/payments/accounts';
+import { dayIn } from '@/lib/reader-day';
 import { tasksOf, waitingIn, type Today } from './tasks';
 
-type Viewer = Pick<AuthSession, 'organizationId' | 'subjectId' | 'role' | 'areas'>;
+type Viewer = Pick<AuthSession, 'organizationId' | 'subjectId' | 'role' | 'areas' | 'zone'>;
 
 /** Leases that were sent out and wait for the signature of whoever is looking. */
 async function leasesToSign(
-  { organizationId, subjectId }: Viewer,
+  { organizationId, subjectId, zone }: Viewer,
   client: PrismaClient,
 ): Promise<Today['toSign']> {
   const waiting = await client.leaseAgreementParty.findMany({
@@ -49,7 +50,7 @@ async function leasesToSign(
     lease: lease.id,
     home: lease.unitId,
     who: lease.tenants[0]?.tenant.name ?? '',
-    sent: createdAt.toISOString().slice(0, 10),
+    sent: dayIn(zone, createdAt),
   }));
 }
 
@@ -69,14 +70,14 @@ export async function readToday(
   now = new Date(),
   client: PrismaClient = db,
 ): Promise<Today> {
-  const { organizationId, role } = viewer;
+  const { organizationId, role, zone } = viewer;
   // What the company is still to set up is for whoever runs it.
   const runsIt = role === 'MANAGER';
   const [homes, toSign, messages, trouble, online] = await Promise.all([
     loadHomes(viewer, now, { client }),
     leasesToSign(viewer, client),
     may(viewer, 'LEASING')
-      ? loadWaiting({ organizationId, id: viewer.subjectId }, { client, now })
+      ? loadWaiting({ organizationId, id: viewer.subjectId }, { client, now, zone })
       : [],
     runsIt ? emailTrouble(viewer) : null,
     runsIt ? onlineStep(organizationId, { client }) : null,
@@ -92,15 +93,17 @@ type Kept = Map<string, { at: number; count: Promise<number> }>;
 const global = globalThis as unknown as { waitingKept?: Kept };
 const kept = (global.waitingKept ??= new Map());
 
-/** Whose Today it is. Somebody who may do something else from now on has another one. */
-const asked = ({ organizationId, subjectId, role, areas }: Viewer) =>
-  [organizationId, subjectId, role, areasOf({ role, areas }).join()] as const;
+/** Whose Today it is, and where. Somebody who may do something else from now on has another one. */
+const asked = ({ organizationId, subjectId, role, areas, zone }: Viewer) =>
+  [organizationId, subjectId, role, areasOf({ role, areas }).join(), zone] as const;
 
 /** What waits for somebody on the team, once for each time it is asked for. */
-const load = cache((...[organizationId, subjectId, role, areas]: ReturnType<typeof asked>) => {
-  const today = readToday({ organizationId, subjectId, role, areas: areas.split(',') as Area[] });
+const load = cache((...whose: ReturnType<typeof asked>) => {
+  const [organizationId, subjectId, role, areas, zone] = whose;
+  const viewer = { organizationId, subjectId, role, areas: areas.split(',') as Area[], zone };
+  const today = readToday(viewer);
   const count = today.then((loaded) => waitingIn(tasksOf(loaded).now));
-  const key = [organizationId, subjectId, role, areas].join('/');
+  const key = whose.join('/');
   const mine = { at: Date.now(), count };
   for (const [old, { at }] of kept) if (at < mine.at - KEEP_MS) kept.delete(old);
   kept.set(key, mine);

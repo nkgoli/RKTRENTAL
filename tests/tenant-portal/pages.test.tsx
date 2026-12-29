@@ -12,12 +12,15 @@ const loaders = vi.hoisted(() => ({
   rules: vi.fn(),
   news: vi.fn(),
 }));
+/** Where the tenant is, as their browser said. */
+const place = vi.hoisted(() => ({ zone: undefined as string | undefined }));
 vi.mock('@/lib/auth/access', () => ({
   requireTenantRole: async () => ({
     organizationId: 'org',
     role: 'TENANT',
     tenantId: 'own',
     name: 'Live Tenant',
+    zone: place.zone,
   }),
 }));
 vi.mock('@/lib/condition/load', () => ({ conditionOf: loaders.condition }));
@@ -191,6 +194,7 @@ beforeEach(() => {
   loaders.deposit.mockResolvedValue(null);
   loaders.rules.mockResolvedValue([]);
   loaders.news.mockResolvedValue([]);
+  place.zone = undefined;
 });
 
 describe('a tenant’s home', () => {
@@ -568,6 +572,47 @@ describe('house rules', () => {
     expect(html).toContain('href="/api/files/map/preview"');
     expect(html).toContain('href="/api/files/list/download"');
     expect(loaders.rules).toHaveBeenLastCalledWith(...['the database', 'org', 'lease', new Date()]);
+  });
+});
+
+it('says the day it is where the tenant reads', async () => {
+  // Eight in the evening of November 4 in Chicago.
+  vi.setSystemTime('2026-11-05T02:00:00Z');
+  const evening = new Date('2026-11-05T01:00:00Z');
+  const rule = { id: 'quiet', title: 'Quiet hours', startsOn: '2026-11-05', changed: false };
+  loaders.news.mockResolvedValue([rule]);
+  loaders.rules.mockResolvedValue([{ ...rule, text: '', files: [] }]);
+  loaders.deposit.mockResolvedValue({
+    ...{ leaseId: 'lease', home: '', address: null },
+    sent: { on: evening.toISOString(), day: null, statement: { back: 0, short: 0 }, files: {} },
+  });
+  const [file] = lease().documents;
+  // It turns late after November 5.
+  loaders.home.mockResolvedValue({ ...home(), pay: { ...pay(), graceDays: 4 } });
+  const seen = async (zone?: string) => {
+    place.zone = zone;
+    const home = wordsOf(await seeHome());
+    const own = wordsOf(
+      await seeLease({ ...lease(), documents: [{ ...file, createdAt: evening }] }),
+    );
+    return {
+      home: [/Quiet hours\w+ Nov 5/, /SettledNovember \d/, /1,980 (today|by November 5)/].map(
+        (what) => what.exec(home)?.[0],
+      ),
+      lease: [/Quiet hours\w+ Nov 5/, /SettledNovember \d/, /lease\.pdfNov \d, 2026/].map(
+        (what) => what.exec(own)?.[0],
+      ),
+      person: loaders.deposit.mock.lastCall![0],
+    };
+  };
+  expect(await seen('America/Chicago')).toEqual({
+    home: ['Quiet hoursFrom Nov 5', 'SettledNovember 4', '1,980 by November 5'],
+    lease: ['Quiet hoursFrom Nov 5', 'SettledNovember 4', 'lease.pdfNov 4, 2026'],
+    person: expect.objectContaining({ zone: 'America/Chicago' }),
+  });
+  expect(await seen()).toMatchObject({
+    home: ['Quiet hoursSince Nov 5', 'SettledNovember 5', '1,980 today'],
+    lease: ['Quiet hoursSince Nov 5', 'SettledNovember 5', 'lease.pdfNov 5, 2026'],
   });
 });
 

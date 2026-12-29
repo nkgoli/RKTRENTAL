@@ -12,6 +12,7 @@ import {
 } from '@/lib/comps/navigation';
 import { compsSettings, fetchComps, listPricingUnits, subjectFacts } from '@/lib/comps/service';
 import { bedBath, formatDate } from '@/lib/properties/format';
+import { dateIn } from '@/lib/reader-day';
 import { CompsSource, CompsWorkbench } from '../rent-comps/CompsWorkbench';
 import { FilterBar } from '../rent-comps/FilterBar';
 import { refreshCompsAction } from '../rent-comps/actions';
@@ -41,6 +42,7 @@ export function filterSummary(filters: CompFilters) {
  */
 export async function RentAnalysisComps({
   organizationId,
+  zone,
   unitId,
   searchParams = {},
   subjectLabel,
@@ -50,6 +52,8 @@ export async function RentAnalysisComps({
   currentLeaseRent,
 }: {
   organizationId: string;
+  /** Of whoever reads when its rent was set. */
+  zone?: string;
   unitId: string;
   searchParams?: Search;
   /** "Maple Court · Unit 3A": the apply scope. */
@@ -92,7 +96,7 @@ export async function RentAnalysisComps({
   }
   const appliedNote =
     unit.marketRentSetAt && unit.marketRentSetByName
-      ? `Market rent set by ${unit.marketRentSetByName} on ${formatDate(unit.marketRentSetAt)}.`
+      ? `Market rent set by ${unit.marketRentSetByName} on ${formatDate(dateIn(zone, unit.marketRentSetAt))}.`
       : null;
   const status = unit.status === 'VACANT' ? 'vacant' : unit.status.toLowerCase();
   const syncedAt = result

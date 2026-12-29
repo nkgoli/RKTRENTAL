@@ -104,6 +104,29 @@ describe('how the rent stands', () => {
     expect(state('2027-01-02', 0).mark).toBe('late');
   });
 
+  it('says “today” on the last day to pay where they are, and is late by the day in UTC', () => {
+    const at = (moment: string, zone?: string, graceDays = 5) =>
+      rentState(
+        {
+          amountDue: buildAmountDue([december, january], [paid(RENT)]),
+          ...{ graceDays, over: false, settled: null, next: null },
+        },
+        new Date(moment),
+        zone,
+      );
+    // The evening before the last day, in Chicago.
+    expect(at('2027-01-06T02:00:00Z', 'America/Chicago').line).toBe('$1,980 by January 6');
+    expect(at('2027-01-06T02:00:00Z').line).toBe('$1,980 today');
+    expect(at('2027-01-06T18:00:00Z', 'America/Chicago').line).toBe('$1,980 today');
+    expect(at('2027-01-07T02:00:00Z', 'America/Chicago').mark).toBe('late');
+    // Rent for January can be paid from midnight in UTC on, which is still December there.
+    expect(at('2027-01-01T02:00:00Z', 'America/Chicago', 0).line).toBe('$1,980 by January 1');
+    // The day after that has begun further east, but it isn't late yet.
+    expect(at('2027-01-06T11:00:00Z', 'Pacific/Kiritimati')).toMatchObject({
+      ...{ mark: 'soon', line: '$1,980 today' },
+    });
+  });
+
   it('goes by the day until which they can pay', () => {
     const later = { ...december, payBy: d('2026-12-20') };
     expect(on('2026-12-10', [later])).toMatchObject({

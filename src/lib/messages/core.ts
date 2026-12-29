@@ -188,6 +188,8 @@ export type Waiting = {
   by: string;
   text: string;
   at: string;
+  /** The day it was written, for whoever reads it: "2026-12-23". */
+  day: string;
 };
 
 /** What a home is called beside the plate that has its number. */

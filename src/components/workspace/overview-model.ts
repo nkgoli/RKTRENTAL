@@ -140,7 +140,7 @@ export function paymentsView(payments: PaymentsMonth, today: Date): PaymentsView
       : `collected of ${dollars(payments.dueCents)} due · all paid`;
   // The overdue total to date is shown once, beside the band's reminder action.
   return {
-    eyebrow: `${monthLabel(today)} · Payments`,
+    eyebrow: `${monthLabel(payments.month ?? today)} · Payments`,
     value: dollars(payments.paidCents),
     detail,
     percent,

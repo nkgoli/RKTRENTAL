@@ -10,11 +10,12 @@ import {
 import { agreementText } from '@/lib/leases/core';
 import { goesOn, nextStarts, spanOf } from '@/lib/leases/current';
 import { buildTimeline, type Timeline } from './timeline';
+import { todayIn } from '@/lib/reader-day';
 import { reminderAbout, reminderContent } from '@/lib/notifications/reminder-content';
 import { unitName } from '@/lib/properties/format';
 
 /** Timeline for a property (one row per unit) or, with a unit in scope, for that unit alone. */
-export async function loadWorkspaceTimeline(organizationId: string, scope: ScopeFilter, now = new Date()): Promise<Timeline> {
+export async function loadWorkspaceTimeline(organizationId: string, scope: ScopeFilter, now = new Date(), zone?: string): Promise<Timeline> {
   const [units, leases] = await Promise.all([
     db.unit.findMany({
       where: { organizationId, status: { not: 'ARCHIVED' }, ...(scope.propertyId ? { propertyId: scope.propertyId } : {}), ...(scope.unitId ? { id: scope.unitId } : {}) },
@@ -45,10 +46,12 @@ export async function loadWorkspaceTimeline(organizationId: string, scope: Scope
       };
     }),
     now,
+    new Date(todayIn(zone, now)),
   );
 }
 
-export type PaymentsMonth = { dueCents: number; paidCents: number; outstandingCents: number; lateCount: number; hasCharges: boolean; overdue?: { amountCents: number; leaseCount: number } };
+/** `month` is any day of it: the month in UTC, which decides what is due. */
+export type PaymentsMonth = { month?: Date; dueCents: number; paidCents: number; outstandingCents: number; lateCount: number; hasCharges: boolean; overdue?: { amountCents: number; leaseCount: number } };
 
 /** Includes former leases with arrears. Uses the dispatch service's exact eligibility rules. */
 export async function loadReminderLeases(organizationId: string, scope: ScopeFilter, now = new Date(), leaseId?: string) {
@@ -100,6 +103,7 @@ export async function loadPaymentsMonth(organizationId: string, scope: ScopeFilt
   const dueCents = rows.reduce((sum, row) => sum + row.amountCents, 0);
   const paidCents = rows.reduce((sum, row) => sum + Math.min(row.paidCents, row.amountCents), 0);
   return {
+    month: now,
     dueCents,
     paidCents,
     outstandingCents: Math.max(dueCents - paidCents, 0),

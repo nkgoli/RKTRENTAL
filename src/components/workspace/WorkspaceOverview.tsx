@@ -18,6 +18,7 @@ import { bedBath, formatDate, formatMoney, wholeDays } from '@/lib/properties/fo
 import type { SavedOwner } from '@/lib/owners/service';
 import type { OverviewSignals, PropertyDetail, UnitDetail } from '@/lib/properties/data';
 import type { UnitInput } from '@/lib/properties/validation';
+import { dateIn } from '@/lib/reader-day';
 import { ChooseOwner } from '@/components/owners/ChooseOwner';
 import { daysBetween, type Timeline } from '@/lib/workspace/timeline';
 import type { PaymentsMonth } from '@/lib/workspace/timeline-data';
@@ -779,7 +780,7 @@ function UnitLeaseSummary({ unit, who }: { unit: UnitDetail; who: Member }) {
 }
 
 export function unitNextSteps(
-  who: Member,
+  who: Member & { zone?: string },
   unit: UnitDetail,
   today: Date,
   signals?: OverviewSignals,
@@ -833,7 +834,7 @@ export function unitNextSteps(
     steps.push({
       eyebrow: 'Vacancy',
       heading: plural(apps.count, 'applicant'),
-      detail: `${apps.first.name} applied ${shortDate(apps.first.appliedAt)} · ${applicantStatus[apps.first.status] ?? 'open'}`,
+      detail: `${apps.first.name} applied ${shortDate(dateIn(who.zone, apps.first.appliedAt))} · ${applicantStatus[apps.first.status] ?? 'open'}`,
       linkLabel: 'Review applicants',
       href: `${base}/applications?unit=${unit.id}`,
     });
@@ -848,7 +849,7 @@ export function UnitOverview({
   payments,
   signals,
 }: {
-  who: Member;
+  who: Member & { zone?: string };
   unit: UnitDetail;
   timeline?: Timeline;
   payments?: PaymentsMonth;

@@ -44,7 +44,10 @@ const {
   withdrawInvitationAction,
 } = await import('@/app/(manager)/leasing/actions');
 
-const session = { organizationId: 'org', subjectId: 'me', role: 'HELPER', areas: ['LEASING'] };
+const zone = 'America/Chicago';
+const session = {
+  ...{ organizationId: 'org', subjectId: 'me', role: 'HELPER', areas: ['LEASING'], zone },
+};
 const typed = (fields: Record<string, string> = {}) => {
   const form = new FormData();
   for (const [name, value] of Object.entries({
@@ -88,8 +91,23 @@ describe('an application that is typed in', () => {
     expect(mocks.add).toHaveBeenCalledExactlyOnceWith('org', facts);
     expect(mocks.change).not.toHaveBeenCalled();
     expect(await saveApplicationAction('rosa', typed())).toEqual({ saved: true, id: 'rosa' });
-    expect(mocks.change).toHaveBeenCalledExactlyOnceWith('org', 'rosa', facts);
+    expect(mocks.change).toHaveBeenCalledExactlyOnceWith('org', 'rosa', facts, { zone });
     expect(mocks.add).toHaveBeenCalledTimes(1);
+  });
+
+  it('is from now where it came in today, by the day it is for whoever types it', async () => {
+    const evening = new Date('2026-12-21T02:00:00Z');
+    vi.useFakeTimers({ now: evening, toFake: ['Date'] });
+    try {
+      mocks.add.mockResolvedValue({ id: 'new' });
+      await saveApplicationAction(null, typed({ appliedOn: '2026-12-20' }));
+      mocks.area.mockResolvedValue({ ...session, zone: undefined });
+      await saveApplicationAction(null, typed({ appliedOn: '2026-12-20' }));
+    } finally {
+      vi.useRealTimers();
+    }
+    const [here, utc] = mocks.add.mock.calls.map(([, { applied }]) => applied.at);
+    expect([here, utc]).toEqual([evening, new Date('2026-12-20T12:00:00Z')]);
   });
 
   it('says what is wrong with it, before or after it is looked up', async () => {

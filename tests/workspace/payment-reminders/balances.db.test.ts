@@ -77,6 +77,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('reminder overview ledge
   it('includes ended-lease arrears and assessed fees without changing this-month totals', async () => {
     const total = await loadPaymentsMonth(org, { propertyId: org }, now);
     expect(total).toMatchObject({
+      month: now,
       dueCents: 200000,
       paidCents: 100000,
       outstandingCents: 100000,

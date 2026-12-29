@@ -607,7 +607,7 @@ export function MaintenanceEditor({
                   <dd>
                     {/* Only the day is known of what a manager wrote down. */}
                     {record.entered ? (
-                      <time dateTime={record.createdAt}>{openedDate(record.createdAt)}</time>
+                      <time dateTime={record.reportedOn}>{openedDate(record.reportedOn)}</time>
                     ) : (
                       <LocalTime value={record.createdAt} />
                     )}

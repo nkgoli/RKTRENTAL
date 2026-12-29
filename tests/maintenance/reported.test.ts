@@ -24,6 +24,21 @@ describe('the day a repair was reported', () => {
     expect(at('2026-12-23')).toBe('2026-12-22T18:30:00.000Z');
     expect(at('2026-12-24')).toBe('The date it was reported is in the future.');
   });
+  it('is now for whoever types today, also where it is another day than in UTC', () => {
+    const evening = new Date('2026-12-30T02:00:00.000Z');
+    const typed = (day: string, zone?: string) => momentOn(day, evening, zone);
+    expect(typed('2026-12-29', 'America/Chicago')).toBe(evening);
+    expect(typed('2026-12-28', 'America/Chicago')).toEqual(new Date('2026-12-28T12:00:00.000Z'));
+    expect(typed('2026-12-31', 'America/Chicago')).toBe('ahead');
+    // Nobody said where that is.
+    expect(typed('2026-12-29')).toEqual(new Date('2026-12-29T12:00:00.000Z'));
+    const noon = new Date('2026-12-29T12:00:00.000Z');
+    expect(momentOn('2026-12-30', noon, 'Pacific/Kiritimati')).toBe(noon);
+    expect(reportedAt('2026-12-31', noon, 'Pacific/Kiritimati')).toBe(noon);
+    expect(reportedAt('2027-01-01', noon, 'Pacific/Kiritimati')).toBe(
+      'The date it was reported is in the future.',
+    );
+  });
   it('has to be a real day', () => {
     for (const day of ['', '2026-02-30', '12/19/2026', '0026-12-19'])
       expect(at(day)).toBe('Enter the date it was reported.');

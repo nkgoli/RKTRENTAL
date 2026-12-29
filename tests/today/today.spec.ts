@@ -87,6 +87,53 @@ for (const [width, height] of [
     await expect(home('Maple Court 1A')).toHaveCount(0);
   });
 
+test.describe('where the day is another one than for the server', () => {
+  // In the first of the two it is tomorrow from ten in the morning on, in the second it is yesterday
+  // until eleven.
+  const timezoneId = new Date().getUTCHours() >= 10 ? 'Pacific/Kiritimati' : 'Pacific/Pago_Pago';
+  test.use({ timezoneId });
+
+  test('Today is the day of whoever reads', async ({ page }) => {
+    const wrong: string[] = [];
+    page.on('console', (line) => line.type() === 'error' && wrong.push(line.text()));
+    page.on('pageerror', ({ message }) => wrong.push(message));
+    const here = (away: number) =>
+      new Intl.DateTimeFormat('en-CA', { timeZone: timezoneId }).format(
+        new Date(Date.now() + away * 86_400_000),
+      );
+    expect(here(0)).not.toBe(new Date().toISOString().slice(0, 10));
+    const { email, organizationId, propertyId, paid } = await office(db);
+    for (const [title, away] of [
+      ['Boiler', 0],
+      ['Gutter', 1],
+    ] as const)
+      await db.maintenanceRequest.create({
+        data: {
+          ...{ organizationId, propertyId, unitId: paid.unitId, title, status: 'ASSIGNED' },
+          ...{ vendorName: 'Ann', bookedFor: new Date(here(away)) },
+        },
+      });
+    // Known from the page where they sign in on.
+    await signInTo(page, '/dashboard', email, PASSWORD);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      new Date().toLocaleDateString('en-US', {
+        ...{ weekday: 'long', month: 'long', day: 'numeric', timeZone: timezoneId },
+      }),
+    );
+    expect(await page.context().cookies()).toContainEqual(
+      expect.objectContaining({ name: 'rr_zone', value: timezoneId }),
+    );
+    const row = (title: string) => page.getByRole('listitem').filter({ hasText: title });
+    await expect(row('Boiler')).toContainText('Today');
+    await expect(row('Gutter')).toContainText('Tomorrow');
+    await page.reload({ waitUntil: 'networkidle' });
+    await expect(row('Boiler')).toContainText('Today');
+    await expect(row('Gutter')).toContainText('Tomorrow');
+    await check(page);
+    expect(wrong).toEqual([]);
+  });
+});
+
 test('nobody else sees it, and a new landlord starts with a home', async ({ page }) => {
   await page.goto('/dashboard');
   await expect(page).toHaveURL(/\/sign-in/);

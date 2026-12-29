@@ -3,14 +3,14 @@ import { parseApplication } from '@/lib/applications/fields';
 
 /** An application as somebody in the office copies it from paper. */
 const now = new Date('2026-12-28T18:30:00.000Z');
-const read = (given: Record<string, string>) => {
+const read = (given: Record<string, string>, at = now, zone?: string) => {
   const data = new FormData();
   for (const [name, value] of Object.entries({
     ...{ name: 'Rosa Lind', home: 'unit', appliedOn: '2026-12-20' },
     ...given,
   }))
     data.append(name, value);
-  return parseApplication(data, now);
+  return parseApplication(data, at, zone);
 };
 const facts = (given: Record<string, string>) => {
   const read_ = read(given);
@@ -45,6 +45,11 @@ describe('an application that is typed in', () => {
   it('can have come today, which is tomorrow already further east', () => {
     expect(facts({ appliedOn: '2026-12-28' }).applied).toEqual({ on: '2026-12-28', at: now });
     expect(facts({ appliedOn: '2026-12-29' }).applied.at).toBe(now);
+    // In the evening there it is the next day in UTC already.
+    const evening = new Date('2026-12-30T02:00:00.000Z');
+    expect(read({ appliedOn: '2026-12-29' }, evening, 'America/Chicago')).toMatchObject({
+      ...{ ok: true, data: { applied: { on: '2026-12-29', at: evening } } },
+    });
     expect(problems({ appliedOn: '2026-12-30' })).toEqual({
       appliedOn: 'This date is in the future.',
     });

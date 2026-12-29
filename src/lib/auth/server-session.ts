@@ -1,5 +1,6 @@
 import { cookies } from 'next/headers';
 import { db } from '@/lib/db/client';
+import { ZONE_COOKIE, zoneFrom } from '@/lib/reader-day';
 import { areasOf } from './areas';
 import {
   createSessionToken,
@@ -82,7 +83,8 @@ export async function getSession(): Promise<AuthSession | null> {
         tenant: { select: { id: true } },
       },
     });
-    return hydrateCurrentSession(token, user);
+    const session = hydrateCurrentSession(token, user);
+    return session && { ...session, zone: zoneFrom(cookieStore.get(ZONE_COOKIE)?.value) };
   } catch {
     // Do not authenticate from a stale token when the revocation check is unavailable.
     return null;

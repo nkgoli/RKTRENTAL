@@ -11,18 +11,22 @@ export type Person = {
   /** Of the login of somebody on the team, or of the tenant. */
   id: string;
   name: string;
+  /** Where they are: that decides which day it is for them. */
+  zone?: string;
 };
 
 /** Everybody on the team stands for the landlord, or only those who work on one of the `areas`. */
 export function personOf(
   session: Pick<
     AuthSession,
-    'organizationId' | 'role' | 'areas' | 'subjectId' | 'tenantId' | 'name'
+    'organizationId' | 'role' | 'areas' | 'subjectId' | 'tenantId' | 'name' | 'zone'
   >,
   areas: readonly Area[] = AREAS,
 ): Person | null {
-  const { organizationId, role, subjectId, tenantId, name } = session;
-  if (may(session, ...areas)) return { organizationId, side: 'LANDLORD', id: subjectId, name };
-  if (role === 'TENANT' && tenantId) return { organizationId, side: 'TENANT', id: tenantId, name };
+  const { organizationId, role, subjectId, tenantId, name, zone } = session;
+  if (may(session, ...areas))
+    return { organizationId, side: 'LANDLORD', id: subjectId, name, zone };
+  if (role === 'TENANT' && tenantId)
+    return { organizationId, side: 'TENANT', id: tenantId, name, zone };
   return null;
 }

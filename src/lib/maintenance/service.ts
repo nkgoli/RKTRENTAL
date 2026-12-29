@@ -256,11 +256,11 @@ export async function createRequestAsManager(
   { client = db, now = new Date() } = {},
 ) {
   assertRepairer(session);
-  const { organizationId } = session;
+  const { organizationId, zone } = session;
   const words = wordsOf(input);
   const place = await placeOf(client, organizationId, at);
   if (tenantId) await assertResident(client, organizationId, place, tenantId);
-  const createdAt = reportedOn === undefined ? undefined : reportedAt(reportedOn, now);
+  const createdAt = reportedOn === undefined ? undefined : reportedAt(reportedOn, now, zone);
   if (typeof createdAt === 'string') throw new MaintenanceError(createdAt, 'reportedOn');
   return createRequestRecord(session, words, place, tenantId || null, {
     ...{ client, now, createdAt },

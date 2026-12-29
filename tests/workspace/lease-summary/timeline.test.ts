@@ -56,6 +56,14 @@ describe('lease summary wording', () => {
     expect(leaseTiming('next', day('2027-01-01'), day('2027-12-31'), today)).toBe('Starts in 2 months');
   });
 
+  it('describes a draft in the same words, and that nobody has signed it', () => {
+    const starts = (start: string) => leaseTiming('draft', day(start), day('2027-12-31'), today);
+    expect(starts('2026-10-22')).toBe('Starts tomorrow · not signed');
+    expect(starts('2026-11-01')).toBe('Starts in 11 days · not signed');
+    expect(starts('2027-01-01')).toBe('Starts in 2 months · not signed');
+    expect(starts('2026-10-21')).toBe('Not yet signed');
+  });
+
   it('describes a past lease with ended wording, including the ended-today boundary', () => {
     expect(leaseTiming('past', day('2025-01-01'), day('2026-10-21'), today)).toBe('Ended today');
     expect(leaseTiming('past', day('2025-01-01'), day('2026-10-20'), today)).toBe('Ended yesterday');

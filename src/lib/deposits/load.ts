@@ -5,6 +5,7 @@ import { homeName } from '@/lib/homes/plan';
 import type { Cents } from '@/lib/ledger/core';
 import { mailStatus } from '@/lib/mail/status';
 import type { NoticeTenant } from '@/lib/notifications/notices';
+import { dayIn, todayIn } from '@/lib/reader-day';
 import { isoDay, type DepositLine, type Statement } from './core';
 import { demandOf } from './law';
 import { reachedBy, readersOf, statementKey, statementTenants, type Reached } from './readers';
@@ -22,6 +23,8 @@ import {
 /** A deposit statement for the pages that show it. */
 
 type Options = { client?: PrismaClient; now?: Date };
+/** Where whoever reads is. */
+type Reads = Options & { zone?: string };
 export type Filed = { id: string; name: string };
 
 export type DepositView = {
@@ -85,7 +88,7 @@ function plannedFor(readers: NoticeTenant[], email: boolean): Reached {
 
 /** A statement as the landlord works on it. Null for a lease that nobody lived under. */
 export async function loadDeposit(
-  { organizationId, side }: Person,
+  { organizationId, side, zone }: Person,
   leaseId: string,
   {
     client = db,
@@ -138,7 +141,7 @@ export async function loadDeposit(
     over,
     due: deposit.day && {
       on: due && isoDay(due),
-      past: due !== null && isoDay(due) < isoDay(now),
+      past: due !== null && isoDay(due) < todayIn(zone, now),
       usual: usual && { on: isoDay(usual), within: timeFor(deposit, within)! },
     },
     typed: account.typed,
@@ -208,9 +211,10 @@ export async function loadTenantDeposit(
 function sentLine(
   leaseId: string,
   { statement: sent, sentAt, sentOn }: Pick<DepositReturn, 'statement' | 'sentAt' | 'sentOn'>,
+  zone: string | undefined,
 ): DepositLine {
   const { tenants, until, back, short } = sent as unknown as Statement;
-  const on = isoDay(sentOn ?? sentAt!);
+  const on = sentOn ? isoDay(sentOn) : dayIn(zone, sentAt!);
   return { leaseId, who: tenants, left: until, due: null, cents: back, short, sent: on };
 }
 
@@ -236,7 +240,7 @@ const SENT_LATELY = 60;
 export async function depositLines(
   organizationId: string,
   unitIds: string[],
-  { client = db, now = new Date() }: Options = {},
+  { client = db, now = new Date(), zone }: Reads = {},
 ): Promise<Map<string, DepositLine[]>> {
   const lately = { gte: new Date(now.getTime() - SENT_LATELY * DAY_MS) };
   const rows = await client.depositReturn.findMany({
@@ -262,7 +266,7 @@ export async function depositLines(
   const lines = rows.flatMap((row) => {
     const { leaseId, within } = row;
     const { unitId } = row.lease;
-    if (row.sentAt) return { unitId, line: sentLine(leaseId, row) };
+    if (row.sentAt) return { unitId, line: sentLine(leaseId, row, zone) };
     const deposit = deposits.get(leaseId);
     // Without any money in hand there is nothing to give back, however much is still owed.
     if (!deposit?.over || !deposit.account.inHand) return [];
@@ -280,7 +284,7 @@ export async function depositLines(
 export async function depositOf(
   organizationId: string,
   leaseId: string,
-  { client = db, now = new Date() }: Options = {},
+  { client = db, now = new Date(), zone }: Reads = {},
 ): Promise<(DepositLine & { recorded: boolean }) | null> {
   // With the text of the lease, which can give another time than the law.
   const read = await readStatement(client, organizationId, leaseId, now);
@@ -288,7 +292,7 @@ export async function depositOf(
   const { row, account } = read.deposit;
   // Otherwise only the lease says how much it is.
   const recorded = !account.typed || row?.held != null;
-  if (row?.sentAt) return { ...sentLine(leaseId, row), recorded };
+  if (row?.sentAt) return { ...sentLine(leaseId, row, zone), recorded };
   if (!row && !account.inHand) return null;
   return { ...openLine(read.deposit, read.within), leaseId, recorded };
 }

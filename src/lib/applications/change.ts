@@ -1,8 +1,8 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
 import type { AuthSession } from '@/lib/auth/session';
 import { db } from '@/lib/db/client';
-import { dateInput } from '@/lib/leases/core';
 import { lockApplications, measureChosen, UNDECIDED } from '@/lib/leasing/applicants';
+import { dayIn } from '@/lib/reader-day';
 import { letterOf, letterTo, setLetterAside } from '@/lib/screening/decline';
 import { syncApplicationGroupStatus } from '@/lib/screening/groups';
 import { canTransitionApplication, OUT, undecidedStatus } from '@/lib/screening/policy';
@@ -56,7 +56,7 @@ export async function changeApplication(
   organizationId: string,
   id: string,
   facts: ApplicationFacts,
-  { client = db, now = new Date() }: Options = {},
+  { client = db, now = new Date(), zone }: Options & { zone?: string } = {},
 ): Promise<void> {
   await client.$transaction(async (tx) => {
     await lockApplications(tx, organizationId, id, facts.home);
@@ -80,7 +80,7 @@ export async function changeApplication(
         ...columns(facts),
         unitId: facts.home,
         // On the same day it stays the very moment.
-        appliedAt: dateInput(one.appliedAt) === on ? one.appliedAt : at,
+        appliedAt: dayIn(zone, one.appliedAt) === on ? one.appliedAt : at,
         ...(unsent && {
           declineLetter: {
             ...letter,

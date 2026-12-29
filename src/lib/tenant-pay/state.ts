@@ -7,6 +7,7 @@ import {
   startOfUtcDay,
   type Cents,
 } from '@/lib/ledger/core';
+import { dateIn } from '@/lib/reader-day';
 import { monthLabel, namesOf, type AmountDue } from './core';
 
 /** How a tenant stands with the rent: a color, a few words, and what there is to pay. */
@@ -58,6 +59,8 @@ export function rentState(
     online?: object | null;
   },
   now: Date,
+  /** Where somebody reads of it. What is due, and late, goes by the day in UTC. */
+  zone?: string,
 ): RentState {
   const today = startOfUtcDay(now);
   const day = (date: Date) => nearDay(date, now);
@@ -109,7 +112,7 @@ export function rentState(
         };
   if (first.dueDate <= today) {
     const until = graceEnd(first, graceDays);
-    const when = until.getTime() === today.getTime() ? 'today' : `by ${day(until)}`;
+    const when = until <= dateIn(zone, now) ? 'today' : `by ${day(until)}`;
     return {
       mark: 'soon',
       title: `${rent ?? amount} is due`,

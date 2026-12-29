@@ -24,6 +24,7 @@ import { Badge, cx } from '@/components/ui';
 import { leaseSummary } from '@/lib/lease-create/lease-summary';
 import type { MailChannel } from '@/lib/mail/channel';
 import { formatDate } from '@/lib/properties/format';
+import { dateIn } from '@/lib/reader-day';
 import type { LeasePaper } from './agreement';
 import type { SignatureSummary } from './lease-view';
 import styles from './lease-detail.module.css';
@@ -60,6 +61,7 @@ export function SignaturesCard({
   archiveStatus,
   ownerless = false,
   chooseOwner,
+  zone,
 }: {
   leaseId: string;
   /** The lease is running, so it can be sent. */
@@ -80,8 +82,11 @@ export function SignaturesCard({
   ownerless?: boolean;
   /** Finds somebody. Not for a helper: whoever runs the company says whose a property is. */
   chooseOwner?: ReactNode;
+  /** Of whoever reads when it was signed. */
+  zone?: string;
 }) {
-  const { kind, badge, signers, signedOn, changed } = signature;
+  const { kind, badge, signers, changed } = signature;
+  const signedOn = signature.signedOn && dateIn(zone, signature.signedOn);
   const waiting = open && kind === 'OPEN' ? signers.filter((signer) => !signer.signedAt) : [];
   const others = waiting.filter((signer) => !signer.you);
   const mine = waiting.length > others.length;

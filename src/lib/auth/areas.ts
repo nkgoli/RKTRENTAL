@@ -18,8 +18,8 @@ export const accessText = (access: Access): string =>
   access === 'ALL' ? 'Everything' : access.map((area) => AREA[area].name).join(', ');
 
 export type Member = { role: string; areas?: readonly string[] | null };
-/** Somebody who looks at the homes of one landlord. */
-export type Viewer = Member & { organizationId: string };
+/** Somebody who looks at the homes of one landlord, and in which time zone. */
+export type Viewer = Member & { organizationId: string; zone?: string };
 
 export const areasOf = ({ role, areas }: Member): Area[] =>
   role === 'MANAGER'

@@ -41,6 +41,7 @@ import {
 } from '@/lib/leases/current';
 import { openParts, openSince } from '@/lib/listings/offered';
 import { ARRIVED } from '@/lib/notifications/reminder-pace';
+import { dayIn, todayIn } from '@/lib/reader-day';
 import { OUT } from '@/lib/screening/policy';
 import { floorPlan, tileNumbers } from './plan';
 import { homesFor } from './seen';
@@ -202,13 +203,15 @@ type Which = { unitIds?: string[]; client?: PrismaClient };
  * to whoever looks. With `unitIds`, only these homes; their buildings then hold no others.
  */
 export const loadHomes = async (who: Viewer, now = new Date(), which: Which = {}): Promise<Homes> =>
-  homesFor(who, await readHomes(who.organizationId, now, which));
+  homesFor(who, await readHomes(who, now, which));
 
 async function readHomes(
-  organizationId: string,
+  { organizationId, zone }: Viewer,
   now: Date,
   { unitIds, client = db }: Which,
 ): Promise<Homes> {
+  /** The day something happened, for whoever reads of it. */
+  const local = (moment: Date) => dayIn(zone, moment);
   await ensureRentCharges(organizationId, now, client);
   const month = monthKey(now);
   const months = Array.from({ length: 12 }, (_, index) => addMonths(month, index - 11));
@@ -331,13 +334,13 @@ async function readHomes(
       },
       _max: { dispatchedAt: true },
     }),
-    offersOn(organizationId, onLease.leaseId.in, client),
+    offersOn(organizationId, onLease.leaseId.in, client, zone),
     tenantAutopays(organizationId, now, {
       client,
       leaseIds: unitIds && leases.flatMap(({ id, status }) => (status === 'ACTIVE' ? id : [])),
     }),
-    conditionsIn(organizationId, ids, { client, now }),
-    depositLines(organizationId, ids, { client, now }),
+    conditionsIn(organizationId, ids, { client, now, zone }),
+    depositLines(organizationId, ids, { client, now, zone }),
   ]);
   const renewed = await draftRenewalSources(
     organizationId,
@@ -364,7 +367,7 @@ async function readHomes(
       urgent: priority === 'URGENT',
       status: status as OpenRepair['status'],
       vendor: repair.vendorName,
-      since: day(repair.createdAt),
+      since: local(repair.createdAt),
       bookedFor: repair.bookedFor && day(repair.bookedFor),
     }));
   const draftOf = new Map(
@@ -374,7 +377,7 @@ async function readHomes(
         id,
         from: day(startDate),
         who: tenants[0]?.tenant.name ?? '',
-        edited: day(updatedAt),
+        edited: local(updatedAt),
         renews: renewed.has(id),
       },
     ]),
@@ -409,11 +412,11 @@ async function readHomes(
     const listed = listedOf.get(unitId);
     const waiting = (questionsOf.get(unitId) ?? []).filter(({ createdAt }) => createdAt >= since);
     return {
-      listed: listed ? day(listed) : null,
-      asked: waiting.length ? { count: waiting.length, since: day(waiting[0].createdAt) } : null,
+      listed: listed ? local(listed) : null,
+      asked: waiting.length ? { count: waiting.length, since: local(waiting[0].createdAt) } : null,
       applicants: open.length,
       applied: open.length
-        ? day(new Date(Math.max(...open.map(({ appliedAt }) => appliedAt.getTime()))))
+        ? local(new Date(Math.max(...open.map(({ appliedAt }) => appliedAt.getTime()))))
         : null,
       chosen: first
         ? {
@@ -421,12 +424,12 @@ async function readHomes(
               chosen.length > 1
                 ? `${first.applicantName} +${chosen.length - 1}`
                 : first.applicantName,
-            on: day(first.decidedAt ?? first.appliedAt),
+            on: local(first.decidedAt ?? first.appliedAt),
           }
         : null,
       leftOver: left && {
         people: left.people.map(({ id, applicantName: name }) => ({ id, name })),
-        since: day(left.since),
+        since: local(left.since),
       },
     };
   }
@@ -447,7 +450,7 @@ async function readHomes(
     const reminded = remindedOf.get(lease.id);
     return {
       ...current,
-      reminded: reminded ? day(reminded) : null,
+      reminded: reminded ? local(reminded) : null,
       dueCents: others.reduce((sum, { dueCents }) => sum + dueCents, current.dueCents),
       gotCents: others.reduce((sum, { gotCents }) => sum + gotCents, current.gotCents),
       rentCents: toCents(lease.monthlyRent),
@@ -473,7 +476,7 @@ async function readHomes(
 
   return {
     month,
-    today: day(now),
+    today: todayIn(zone, now),
     bare: buildings.filter(({ units }) => !units.length).map(siteOf),
     buildings: buildings.flatMap((building) => {
       const numbers = tileNumbers(building.units.map(({ number }) => number));

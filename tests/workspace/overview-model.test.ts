@@ -88,6 +88,10 @@ describe('overview model', () => {
     expect(paid.value).toBe('$21,400');
     expect(paid.detail).toBe('collected of $21,400 due · all paid');
     expect(paid.meter).toBe('100% collected');
+    // On New Year's Eve in Chicago, the rent for January counts already.
+    const month = { dueCents: 0, paidCents: 0, outstandingCents: 0, lateCount: 0 };
+    const january = { ...month, hasCharges: false, month: new Date('2027-01-01T02:00:00Z') };
+    expect(paymentsView(january, day('2026-12-31')).eyebrow).toBe('January 2027 · Payments');
 
     const owed = paymentsView(
       {

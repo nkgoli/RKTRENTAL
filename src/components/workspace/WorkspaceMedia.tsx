@@ -43,11 +43,13 @@ function Thumbnail({ photo }: { photo: Photo }) {
   </div>;
 }
 
-export function WorkspaceMedia({ target, photos, files, arranges = true }: {
+export function WorkspaceMedia({ target, photos, files, zone, arranges = true }: {
   target: Target;
   photos: Photo[];
   /** Null for somebody who only sees the photos. */
   files: File[] | null;
+  /** Of whoever looks at them. */
+  zone?: string;
   /** They add photos, arrange them and take them away. */
   arranges?: boolean;
 }) {
@@ -100,7 +102,7 @@ export function WorkspaceMedia({ target, photos, files, arranges = true }: {
 
     {files && <div data-files tabIndex={-1}>
       <h4>{target.kind === 'property' ? 'Property documents' : 'Unit documents'}</h4>
-      <FileList files={files} empty="No documents yet." menu={menu} />
+      <FileList files={files} zone={zone} empty="No documents yet." menu={menu} />
     </div>}
 
     {arranges && <div className={styles.upload} id="photos">

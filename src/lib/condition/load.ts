@@ -12,11 +12,14 @@ import {
   stayWith,
   type StayLease,
 } from '@/lib/leases/tenancy';
+import { dayIn } from '@/lib/reader-day';
 import type { At, ConditionLine, Entry, Progress, Report } from './core';
 import { isTime, leaseDay } from './days';
 import { isConfirmed, isSettled, leaseOf, mayOpen, startReport } from './store';
 
 const iso = (date: Date) => date.toISOString().slice(0, 10);
+
+type Options = { client?: PrismaClient; now?: Date };
 
 export type ConditionView = {
   /** The lease whose page this is. */
@@ -48,7 +51,7 @@ export async function loadCondition(
   person: Person,
   leaseId: string,
   at: At,
-  { client = db, now = new Date() }: { client?: PrismaClient; now?: Date } = {},
+  { client = db, now = new Date() }: Options = {},
 ): Promise<ConditionView | null> {
   const { organizationId, side, id } = person;
   const stay = await loadStay(client, organizationId, leaseId);
@@ -152,6 +155,8 @@ async function known(
   organizationId: string,
   stays: readonly NamedStay[],
   client: PrismaClient,
+  /** Of whoever reads when both sides confirmed them. */
+  zone: string | undefined,
 ): Promise<Map<NamedStay, Known>> {
   const all = new Map(
     stays.map((stay): [NamedStay, Known] => [stay, { reports: [], days: {}, settled: false }]),
@@ -189,7 +194,10 @@ async function known(
         at,
         photos: entries.length - notes,
         notes,
-        confirmed: { LANDLORD: landlordOn && iso(landlordOn), TENANT: tenantOn && iso(tenantOn) },
+        confirmed: {
+          LANDLORD: landlordOn && dayIn(zone, landlordOn),
+          TENANT: tenantOn && dayIn(zone, tenantOn),
+        },
         closed: stay.settled || Boolean(landlordOn && tenantOn),
       });
   }
@@ -217,7 +225,7 @@ function lineOf(
 export async function conditionsIn(
   organizationId: string,
   unitIds: string[],
-  { client = db, now = new Date() }: { client?: PrismaClient; now?: Date } = {},
+  { client = db, now = new Date(), zone }: Options & { zone?: string } = {},
 ): Promise<Map<string, ConditionLine[]>> {
   const leases = await client.lease.findMany({
     where: { organizationId, unitId: { in: unitIds }, status: { not: 'DRAFT' } },
@@ -232,7 +240,7 @@ export async function conditionsIn(
       ),
     ]),
   );
-  const found = await known(organizationId, [...staysOf.values()].flat(), client);
+  const found = await known(organizationId, [...staysOf.values()].flat(), client, zone);
   return new Map(
     [...staysOf].map(([unitId, stays]) => [
       unitId,
@@ -246,9 +254,9 @@ export async function conditionsIn(
 
 /** The reports of one stay, for one of its sides. The landlord's page of a lease always has both. */
 export async function conditionOf(
-  person: Pick<Person, 'organizationId' | 'side' | 'id'>,
+  person: Pick<Person, 'organizationId' | 'side' | 'id' | 'zone'>,
   leaseId: string,
-  { client = db, now = new Date() }: { client?: PrismaClient; now?: Date } = {},
+  { client = db, now = new Date() }: Options = {},
 ): Promise<ConditionLine[]> {
   const { organizationId, side } = person;
   const leases = await client.lease.findMany({
@@ -256,7 +264,7 @@ export async function conditionOf(
     select: named,
   });
   const stay = stayWith(leases, leaseId);
-  const found = (await known(organizationId, [stay], client)).get(stay)!;
+  const found = (await known(organizationId, [stay], client, person.zone)).get(stay)!;
   const began = stay.length > 0 && hasStarted(stay[0], now);
   return (['MOVE_IN', 'MOVE_OUT'] as const)
     .filter((at) => mayOpen(person, stay, at, now))

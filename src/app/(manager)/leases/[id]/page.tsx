@@ -57,6 +57,7 @@ import { termValues } from '@/lib/leases/term-fields';
 import { sessionChannel } from '@/lib/mail/channel';
 import { propertiesDb } from '@/lib/properties/data';
 import { addressLine, formatDate, unitName, wholeDays } from '@/lib/properties/format';
+import { dateIn, todayIn } from '@/lib/reader-day';
 import { loadLeaseRules } from '@/lib/rules/load';
 import { fileEntry, goesOut } from '@/lib/storage/acts';
 import { listedFor } from '@/lib/storage/lists';
@@ -75,6 +76,7 @@ import { latestSentCopy, leasePaper, leaseWriting, paperSigners } from './agreem
 import { leaseResult, leaseResultMessages } from './feedback';
 import styles from './lease-detail.module.css';
 import {
+  countedFrom,
   formatFileSize,
   lateLine,
   leasePeople,
@@ -141,6 +143,10 @@ export default async function LeaseDetailPage({
   const lease = await leasesDb(session.organizationId).detail(id, listedFor(session));
   if (!lease) notFound();
   const now = new Date();
+  const { zone } = session;
+  const today = todayIn(zone, now);
+  /** The day something happened, for whoever reads of it. */
+  const onDay = (moment: Date) => formatDate(dateIn(zone, moment));
   const property = lease.unit.property;
   const title = property.name + (lease.unit.isImplicit ? '' : ` · ${unitName(lease.unit.number)}`);
   const { organizationId } = session;
@@ -195,7 +201,11 @@ export default async function LeaseDetailPage({
             : []),
           { date: lease.createdAt, text: 'Lease created', icon: EVENT_ICONS.CREATED },
         ]),
-  ].sort((a, b) => b.date.getTime() - a.date.getTime());
+  ].sort(
+    (a, b) =>
+      dateIn(zone, b.date).getTime() - dateIn(zone, a.date).getTime() ||
+      b.date.getTime() - a.date.getTime(),
+  );
   const noticeGiven = lease.noticeGivenAt != null;
   const over = lease.status === 'ENDED' || lease.status === 'TERMINATED';
   // The server re-checks every rule (and locks) on delete; this only decides whether to offer it.
@@ -212,8 +222,8 @@ export default async function LeaseDetailPage({
   const [condition, deposit] =
     activeTab === 'overview' && lease.status !== 'DRAFT'
       ? await Promise.all([
-          conditionOf({ organizationId, side: 'LANDLORD', id: session.subjectId }, lease.id),
-          books ? depositOf(organizationId, lease.id, { now }) : null,
+          conditionOf({ organizationId, side: 'LANDLORD', id: session.subjectId, zone }, lease.id),
+          books ? depositOf(organizationId, lease.id, { now, zone }) : null,
         ])
       : [[], null];
   // Derive scope from the authorized lease, never from caller-supplied IDs.
@@ -261,7 +271,7 @@ export default async function LeaseDetailPage({
     mails,
   });
   // Shown only while its one action leads elsewhere.
-  const signing = signatureBanner(signature, lease, formatDate);
+  const signing = signatureBanner(signature, lease, onDay);
   const banner = signing && signing.action.tab !== activeTab ? signing : null;
   const paper = activeTab === 'agreement' ? leasePaper(lease, sent, writing, draft) : null;
   const reopenable =
@@ -283,8 +293,9 @@ export default async function LeaseDetailPage({
     activeTab === 'agreement' && lease.status === 'ACTIVE' && !property.ownerId && runsAll(session)
       ? await propertiesDb(organizationId).listOwners()
       : null;
-  const status = leaseStatusBadge(lease, now, next);
-  const progress = termProgress(lease, now, formatDate, nextStart(lease));
+  const counted = countedFrom(now, zone, next);
+  const status = leaseStatusBadge(lease, now, next, counted);
+  const progress = termProgress(lease, counted, formatDate, nextStart(lease));
   const dueDay = ordinal(due);
   const active = lease.status === 'ACTIVE';
   // Nobody moves out of a lease that was called off.
@@ -299,8 +310,8 @@ export default async function LeaseDetailPage({
   const lateFee = toCents(lease.lateFee)
     ? `${money(lease.lateFee)} after ${lease.graceDays} ${lease.graceDays === 1 ? 'day' : 'days'}`
     : 'None';
-  const termLine = wholeDays(listedTerm(lease, now, nextStart(lease)));
-  const { monthly } = spanOf(lease, now, nextStart(lease));
+  const termLine = wholeDays(listedTerm(lease, counted, nextStart(lease)));
+  const { monthly } = spanOf(lease, counted, nextStart(lease));
   // A term that goes on from month to month says so beside its dates.
   const termFact =
     lease.term === 'FIXED_THEN_MONTHLY' && (active || lease.status === 'DRAFT') ? (
@@ -381,7 +392,7 @@ export default async function LeaseDetailPage({
       detail: [
         `Due on the ${dueDay}`,
         wholeCents !== rentCents && `${usd(wholeCents)} in total`,
-        change && `${change.what} from ${comingDay(change.day, isoDay(now))}`,
+        change && `${change.what} from ${comingDay(change.day, today)}`,
       ]
         .filter(Boolean)
         .join(' · '),
@@ -435,7 +446,7 @@ export default async function LeaseDetailPage({
               <Dots items={item.text} />
             </strong>
             <small>
-              <Dots items={[formatDate(item.date), item.by]} />
+              <Dots items={[onDay(item.date), item.by]} />
             </small>
           </span>
         </li>
@@ -568,7 +579,7 @@ export default async function LeaseDetailPage({
                 {deposit.due && (
                   <div>
                     <dt>Return by</dt>
-                    <dd className={deposit.due < isoDay(now) ? styles.past : undefined}>
+                    <dd className={deposit.due < today ? styles.past : undefined}>
                       {fullDay(deposit.due)}
                     </dd>
                   </div>
@@ -816,6 +827,7 @@ export default async function LeaseDetailPage({
                     files={byHand ? uploaded : signedFile ? [signedFile] : []}
                     listed={Boolean(paper)}
                     archiveStatus={sent?.archiveStatus ?? null}
+                    zone={zone}
                     ownerless={!property.ownerId}
                     chooseOwner={
                       owners && (
@@ -1063,7 +1075,7 @@ export default async function LeaseDetailPage({
                 leaseId={lease.id}
                 documents={lease.documents.map((file) => ({
                   ...fileEntry(file)!,
-                  uploaded: formatDate(file.createdAt),
+                  uploaded: onDay(file.createdAt),
                   size: formatFileSize(Number(file.sizeBytes)) || undefined,
                   // An uploaded file is on record, not proof of signatures (as in Documents).
                   signed: file.id === signature.signedFileId && signature.kind === 'SIGNED',

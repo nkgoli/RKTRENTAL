@@ -5,6 +5,7 @@ import { db } from '@/lib/db/client';
 import { momentOn } from '@/lib/maintenance/reported';
 import { screeningProvider } from '@/lib/providers';
 import { isSandboxEnabled } from '@/lib/providers/sandbox';
+import { dayIn } from '@/lib/reader-day';
 import { recordDecision } from './decision-audit';
 import { syncApplicationGroupStatus } from './groups';
 import {
@@ -162,24 +163,23 @@ const lockApplication = (tx: Tx, organizationId: string, applicationId: string) 
   SELECT "id" FROM "Application"
   WHERE "id" = ${applicationId} AND "organizationId" = ${organizationId} FOR UPDATE`;
 const latest = { orderBy: { createdAt: 'desc' }, take: 1 } as const;
-const dayOf = (date: Date | null) => date?.toISOString().slice(0, 10);
 
 /**
  * Writes down a report the manager got outside the app, or puts right the last one. After that the
  * applicant can be decided on.
  */
 export async function recordReport(
-  actor: { organizationId: string; subjectId: string },
+  actor: { organizationId: string; subjectId: string; zone?: string },
   applicationId: string,
   { income, credit, background, evictions, agreed, madeOn }: OutsideReport,
   { client = db, now = new Date() }: { client?: PrismaClient; now?: Date } = {},
 ): Promise<void> {
-  const { organizationId } = actor;
+  const { organizationId, zone } = actor;
   if (credit !== null && (!Number.isInteger(credit) || credit < 300 || credit > 850))
     throw new ScreeningError('Enter a score from 300 to 850.', 'credit');
   if (credit === null && !background && !evictions)
     throw new ScreeningError('Enter what the report says.');
-  const made = madeOn === undefined ? now : momentOn(madeOn, now);
+  const made = madeOn === undefined ? now : momentOn(madeOn, now, zone);
   if (made === 'ahead') throw new ScreeningError('This date is in the future.', 'madeOn');
   if (!made) throw new ScreeningError('Enter the date of the report.', 'madeOn');
   await client.$transaction(async (tx) => {
@@ -211,12 +211,13 @@ export async function recordReport(
       recordedById: actor.subjectId,
     };
     const [last] = application.reports;
-    if (last?.provider === OUTSIDE)
+    if (last?.provider === OUTSIDE) {
+      const was = last.completedAt && dayIn(zone, last.completedAt);
       await tx.screeningReport.update({
         where: { id: last.id },
-        data: { ...written, ...(dayOf(last.completedAt) !== dayOf(made) && { completedAt: made }) },
+        data: { ...written, ...(was !== dayIn(zone, made) && { completedAt: made }) },
       });
-    else
+    } else
       await tx.screeningReport.create({
         data: {
           ...{ organizationId, applicationId, ...written },

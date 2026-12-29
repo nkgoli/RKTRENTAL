@@ -13,18 +13,21 @@ export async function PropertyListing({
   property,
   returns,
   organizationId,
+  zone,
   searchParams,
 }: {
   property: PropertyDetail;
   returns: PropertyWorkspaceReturns;
   organizationId: string;
+  /** Of whoever looks at it. */
+  zone?: string;
   searchParams: Record<string, string | string[] | undefined>;
 }) {
   const units = returns.unitFacts.filter((unit) => unit.status !== 'ARCHIVED');
   if (propertyListingMode(units.length) === 'single-family-comps') {
     const unit = units[0]!;
     return <section className={styles.singleFamily} aria-label="Single-family listing">
-      <RentCompsPanel organizationId={organizationId} unitId={unit.id} searchParams={searchParams} subjectLabel={property.name} propertyLevel />
+      <RentCompsPanel organizationId={organizationId} zone={zone} unitId={unit.id} searchParams={searchParams} subjectLabel={property.name} propertyLevel />
     </section>;
   }
 

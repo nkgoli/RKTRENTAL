@@ -16,6 +16,7 @@ import {
 } from '@/lib/maintenance';
 import { workspaceTabHref } from '@/components/workspace/routes';
 import { unitName } from '@/lib/properties/format';
+import { dateIn } from '@/lib/reader-day';
 import styles from './operations.module.css';
 
 /** Sentence case, as everywhere else: "In progress". */
@@ -42,6 +43,7 @@ export function PropertyMaintenanceList({
   list,
   query,
   unitId,
+  zone,
   createRequestControl,
 }: {
   propertyId: string;
@@ -54,6 +56,8 @@ export function PropertyMaintenanceList({
   };
   query: MaintenanceListQuery;
   unitId?: string;
+  /** Of whoever reads when they were reported. */
+  zone?: string;
   createRequestControl: ReactNode;
 }) {
   const { requests } = list;
@@ -147,7 +151,7 @@ export function PropertyMaintenanceList({
                     <td data-cell="sub">
                       {request.vendor?.name ?? request.vendorName ?? 'Unassigned'}
                     </td>
-                    <td data-cell="hide">{formatDate(request.createdAt)}</td>
+                    <td data-cell="hide">{formatDate(dateIn(zone, request.createdAt))}</td>
                   </tr>
                 ))
               )}

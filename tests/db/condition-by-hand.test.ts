@@ -384,6 +384,10 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('a condition report by h
         { at: 'MOVE_IN', progress: { confirmed: { TENANT: '2026-12-20' }, closed: false } },
         { at: 'MOVE_OUT' },
       ]);
+      // Eight in the evening in Chicago, where the 20th is still today.
+      const evening = new Date('2026-12-21T02:00:00Z');
+      await r.sign(['Ben Osei'], '2026-12-20', { ...casey, zone: 'America/Chicago' }, evening);
+      expect((await r.state()).tenantOn).toEqual(evening);
     });
 
     check('needs a name, a day and something to sign', async (h, client, r) => {

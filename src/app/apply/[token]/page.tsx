@@ -2,13 +2,13 @@ import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { ApplicantForm } from '@/components/applications/ApplicantForm';
 import styles from '@/components/applications/apply.module.css';
+import { LocalTime } from '@/components/lease-document/LocalTime';
 import look from '@/components/look/look.module.css';
 import { Door } from '@/components/look/Panel';
 import { Icon } from '@/components/shell/Icons';
 import { cx } from '@/components/ui/cx';
 import { FROM_LISTING, type ApplicantFacts } from '@/lib/applications/invitation-policy';
 import { getApplicantInvitation, invitedHome } from '@/lib/applications/invitations';
-import { dateFormat } from '@/lib/date-format';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
@@ -16,8 +16,6 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
   referrer: 'no-referrer',
 };
-
-const day = dateFormat({ month: 'long', day: 'numeric' });
 
 export default async function ApplyPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
@@ -61,7 +59,9 @@ export default async function ApplyPage({ params }: { params: Promise<{ token: s
         />
       }
     >
-      <p className={cx(look.mute, look.small)}>Open until {day(row.expiresAt)}</p>
+      <p className={cx(look.mute, look.small)}>
+        Open until <LocalTime value={row.expiresAt.toISOString()} dateOnly />
+      </p>
     </Page>
   );
 }

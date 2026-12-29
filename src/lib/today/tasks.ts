@@ -207,10 +207,12 @@ function tasksAt(
 
   if (home.state === 'late') {
     const since = home.lateSince ?? today;
+    const days = -daysFrom(since, today);
     const sent = home.reminded === today;
     waits('late', 'rent', since, {
       what: `${usd(home.openCents)} late`,
-      when: count(-daysFrom(since, today), 'day'),
+      // The day it was due can be over in UTC, and not yet where somebody reads of it.
+      when: days > 0 ? count(days, 'day') : 'Today',
       act: sent ? null : { label: 'Remind', form: { kind: 'reminder' } },
       done: sent ? 'Sent' : null,
     });
@@ -347,7 +349,7 @@ export function tasksOf({ who, homes, toSign, messages, trouble, starting, onlin
   if (messages.length) {
     const [{ members, by, home, text }] = messages;
     const [building, theirs] = (!home?.left && whereIs(homes, home?.unitId)) || [];
-    const day = messages.at(-1)!.at.slice(0, 10);
+    const { day } = messages.at(-1)!;
     const about = { mark: 'plain', day, when: ago(day, homes.today) } as const;
     if (messages.length === 1)
       add('message', {

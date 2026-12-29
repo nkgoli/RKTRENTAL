@@ -144,9 +144,9 @@ export type Building = Site & {
 };
 
 export type Homes = {
-  /** Of the rent, "2026-12". */
+  /** Of the rent, "2026-12": the month in UTC, which decides what is due. */
   month: string;
-  /** Today, "2026-12-24". */
+  /** Today where they are looked at, "2026-12-24". */
   today: string;
   buildings: Building[];
   /** Buildings that have no home yet, or none any more. */

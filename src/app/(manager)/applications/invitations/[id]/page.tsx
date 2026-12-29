@@ -22,6 +22,7 @@ import { InvitationMenu } from '@/components/applications/InvitationMenu';
 import { LocalTime } from '@/components/lease-document/LocalTime';
 import styles from '@/components/applications/invitations.module.css';
 import { formatDate, unitLabel, unitName } from '@/lib/properties/format';
+import { dateIn } from '@/lib/reader-day';
 
 export default async function InvitationPage({ params }: { params: Promise<{ id: string }> }) {
   const session = await requireArea('LEASING');
@@ -30,6 +31,7 @@ export default async function InvitationPage({ params }: { params: Promise<{ id:
     throw error;
   });
   const now = new Date();
+  const onDay = (moment: Date) => formatDate(dateIn(session.zone, moment));
   const expired = row.expiresAt <= now;
   const archived = isArchived(row.unit);
   const latest = row.attempts.find((a) => a.generation === row.generation);
@@ -63,10 +65,10 @@ export default async function InvitationPage({ params }: { params: Promise<{ id:
             <h2 id="invitation-status-title">{invitationStatus(row, now)}</h2>
             <p className={styles.caption}>
               {row.submittedAt
-                ? `Submitted ${formatDate(row.submittedAt)}`
+                ? `Submitted ${onDay(row.submittedAt)}`
                 : archived
                   ? 'Property archived'
-                  : `${expired ? 'Link expired' : 'Link expires'} ${formatDate(row.expiresAt)}`}
+                  : `${expired ? 'Link expired' : 'Link expires'} ${onDay(row.expiresAt)}`}
             </p>
           </div>
           <div className={styles.statusLine}>

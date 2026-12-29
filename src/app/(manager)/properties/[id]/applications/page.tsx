@@ -9,6 +9,7 @@ export default async function PropertyApplicationsPage({ params, searchParams }:
   const [session, { id }, query] = await Promise.all([requireArea('LEASING'), params, searchParams]);
   return <ApplicationsPanel
     organizationId={session.organizationId}
+    zone={session.zone}
     scope={tabScope(id, query)}
     hideArchived={first(query.hideArchived) === '1'}
     notice={first(query.notice)}

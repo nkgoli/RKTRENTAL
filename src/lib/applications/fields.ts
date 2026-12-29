@@ -41,6 +41,8 @@ export type ApplicationFacts = {
 export function parseApplication(
   form: Pick<FormData, 'get'>,
   now: Date,
+  /** Where it is typed. */
+  zone?: string,
 ): { ok: true; data: ApplicationFacts } | { ok: false; problems: ApplicationProblems } {
   const text = (name: ApplicationField) => {
     const value = form.get(name);
@@ -59,7 +61,7 @@ export function parseApplication(
   const movesIn = parseLeaseDate(text('movesIn'));
   if (text('movesIn') && !movesIn) problems.movesIn = 'Enter a valid date.';
   const on = text('appliedOn');
-  const at = momentOn(on, now);
+  const at = momentOn(on, now, zone);
   if (at === 'ahead') problems.appliedOn = 'This date is in the future.';
   else if (!at) problems.appliedOn = 'Enter the day they applied.';
   const home = text('home');

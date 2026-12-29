@@ -43,6 +43,7 @@ export default async function PropertyMaintenancePage({
         list={list}
         query={query}
         unitId={unitId}
+        zone={session.zone}
         createRequestControl={
           <Button
             variant="primary"

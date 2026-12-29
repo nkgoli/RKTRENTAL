@@ -17,7 +17,7 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ refresh: () => undefined, push: () => undefined }),
 }));
 
-import { PropertyOverview, UnitOverview, propertyNextSteps } from '@/components/workspace/WorkspaceOverview';
+import { PropertyOverview, UnitOverview, propertyNextSteps, unitNextSteps } from '@/components/workspace/WorkspaceOverview';
 import { wordsOf } from '../support/line';
 
 const manager = { role: 'MANAGER' };
@@ -182,6 +182,18 @@ describe('property and unit workspace render', () => {
     const html = renderToStaticMarkup(<PropertyOverview who={manager} property={{ ...live, units: [{ ...live.units[0], leaseEnd: soon }, live.units[1]] }} />);
     expect(html).toContain('Renewal due');
     expect(html).toContain('$1,600 asking');
+  });
+
+  it('says on which day somebody applied, where it is read', () => {
+    const appliedAt = new Date('2026-12-30T01:00:00.000Z');
+    const signals = {
+      repairs: { open: 0, urgent: 0, first: null },
+      applicants: { 'unit-1': { count: 1, first: { name: 'Rohan Das', appliedAt, status: 'SCREENING' as const } } },
+    };
+    const said = (zone?: string) =>
+      unitNextSteps({ ...manager, zone }, { ...unit, marketRent: null }, new Date('2026-12-30T00:00:00.000Z'), signals).at(-1)?.detail;
+    expect(said('America/Chicago')).toBe('Rohan Das applied Dec 29 · in screening');
+    expect(said()).toBe('Rohan Das applied Dec 30 · in screening');
   });
 
   it('renders one lease card, read-only unit facts and empty-state next steps', () => {

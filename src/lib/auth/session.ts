@@ -29,6 +29,8 @@ export type SessionIdentity = {
 export type AuthSession = SessionIdentity & {
   issuedAt: number;
   expiresAt: number;
+  /** Where they read: "America/Chicago". Their browser says so, not the token. */
+  zone?: string;
 };
 
 const encoder = new TextEncoder();

@@ -32,6 +32,21 @@ describe('lease timeline', () => {
     expect(current.left + current.width).toBeGreaterThan(timeline.todayPct);
   });
 
+  it('marks today where somebody looks at it, while leases change with the day in UTC', () => {
+    const units = [{ id: 'u1', label: 'Unit 4B' }];
+    const leases = [
+      lease({ id: 'a', startDate: day('2026-01-01'), endDate: day('2026-10-14') }),
+      lease({ id: 'b', startDate: day('2026-10-15'), endDate: day('2027-10-14') }),
+    ];
+    const seen = buildTimeline(units, leases, now, day('2026-10-14'));
+    const usual = buildTimeline(units, leases, now);
+    expect(seen.today).toEqual(day('2026-10-14'));
+    expect(usual.today).toEqual(now);
+    expect(seen.todayPct).toBeLessThan(usual.todayPct);
+    expect(seen.rows).toEqual(usual.rows);
+    expect(seen.rows[0].segments.map((s) => s.kind)).toEqual(['past', 'current']);
+  });
+
   it('shows a vacant unit as one vacant bar and a lapsed lease as vacant until today', () => {
     const timeline = buildTimeline([{ id: 'u1', label: 'Unit 1' }, { id: 'u2', label: 'Unit 2' }], [
       lease({ id: 'x', unitId: 'u2', status: 'ENDED', startDate: day('2025-01-01'), endDate: day('2026-06-30') }),

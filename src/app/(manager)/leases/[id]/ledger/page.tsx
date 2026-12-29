@@ -25,7 +25,7 @@ import { loadLeaseSettings } from '@/lib/leases/load-settings';
 import { earlierStarts, rentStarts } from '@/lib/leases/monthly';
 import { leasesDb } from '@/lib/leases/queries';
 import { rentSchedule, toLedgerCharge } from '@/lib/ledger/store';
-import { leaseStatusBadge } from '../lease-view';
+import { countedFrom, leaseStatusBadge } from '../lease-view';
 import { RentStartButton, UnchargedRent } from '../RentStart';
 import { ledgerSummary } from './ledger-summary';
 import styles from './ledger.module.css';
@@ -65,7 +65,10 @@ export default async function LeaseLedgerPage({
     orderBy: { startDate: 'desc' },
   });
   const starts = nextStarts(terms);
-  const spanOn = (term: (typeof terms)[number]) => spanOf(term, now, starts.get(term.id));
+  const next =
+    lease.status === 'ACTIVE' ? await leasesDb(session.organizationId).next(lease) : null;
+  const counted = countedFrom(now, session.zone, next);
+  const spanOn = (term: (typeof terms)[number]) => spanOf(term, counted, starts.get(term.id));
   // The term picker only moves between leases on this unit in this organization.
   if (query.term && query.term !== lease.id && terms.some((t) => t.id === query.term))
     redirect(`/leases/${encodeURIComponent(query.term)}/ledger`);
@@ -84,9 +87,7 @@ export default async function LeaseLedgerPage({
   const lastPayment = toLastPayment(ledger.lastPayment);
   const summary = ledgerSummary(ledger);
   const span = spanOn(lease);
-  const next =
-    lease.status === 'ACTIVE' ? await leasesDb(session.organizationId).next(lease) : null;
-  const status = leaseStatusBadge(lease, now, next);
+  const status = leaseStatusBadge(lease, now, next, counted);
   const online = onlineLabel(lease.onlineOff ? null : provider);
   const leaseHref = `/leases/${lease.id}`;
   const propertyPayments = workspaceTabHref(property.id, 'payments');

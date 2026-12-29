@@ -2,6 +2,7 @@ import type { SignerRow } from '@/components/lease-signing/Signers';
 import type { BadgeTone } from '@/components/ui/Badge';
 import { signingAs } from '@/lib/esign/signers';
 import {
+  hasStarted,
   joinedLater,
   neverStarted,
   spanOf,
@@ -9,6 +10,7 @@ import {
   type LeaseTermName,
 } from '@/lib/leases/current';
 import type { MailStatus } from '@/lib/mail/status';
+import { todayIn } from '@/lib/reader-day';
 import type { FileEntry } from '@/lib/storage/acts';
 import type { LeasePerson } from './LeasePeople';
 
@@ -19,6 +21,16 @@ export function daysUntil(end: Date, now: Date): number {
   const utc = (d: Date) => Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
   return Math.round((utc(end) - utc(now)) / DAY);
 }
+
+/**
+ * The day to count from what is left of a lease: the reader's own. Once the next lease has taken
+ * over, this one is over for everybody.
+ */
+export const countedFrom = (
+  now: Date,
+  zone: string | undefined,
+  next?: { startDate: Date } | null,
+): Date => (next && hasStarted(next, now) ? now : new Date(todayIn(zone, now)));
 
 const STATUS_TEXT: Record<string, string> = {
   ACTIVE: 'Active',
@@ -33,12 +45,13 @@ export function leaseStatusBadge(
   now: Date,
   /** The lease that takes over this home: this one no longer needs renewing. */
   next?: { startDate: Date } | null,
+  /** From `countedFrom`. */
+  today = now,
 ): { tone: BadgeTone; label: string } {
   const label = STATUS_TEXT[lease.status] ?? lease.status;
   if (lease.status === 'ACTIVE') {
-    if (next && daysUntil(next.startDate, now) <= 0)
-      return { tone: 'neutral', label: STATUS_TEXT.ENDED };
-    const days = daysUntil(lease.endDate, now);
+    if (next && hasStarted(next, now)) return { tone: 'neutral', label: STATUS_TEXT.ENDED };
+    const days = daysUntil(lease.endDate, today);
     if (days >= 0 && days < 60 && lease.term !== 'MONTHLY' && !next)
       return {
         tone: 'warning',

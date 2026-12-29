@@ -10,6 +10,7 @@ import { firstName, shortDay } from '@/lib/homes/look';
 import { WHOLE } from '@/lib/maintenance/where';
 import { own } from '@/lib/own';
 import { unitName } from '@/lib/properties/format';
+import { dateIn, dayIn, todayIn } from '@/lib/reader-day';
 import { nearDay } from '@/lib/tenant-pay';
 import { isOpenRepair, repairState, repairStatusLabel } from '@/lib/tenant-portal';
 import { Photo } from '../_components/Photo';
@@ -33,8 +34,6 @@ const notices: Record<string, { tone: 'success' | 'warning' | 'error'; text: str
 
 type View = NonNullable<Awaited<ReturnType<typeof loadTenantRepairs>>>;
 
-const iso = (date: Date) => date.toISOString().slice(0, 10);
-
 export default async function TenantRepairsPage({ searchParams }: { searchParams: SearchParams }) {
   const session = await requireTenantRole();
   const notice = own(notices, (await searchParams).notice);
@@ -42,7 +41,8 @@ export default async function TenantRepairsPage({ searchParams }: { searchParams
   if (!view) return <EmptyState title={ONLY_WHILE} action="See your lease" href={TENANT.lease} />;
 
   const now = new Date();
-  const day = (date: Date) => nearDay(date, now);
+  const { zone } = session;
+  const day = (moment: Date) => nearDay(dateIn(zone, moment), now);
 
   type Update = View['repairs'][number]['events'][number];
   const writer = ({ actorId, actor }: Update) =>
@@ -97,7 +97,7 @@ export default async function TenantRepairsPage({ searchParams }: { searchParams
                   <span>{event.toStatus && repairStatusLabel(event.toStatus)}</span>
                 )}
                 <span className={look.mute}>
-                  {shortDay(iso(event.createdAt), iso(now))}
+                  {shortDay(dayIn(zone, event.createdAt), todayIn(zone, now))}
                   {event.editedAt && ' · Edited'}
                 </span>
               </li>

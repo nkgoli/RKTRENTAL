@@ -42,6 +42,12 @@ Labels (`Badge`) follow them: `success` is green, `info` blue, `danger` red, `wa
 - **`useBeside`** shows a home, or the choice of one, beside Today and Homes. `follow()` in
   `src/components/shell/go.ts` asks the page first whether it can open a link where it is; otherwise
   the browser goes there.
+- **The day it is** goes by whoever reads. `ReaderZone` keeps the browser's time zone in a cookie,
+  `rr_zone`, and the session has it as `zone`. `src/lib/reader-day.ts` makes days of it: `todayIn`,
+  `dayIn` for a moment, and `dateIn` for one that is written out. A day that somebody typed is kept at
+  midnight or at noon in UTC, and stays that day everywhere. A form that shows the day of a moment and
+  the action that saves it take the same zone (`momentOn` in `src/lib/maintenance/reported.ts`).
+  What is due, late or over goes by days in UTC (`src/lib/ledger/core.ts`).
 - **A place heads itself.** All other pages get their heading, their way back and their buttons from
   the frame (`ManagerShell`, `PageHeader`).
 
@@ -424,8 +430,9 @@ They are drawn for a phone and stay one column on a larger screen.
 `tests/today`, `tests/homes`, `tests/maintenance`, `tests/money`, `tests/leasing`,
 `tests/applications`, `tests/listings`, `tests/condition`, `tests/deposits`, `tests/rules`,
 `tests/messages`, `tests/team`, `tests/lease-editor`, `tests/lease-create`, `tests/lease-templates`,
-`tests/shell`, `tests/find`, `tests/look`,
-`tests/db/{today,homes,money,leasing,listings,listing-apply,listing-photos,condition,condition-by-hand,deposit-statements,deposit-news,choose-applicants,applications-by-hand,invitations-by-hand,renewal-offers,lease-template,find,recorded-repairs,reported-repairs,repairs-by-hand,vendors,house-rules,rule-mails,messages,message-mails,repair-mails,team,helper-lists}.test.ts`
+`tests/shell`, `tests/find`, `tests/look`, `tests/unit/reader-day.test.ts`,
+`tests/db/{today,homes,money,leasing,listings,listing-apply,listing-photos,condition,condition-by-hand,deposit-statements,deposit-news,choose-applicants,applications-by-hand,invitations-by-hand,renewal-offers,lease-template,find,recorded-repairs,reported-repairs,repairs-by-hand,vendors,house-rules,rule-mails,messages,message-mails,repair-mails,team,helper-lists,readers-day}.test.ts`, `tests/db/readers-pages.test.tsx` (every page
+that writes a day, on an evening in Chicago and in UTC),
 and the browser tests
 `tests/{today,homes,maintenance,money,leasing,applications,listings,condition,deposits,rules,messages,team,lease-create,lease-templates}/*.spec.ts`,
 which run at 1440 px and at 390 px. The tenant's pages have

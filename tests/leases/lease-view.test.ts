@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  countedFrom,
   daysUntil,
   documentGroup,
   formatFileSize,
@@ -68,6 +69,23 @@ describe('lease header status', () => {
       label: 'Active',
     });
     expect(badge('ENDED', '2026-01-01').tone).toBe('neutral');
+  });
+
+  it('counts from the day it is where somebody reads', () => {
+    const evening = new Date('2026-12-30T02:00:00Z');
+    const lease = { status: 'ACTIVE', endDate: day('2026-12-31'), term: 'FIXED' as const };
+    const label = (zone?: string, next?: { startDate: Date }) =>
+      leaseStatusBadge(lease, evening, next, countedFrom(evening, zone, next)).label;
+    expect(label('America/Chicago')).toBe('Active · ends in 2 days');
+    expect(label()).toBe('Active · ends in 1 day');
+    // The next one takes over by the day in UTC, and then this one is over for everybody.
+    const next = { startDate: day('2026-12-30') };
+    expect(label('America/Chicago', next)).toBe('Ended');
+    expect(countedFrom(evening, 'America/Chicago', next)).toBe(evening);
+    expect(countedFrom(evening, 'America/Chicago', { startDate: day('2026-12-31') })).toEqual(
+      day('2026-12-29'),
+    );
+    expect(countedFrom(evening, 'America/Chicago', null)).toEqual(day('2026-12-29'));
   });
 
   it('never says that a month-to-month lease ends', () => {

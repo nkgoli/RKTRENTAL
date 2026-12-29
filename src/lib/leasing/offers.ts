@@ -18,6 +18,7 @@ import { sendMail } from '@/lib/mail/send';
 import { mailProblem, mailStatus } from '@/lib/mail/status';
 import { validEmail } from '@/lib/notifications/reminder-content';
 import { formatDate, unitLabel } from '@/lib/properties/format';
+import { dayIn } from '@/lib/reader-day';
 import { withoutRenewal } from '@/lib/tenant-portal/core';
 
 /** A new lease offered to the tenants of one that ends, and what they say to it. */
@@ -48,14 +49,14 @@ const shown = {
 } satisfies Prisma.RenewalOfferSelect;
 type OfferRow = Prisma.RenewalOfferGetPayload<{ select: typeof shown }>;
 
-const viewOf = (row: OfferRow): Offer => ({
+const viewOf = (row: OfferRow, zone?: string): Offer => ({
   id: row.id,
   rentCents: toCents(row.monthlyRent),
   until: day(row.endDate),
-  sent: day(row.sentAt),
-  reminded: row.remindedAt && day(row.remindedAt),
+  sent: dayIn(zone, row.sentAt),
+  reminded: row.remindedAt && dayIn(zone, row.remindedAt),
   answer: row.answer && (row.answer === 'AGREED' ? 'agreed' : 'declined'),
-  answered: row.answeredAt && day(row.answeredAt),
+  answered: row.answeredAt && dayIn(zone, row.answeredAt),
 });
 
 const lastSentFirst = [
@@ -63,20 +64,37 @@ const lastSentFirst = [
   { id: 'desc' },
 ] satisfies Prisma.RenewalOfferOrderByWithRelationInput[];
 
-/** The offer that counts on each of these leases: the last one sent, unless it was withdrawn. */
-export async function offersOn(
-  organizationId: string,
-  leaseIds: string[],
-  client: PrismaClient | Tx = db,
-): Promise<Map<string, Offer>> {
-  if (!leaseIds.length) return new Map();
+async function rowsOn(client: PrismaClient | Tx, organizationId: string, leaseIds: string[]) {
+  if (!leaseIds.length) return [];
   const rows = await client.renewalOffer.findMany({
     where: { organizationId, leaseId: { in: leaseIds } },
     orderBy: lastSentFirst,
     distinct: ['leaseId'],
     select: shown,
   });
-  return new Map(rows.flatMap((row) => (row.withdrawnAt ? [] : [[row.leaseId, viewOf(row)]])));
+  return rows.filter(({ withdrawnAt }) => !withdrawnAt);
+}
+
+/** The offer that counts on each of these leases: the last one sent, unless it was withdrawn. */
+export async function offersOn(
+  organizationId: string,
+  leaseIds: string[],
+  client: PrismaClient | Tx = db,
+  /** Of whoever reads when it was sent and answered. */
+  zone?: string,
+): Promise<Map<string, Offer>> {
+  const rows = await rowsOn(client, organizationId, leaseIds);
+  return new Map(rows.map((row) => [row.leaseId, viewOf(row, zone)]));
+}
+
+/** The one on a lease for its tenants, and when what they are offered would start. */
+export async function offerTo(
+  organizationId: string,
+  lease: Parameters<typeof startAfter>[0] & { id: string },
+  { client = db, zone }: Pick<Options, 'client'> & { zone?: string } = {},
+): Promise<(Offer & { starts: Date }) | null> {
+  const [row] = await rowsOn(client, organizationId, [lease.id]);
+  return row ? { ...viewOf(row, zone), starts: startAfter(lease, row.sentAt) } : null;
 }
 
 const about = {

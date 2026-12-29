@@ -126,6 +126,30 @@ it('keeps the count of one manager from the next', async () => {
   expect(await waitingFor(me)).toBe(2);
 });
 
+it('is of the day it is where somebody reads, and has a count for each place', async () => {
+  vi.setSystemTime('2026-12-30T02:00:00Z');
+  const me = { ...viewer(), zone: 'America/Chicago' };
+  mocks.toSign.mockResolvedValue([
+    {
+      agreement: {
+        createdAt: new Date('2026-12-30T01:00:00Z'),
+        lease: { id: 'l', unitId: 'u', tenants: [{ tenant: { name: 'Alex Rivera' } }] },
+      },
+    },
+  ]);
+  const { toSign } = await loadToday(me);
+  expect(toSign).toMatchObject([{ sent: '2026-12-29' }]);
+  expect(mocks.homes.mock.lastCall![0]).toMatchObject({ zone: 'America/Chicago' });
+  expect(mocks.messages.mock.lastCall![1]).toMatchObject({ zone: 'America/Chicago' });
+  const { toSign: inUtc } = await loadToday({ ...me, zone: undefined });
+  expect(inUtc).toMatchObject([{ sent: '2026-12-30' }]);
+
+  mocks.homes.mockResolvedValue(late(5));
+  expect(await waitingFor(me)).toBe(2);
+  expect(await waitingFor({ ...me, zone: 'Asia/Tokyo' })).toBe(5);
+  expect(await waitingFor(me)).toBe(2);
+});
+
 it('is no helper’s business how far the company is set up', async () => {
   const books = { ...helper('org-books', 'MONEY'), subjectId: 'kim' };
   mocks.trouble.mockResolvedValue('The last email failed.');

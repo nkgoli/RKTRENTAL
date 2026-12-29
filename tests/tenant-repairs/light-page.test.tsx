@@ -1,9 +1,15 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { wordsOf } from '../support/line';
-const mocks = vi.hoisted(() => ({ load: vi.fn(), can: vi.fn(), manager: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  ...{ load: vi.fn(), can: vi.fn(), manager: vi.fn() },
+  zone: undefined as string | undefined,
+}));
 vi.mock('@/lib/auth/access', () => ({
-  requireTenantRole: async () => ({ tenantId: 'own', subjectId: 'self', organizationId: 'org' }),
+  requireTenantRole: async () => ({
+    ...{ tenantId: 'own', subjectId: 'self', organizationId: 'org' },
+    zone: mocks.zone,
+  }),
 }));
 vi.mock('@/app/(tenant)/repairs/data', () => ({
   loadTenantRepairs: mocks.load,
@@ -134,6 +140,37 @@ describe('a tenant’s repairs', () => {
     expect(html).toContain('<details id="request-two"');
     // A finished one can be answered as well, when it isn't right after all.
     expect(html).toContain('Add a comment to Repair two');
+  });
+
+  it('says the day it was where the tenant reads', async () => {
+    // Eight in the evening in Chicago.
+    const late = (day: string) => new Date(`${day}T01:00:00Z`);
+    const [one] = repair('one', 'own', 'IN_PROGRESS').events;
+    const open = {
+      ...repair('one', 'own', 'IN_PROGRESS'),
+      createdAt: late('2026-10-09'),
+      events: [{ ...one, createdAt: late('2026-10-10') }],
+    };
+    const done = {
+      ...repair('two', 'own', 'DONE'),
+      ...{ completedAt: late('2026-10-15'), events: [] },
+    };
+    mocks.load.mockResolvedValue({ canReport: true, leaseIds: [], repairs: [open, done] });
+    const seen = async (zone?: string) => {
+      mocks.zone = zone;
+      const text = wordsOf(await see());
+      mocks.zone = undefined;
+      return [/I will be homeOct \d+/, /Repair twoOctober \d+/].map((day) => day.exec(text)?.[0]);
+    };
+    expect(await seen('America/Chicago')).toEqual(['I will be homeOct 9', 'Repair twoOctober 14']);
+    expect(await seen()).toEqual(['I will be homeOct 10', 'Repair twoOctober 15']);
+    // On New Year's Eve it is still this year there.
+    vi.setSystemTime('2027-01-01T02:00:00Z');
+    open.events[0].createdAt = new Date('2026-12-31T20:00:00Z');
+    mocks.zone = 'America/Chicago';
+    expect(wordsOf(await see())).toMatch(/I will be homeDec 31(?!, 2026)/);
+    mocks.zone = undefined;
+    expect(wordsOf(await see())).toContain('I will be homeDec 31, 2026');
   });
 
   it('keeps the history of somebody whose lease does not run', async () => {

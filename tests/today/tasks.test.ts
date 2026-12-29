@@ -254,7 +254,7 @@ describe('what waits', () => {
 
   it('is one line for several messages, since the one that has waited longest', () => {
     const from = (by: string, day: string) =>
-      message({ members: by, names: [by], by, at: `2026-12-${day}T09:00:00.000Z` });
+      message({ members: by, names: [by], by, day: `2026-12-${day}` });
     const { now } = listed([home('1a')], {
       messages: [
         from('Kim Lee', '24'),
@@ -272,6 +272,15 @@ describe('what waits', () => {
     });
     const many = Array.from({ length: 9 }, (_, index) => from(`Tenant ${index}`, '20'));
     expect(listed([], { messages: many }).now[0].where).toHaveLength(5);
+  });
+
+  it('is late since today where the day it was due is not over yet', () => {
+    const { now } = listed([late('3a', TODAY), late('3b', '2026-12-25'), late('3c', '2026-12-23')]);
+    expect(lines(now)).toEqual([
+      '3C | $997.50 late | 1 day | Remind',
+      '3A | $997.50 late | Today | Remind',
+      '3B | $997.50 late | Today | Remind',
+    ]);
   });
 
   it('is a reminder no more on the day one went out', () => {

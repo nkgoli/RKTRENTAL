@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { FileRow } from '@/components/ui';
 import { formatBytes, formatDate } from '@/lib/properties/format';
+import { dateIn } from '@/lib/reader-day';
 import { kindLabel } from '@/lib/storage/kinds';
 
 type FileItem = {
@@ -57,10 +58,13 @@ export function fileKind(mime: string): 'pdf' | 'img' | 'doc' {
 
 export function FileList<File extends FileItem>({
   files,
+  zone,
   empty,
   menu,
 }: {
   files: File[];
+  /** Of whoever reads when they were uploaded. */
+  zone?: string;
   empty: string;
   menu?: (file: File) => ReactNode;
 }) {
@@ -78,7 +82,11 @@ export function FileList<File extends FileItem>({
           key={f.id}
           kind={fileKind(f.mimeType)}
           name={f.name}
-          meta={[kindLabel(f.kind), formatDate(f.createdAt), formatBytes(f.sizeBytes)].join(' · ')}
+          meta={[
+            kindLabel(f.kind),
+            formatDate(dateIn(zone, f.createdAt)),
+            formatBytes(f.sizeBytes),
+          ].join(' · ')}
           action={
             <div className="row-end">
               <a className="btn btn-sm btn-secondary" href={downloadUrl(f.id)}>

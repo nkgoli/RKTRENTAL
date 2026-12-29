@@ -15,7 +15,6 @@ import { loadTenantDeposit } from '@/lib/deposits/load';
 import { homeName } from '@/lib/homes/plan';
 import { onlyOccupants, ordinal } from '@/lib/lease-create/format';
 import { hasStarted, pastEndDate } from '@/lib/leases/current';
-import { dateInput } from '@/lib/leases/core';
 import { statusLabel, term as termOf } from '@/lib/leases/format';
 import { graceText } from '@/lib/leases/term-fields';
 import { formatUsd } from '@/lib/ledger/core';
@@ -23,6 +22,7 @@ import { whenText } from '@/lib/ledger/extras';
 import { changeText } from '@/lib/ledger/steps';
 import { callTo } from '@/lib/phone';
 import { formatBytes, formatDate, wholeDays } from '@/lib/properties/format';
+import { dateIn, todayIn } from '@/lib/reader-day';
 import { rulesOf } from '@/lib/rules/counts';
 import {
   canPreview,
@@ -175,7 +175,13 @@ function Terms({ view, state, now }: { view: TenantLeaseView; state: Row['state'
   );
 }
 
-function Documents({ documents }: Pick<TenantLeaseView, 'documents'>) {
+function Documents({
+  documents,
+  zone,
+}: Pick<TenantLeaseView, 'documents'> & {
+  /** Of whoever reads when they were uploaded. */
+  zone?: string;
+}) {
   return (
     <Section
       id="documents"
@@ -201,7 +207,7 @@ function Documents({ documents }: Pick<TenantLeaseView, 'documents'>) {
                     name
                   )}
                   <small>
-                    <Dots items={[formatDate(createdAt), formatBytes(sizeBytes)]} />
+                    <Dots items={[formatDate(dateIn(zone, createdAt)), formatBytes(sizeBytes)]} />
                   </small>
                 </span>
                 <a className={look.ghost} href={downloadUrl} aria-label={`Download ${name}`}>
@@ -243,6 +249,7 @@ export default async function TenantLeasePage({
   searchParams?: Promise<{ lease?: string }>;
 }) {
   const session = await requireTenantRole();
+  const { zone } = session;
   const asked = (await searchParams)?.lease;
   const [view, leases] = await Promise.all([
     loadTenantLease(session, { leaseId: asked }),
@@ -278,7 +285,7 @@ export default async function TenantLeasePage({
               <div className={look.sec}>
                 <h2 id="rules">House rules</h2>
               </div>
-              <RuleFolds rules={rules} today={dateInput(now)} />
+              <RuleFolds rules={rules} today={todayIn(zone, now)} />
             </section>
           )}
           {condition.length > 0 && (
@@ -295,8 +302,8 @@ export default async function TenantLeasePage({
               ))}
             </Section>
           )}
-          {deposit && <Deposit deposit={deposit} now={now} />}
-          <Documents documents={view.documents} />
+          {deposit && <Deposit deposit={deposit} now={now} zone={zone} />}
+          <Documents documents={view.documents} zone={zone} />
           {view.photos.length > 0 && (
             <Section id="photos" title="Photos">
               <ul className={styles.views}>

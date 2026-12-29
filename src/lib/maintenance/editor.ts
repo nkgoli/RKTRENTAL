@@ -1,4 +1,5 @@
 import type { Member } from '@/lib/auth/areas';
+import { dayIn } from '@/lib/reader-day';
 import { fileEntry } from '@/lib/storage/acts';
 import { formatDate } from '@/lib/tenants/format';
 import { concerns } from './concerns';
@@ -10,8 +11,8 @@ type EditorRecord = NonNullable<Awaited<ReturnType<typeof getMaintenanceEditor>>
 
 /** Explicit JSON boundary shared by the initial page and immediate-action responses. */
 export function serializeMaintenanceEditor(
-  { tenant, tenantId, photos, events, ...request }: EditorRecord,
-  viewer: Member & { subjectId: string },
+  { tenant, tenantId, photos, events, completedAt, ...request }: EditorRecord,
+  viewer: Member & { subjectId: string; zone?: string },
 ) {
   return {
     ...request,
@@ -26,8 +27,9 @@ export function serializeMaintenanceEditor(
     entered: enteredByManager({ tenantId, events }),
     createdAt: request.createdAt.toISOString(),
     updatedAt: request.updatedAt.toISOString(),
-    completedAt: request.completedAt?.toISOString() ?? null,
-    /** "2026-12-29". */
+    /** Days, like "2026-12-29": when it was reported and finished, for whoever looks at it. */
+    reportedOn: dayIn(viewer.zone, request.createdAt),
+    finishedOn: completedAt && dayIn(viewer.zone, completedAt),
     bookedFor: request.bookedFor?.toISOString().slice(0, 10) ?? null,
     events: events.map(({ actor, ...event }) => ({
       ...event,
@@ -64,9 +66,9 @@ export const editorValues = (request: MaintenanceEditorData): EditorValues => ({
   status: request.status,
   vendor: request.vendor?.name ?? request.vendorName ?? '',
   bookedFor: request.bookedFor ?? '',
-  finishedOn: request.completedAt?.slice(0, 10) ?? '',
+  finishedOn: request.finishedOn ?? '',
   tenantId: request.reporter?.id ?? '',
-  reportedOn: request.createdAt.slice(0, 10),
+  reportedOn: request.reportedOn,
 });
 
 export const statusLabels = {

@@ -5,6 +5,7 @@ import { allHomes, faceOf, looksOf, type Mark } from '@/lib/homes/look';
 import { loadHomes } from '@/lib/homes/load';
 import type { Home } from '@/lib/homes/types';
 import { activeLeases, isTakenOver } from '@/lib/leases/current';
+import { todayIn } from '@/lib/reader-day';
 import { listedFor } from '@/lib/storage/lists';
 
 /** One thing that was found: a home's number in its colour, what it is, and where it leads. */
@@ -184,7 +185,7 @@ export async function search(
         ])
       : [],
   );
-  const today = now.toISOString().slice(0, 10);
+  const today = todayIn(who.zone, now);
   const [look] = looksOf(who);
   const plate = (home: Home | undefined): Pick<Hit, 'no' | 'mark' | 'icon'> => ({
     no: home?.no ?? '',

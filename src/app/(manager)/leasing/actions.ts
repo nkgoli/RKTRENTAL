@@ -95,12 +95,12 @@ export async function saveApplicationAction(
   id: string | null,
   data: FormData,
 ): Promise<{ saved: true; id: string } | Refused<ApplicationField>> {
-  const { organizationId } = await requireArea('LEASING');
-  const facts = parseApplication(data, new Date());
+  const { organizationId, zone } = await requireArea('LEASING');
+  const facts = parseApplication(data, new Date(), zone);
   if (!facts.ok) return { problems: facts.problems };
   try {
     if (id === null) return { saved: true, ...(await addApplication(organizationId, facts.data)) };
-    await changeApplication(organizationId, String(id), facts.data);
+    await changeApplication(organizationId, String(id), facts.data, { zone });
     return { saved: true, id: String(id) };
   } catch (error) {
     return refused(error);

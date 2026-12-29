@@ -39,7 +39,7 @@ export const priorityTones: Record<Priority, BadgeTone> = {
   URGENT: 'danger',
 };
 
-/** "Oct 20, 2026" in UTC, as a day that was typed is kept. */
+/** "Oct 20, 2026" for "2026-10-20". */
 export function openedDate(value: string) {
   return new Intl.DateTimeFormat('en-US', {
     month: 'short',

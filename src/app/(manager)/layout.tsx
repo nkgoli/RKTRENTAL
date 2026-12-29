@@ -1,5 +1,6 @@
 import { Suspense, type ReactNode } from 'react';
 import { ManagerShell } from '@/components/shell/ManagerShell';
+import { ReaderZone } from '@/components/shell/ReaderZone';
 import { Count } from '@/components/shell/waiting';
 import { onTeam } from '@/lib/auth/areas';
 import { ownDetails } from '@/lib/auth/own-details';
@@ -52,6 +53,7 @@ export default async function ManagerLayout({ children }: { children: ReactNode 
   );
   return (
     <ManagerShell user={user} waiting={waiting} unread={unread}>
+      <ReaderZone />
       {children}
     </ManagerShell>
   );

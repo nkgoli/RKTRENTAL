@@ -454,7 +454,7 @@ export async function signedOnPaper(
     });
     const signers = tenants.map(({ tenant }) => tenant.name).filter((name) => names.includes(name));
     if (!signers.length) throw new ConditionError('Choose who signed.');
-    const tenantOn = momentOn(day, now);
+    const tenantOn = momentOn(day, now, person.zone);
     if (!tenantOn) throw new ConditionError('Enter a valid date.');
     if (tenantOn === 'ahead') throw new ConditionError('This date is in the future.');
     await tx.conditionReport.update({

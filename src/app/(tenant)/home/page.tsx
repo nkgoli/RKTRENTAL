@@ -8,8 +8,8 @@ import { personOf } from '@/lib/auth/person';
 import { conditionOf } from '@/lib/condition/load';
 import { db } from '@/lib/db/client';
 import { loadTenantDeposit } from '@/lib/deposits/load';
-import { dateInput } from '@/lib/leases/core';
 import { formatDate } from '@/lib/properties/format';
+import { todayIn } from '@/lib/reader-day';
 import { rulePath, sinceText, type RuleNews } from '@/lib/rules/core';
 import { ruleNews } from '@/lib/rules/counts';
 import { formatUsd, nearDay } from '@/lib/tenant-pay';
@@ -176,6 +176,7 @@ function Files({
 
 export default async function TenantHomePage() {
   const session = await requireTenantRole();
+  const { zone } = session;
   const now = new Date();
   const [current, leases] = await Promise.all([
     loadTenantHome(session, now),
@@ -206,11 +207,11 @@ export default async function TenantHomePage() {
 
   return (
     <>
-      {home && <Rent pay={home.pay} now={now} link />}
+      {home && <Rent pay={home.pay} now={now} zone={zone} link />}
       <ToSign rows={toSign} now={now} />
-      <Rules news={news} today={dateInput(now)} />
+      <Rules news={news} today={todayIn(zone, now)} />
       <Conditions lines={condition} />
-      {deposit && <Deposit deposit={deposit} now={now} />}
+      {deposit && <Deposit deposit={deposit} now={now} zone={zone} />}
       {current &&
         (current.offer ? (
           <NewLease

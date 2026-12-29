@@ -11,6 +11,7 @@ import { Avatar, Badge, Dots, KanbanBoard, KanbanColumn, Ticket } from '@/compon
 import { SummaryBand } from '@/components/ui/SummaryBand';
 
 import { requireArea } from '@/lib/auth/access';
+import { dateIn } from '@/lib/reader-day';
 import {
   listMaintenancePage,
   parseMaintenanceQuery,
@@ -35,9 +36,12 @@ const columns = [
 function RequestTicket({
   request,
   returnTo,
+  zone,
 }: {
   returnTo: string;
   request: MaintenanceBoardRequest;
+  /** Of whoever reads when it was reported. */
+  zone?: string;
 }) {
   const { property } = request;
   const vendor = request.vendor?.name ?? request.vendorName;
@@ -60,7 +64,7 @@ function RequestTicket({
             {request.priority[0] + request.priority.slice(1).toLowerCase()}
           </Badge>
           <span>
-            {request.createdAt.toLocaleDateString('en-US', {
+            {dateIn(zone, request.createdAt).toLocaleDateString('en-US', {
               month: 'short',
               day: 'numeric',
               timeZone: 'UTC',
@@ -150,6 +154,7 @@ export default async function MaintenancePage({
                         key={request.id}
                         request={request}
                         returnTo={`/maintenance${maintenanceQueryString(query, hidden)}`}
+                        zone={session.zone}
                       />
                     ))}
                     {items.length === 0 && (

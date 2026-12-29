@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { ReaderZone } from '@/components/shell/ReaderZone';
 import { TenantShell } from '@/components/shell/TenantShell';
 import { personOf } from '@/lib/auth/person';
 import { getSession } from '@/lib/auth/server-session';
@@ -30,6 +31,7 @@ export default async function TenantLayout({ children }: { children: ReactNode }
       emailNotices={notices}
       several={session?.several}
     >
+      <ReaderZone />
       {children}
     </TenantShell>
   );

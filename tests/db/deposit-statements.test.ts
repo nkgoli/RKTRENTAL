@@ -11,6 +11,7 @@ import {
   removeDeduction,
   saveDeduction,
   sayWhere,
+  usualDeadline,
 } from '@/lib/deposits/store';
 import { computeBalance, owedCharges } from '@/lib/ledger/core';
 import { changeReceived, recordReceived, removeReceived } from '@/lib/ledger/received';
@@ -188,6 +189,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('deposit statements', ()
       tenants: ['Alex Rivera'],
       landlord: 'Harbor Homes',
       replyTo: null,
+      note: null,
       sendTo: null,
       from: '2026-01-01',
       until: '2026-12-31',
@@ -227,8 +229,14 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('deposit statements', ()
     expect(then.deposit.row).toMatchObject({ sendToBy: 'Alex Rivera', sendToOn: now });
 
     await removeDeduction(jordan, id, { ...options, storage: h.storage });
-    await changeDraft(jordan, lease.id, { interestCents: 0 }, options);
-    expect((await read(client, h, lease.id)).statement.back).toBe(850_00);
+    await changeDraft(jordan, lease.id, { interestCents: 0, note: 'Thank you.' }, options);
+    expect((await read(client, h, lease.id)).statement).toMatchObject({
+      ...{ back: 850_00, note: 'Thank you.' },
+    });
+    await changeDraft(jordan, lease.id, { note: null }, options);
+    expect((await read(client, h, lease.id)).statement).toMatchObject({
+      ...{ back: 850_00, note: null, replyTo: '9 Cedar Row' },
+    });
     await expect(removeDeduction(jordan, id, { ...options, storage: h.storage })).rejects.toThrow(
       GONE,
     );
@@ -440,6 +448,68 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('deposit statements', ()
       expect(await books(client, h)).toEqual(before);
     });
 
+    check('one that went out earlier is written down with its day', async (h, client) => {
+      const lease = await year(h, client);
+      await h.pay(lease.id, '850.00', '2026-12-10');
+      await leave(h, client, lease.id);
+      const note = 'The rest came off for December.';
+      await changeDraft(h.jordan, lease.id, { note }, { client, now });
+      const before = await books(client, h);
+      const options = { client, now, storage: h.storage };
+      const { seen } = await read(client, h, lease.id);
+      const sent = (sentOn: string, on: string) =>
+        sendStatement(h.jordan, lease.id, { seen, sentOn, paid: { ...byCheck, on } }, options);
+      const early = 'This is before they moved in.';
+      await expect(sent('2025-12-31', '2027-01-04')).rejects.toMatchObject({
+        ...{ message: early, field: 'sentOn' },
+      });
+      await expect(sent('2027-01-02', '2025-12-31')).rejects.toMatchObject({
+        ...{ message: early, field: 'date' },
+      });
+      const { returnId, statement } = await sent('2027-01-02', '2027-01-03');
+      expect(statement).toMatchObject({ note, back: 850_00 });
+      const row = await client.depositReturn.findUniqueOrThrow({
+        where: { id: returnId },
+        include: { letter: true },
+      });
+      // The money moved when it was paid. Nobody hides when all of this was entered.
+      expect(row).toMatchObject({
+        ...{ sentAt: now, sentOn: d('2027-01-02'), settledOn: d('2027-01-03'), statement },
+        letter: { name: 'Deposit statement Jan 2, 2027.pdf', createdAt: now },
+      });
+      const { body } = (await h.storage.get(row.letter!.storageKey))!;
+      const letter = printedText(await PDFDocument.load(body));
+      expect(letter).toContain('Harbor Homes January 2, 2027');
+      expect(letter).toContain(note);
+      expect(
+        await notesOn(client, { leaseId: lease.id, message: { startsWith: 'Deposit' } }),
+      ).toMatchObject([{ message: 'Deposit statement sent Jan 2, 2027 · $850.00 returned' }]);
+      await reopenStatement(h.jordan, lease.id, { client, now });
+      expect(await books(client, h)).toEqual(before);
+
+      // The day it is written down on is no other day.
+      const again = await sent('2027-01-04', '2027-01-04');
+      const now_ = { where: { id: again.returnId } };
+      expect(await client.depositReturn.findUniqueOrThrow(now_)).toMatchObject({
+        ...{ sentAt: now, sentOn: null },
+      });
+    });
+
+    check('without money to return, it is settled the day it went out', async (h, client) => {
+      const lease = await year(h, client);
+      await leave(h, client, lease.id);
+      const { seen } = await read(client, h, lease.id);
+      const { returnId } = await sendStatement(
+        h.jordan,
+        lease.id,
+        { seen, paid: null, sentOn: '2027-01-02' },
+        { client, now, storage: h.storage },
+      );
+      expect(
+        await client.depositReturn.findUniqueOrThrow({ where: { id: returnId } }),
+      ).toMatchObject({ settledOn: d('2027-01-02') });
+    });
+
     check('whatever they rent next begins anew', async (h, client) => {
       const first = await year(h, client);
       await h.pay(first.id, '1850.00', '2026-12-01');
@@ -461,9 +531,136 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('deposit statements', ()
       );
       // The first one is still there from its own lease.
       expect((await read(client, h, first.id)).deposit.row).toMatchObject({ sentAt: now });
-      await expect(reopenStatement(h.jordan, first.id, { client, now })).rejects.toThrow(
-        'Their next lease has a deposit statement of its own.',
+    });
+
+    check('one that is taken back joins the next one', async (h, client) => {
+      const { jordan, organizationId } = h;
+      const options = { client, now };
+      const first = await year(h, client);
+      await h.pay(first.id, '1850.00', '2026-12-01');
+      await leave(h, client, first.id);
+      const off = (what: string, cents: number) => ({ what, cents, roomId: null });
+      await saveDeduction(jordan, first.id, null, off('Blind', 45_00), options);
+      const said = { interestCents: 10_00, note: 'Thank you.', replyTo: '9 Cedar Row' };
+      await changeDraft(jordan, first.id, said, options);
+      await sayWhere(h.alex, first.id, '14 Elm St', options);
+      const { returnId } = await send(h, client, first.id);
+      // They change their mind, and stay with a new deposit.
+      const next = await h.lives([h.alex], '2027-01-01', { unitId: first.unitId });
+      await depositOn(client, h, next.id, '2000.00', '2027-01-01');
+      await h.pay(next.id, '2000.00', '2027-01-04');
+      await saveDeduction(jordan, next.id, null, off('Key', 20_00), options);
+      const more = { interestCents: 5_00, note: 'Keep the key.' };
+      await changeDraft(jordan, next.id, { ...more, replyTo: null }, options);
+
+      // The next one is sent as well: they are taken back one after the other.
+      const later = new Date('2027-02-02T12:00:00Z');
+      await terminateLease(organizationId, next.id, client, later, d('2027-01-31'));
+      const { seen } = (await readStatement(client, organizationId, next.id, later))!;
+      const sent = { client, now: later, storage: h.storage };
+      const paid = { ...byCheck, on: '2027-02-02' };
+      await sendStatement(jordan, next.id, { seen, paid }, sent);
+      await expect(reopenStatement(jordan, first.id, { client, now: later })).rejects.toMatchObject(
+        {
+          message: 'Reopen the statement of their next lease first.',
+        },
       );
+      await reopenStatement(jordan, next.id, { client, now: later });
+      await reopenStatement(jordan, first.id, { client, now: later });
+
+      const [row, ...others] = await drafts(client, h);
+      expect(others).toEqual([]);
+      expect(row).toMatchObject({
+        ...{ leaseId: next.id, sentAt: null, held: null, note: 'Thank you.\nKeep the key.' },
+        ...{ replyTo: '9 Cedar Row', sendTo: '14 Elm St', sendToBy: 'Alex Rivera', sendToOn: now },
+      });
+      expect(row.id).not.toBe(returnId);
+      const joined = (await readStatement(client, organizationId, first.id, later))!;
+      expect(joined.statement).toMatchObject({
+        ...{ from: '2026-01-01', until: '2027-01-31', back: 3800_00 },
+        held: [
+          { name: 'Security deposit', cents: 3850_00 },
+          { name: 'Interest', cents: 15_00 },
+        ],
+        deductions: [
+          { what: 'Blind', cents: 45_00 },
+          { what: 'Key', cents: 20_00 },
+        ],
+      });
+      // It is the same one from either lease, and goes out as one.
+      const { seen: both } = (await readStatement(client, organizationId, next.id, later))!;
+      expect(both).toBe(joined.seen);
+      await sendStatement(jordan, first.id, { seen: both, paid }, sent);
+      expect(await standing(client, h)).toEqual([0, 0]);
+    });
+
+    check('one that is taken back brings what the next one doesn’t say', async (h, client) => {
+      const { jordan } = h;
+      const options = { client, now };
+      const first = await h.lives([h.alex], '2026-01-01', { deposit: '1500.00', term: 'FIXED' });
+      await leave(h, client, first.id);
+      const told = { note: 'Thank you.', replyTo: '9 Cedar Row' };
+      await changeDraft(jordan, first.id, { heldCents: 1400_00, ...told }, options);
+      await sayWhere(jordan, first.id, '1 Old St', options);
+      await send(h, client, first.id);
+      const next = await h.lives([h.alex], '2027-01-01', { unitId: first.unitId });
+      await sayWhere(jordan, next.id, '2 New St', options);
+      const more = { interestCents: 5_00, replyTo: '8 Birch Rd' };
+      await changeDraft(jordan, next.id, { heldCents: 500_00, ...more }, options);
+      await reopenStatement(jordan, first.id, options);
+      const [{ held, interest, ...row }, ...others] = await drafts(client, h);
+      expect(others).toEqual([]);
+      expect([held, interest].map(Number)).toEqual([1900, 5]);
+      expect(row).toMatchObject({
+        ...{ leaseId: next.id, note: 'Thank you.', sendTo: '2 New St', sendToBy: 'Jordan Mills' },
+        replyTo: '8 Birch Rd',
+      });
+    });
+  });
+
+  describe('by when they have to go back', () => {
+    check('is what the landlord says, or else the usual day', async (h, client) => {
+      const { jordan, organizationId } = h;
+      const lease = await year(h, client);
+      const options = { client, now };
+      const due = async () => {
+        const { deposit, within } = await read(client, h, lease.id);
+        return deadlineOf(deposit, within);
+      };
+      const say = (day: string | null) =>
+        changeDraft(jordan, lease.id, { dueOn: day ? d(day) : null }, options);
+      await expect(say('2027-02-15')).rejects.toMatchObject({
+        message: 'They haven’t moved out yet.',
+      });
+      await leave(h, client, lease.id, '2026-12-20');
+      expect(await due()).toEqual(d('2027-01-19'));
+      const told = { where: { organizationId }, data: { remindedAt: now } };
+      await client.depositReturn.updateMany(told);
+      await say('2027-02-15');
+      expect(await due()).toEqual(d('2027-02-15'));
+      // Another day is news to the team.
+      expect(await drafts(client, h)).toMatchObject([{ remindedAt: null }]);
+      const { deposit, within } = await read(client, h, lease.id);
+      expect(usualDeadline(deposit, within)).toEqual(d('2027-01-19'));
+
+      await expect(say('2026-12-19')).rejects.toMatchObject({
+        message: 'This is before they moved out.',
+      });
+      await say('2026-12-20');
+      expect(await due()).toEqual(d('2026-12-20'));
+      // They stayed longer than anybody thought: the day means nothing any more.
+      const stayed = { where: { id: lease.id }, data: { moveOutDate: d('2026-12-31') } };
+      await client.lease.update(stayed);
+      expect(await due()).toEqual(d('2027-01-30'));
+      await say('2027-01-20');
+      await say(null);
+      expect(await due()).toEqual(d('2027-01-30'));
+      // Other words leave it alone, and what was told as well.
+      await say('2027-01-20');
+      await client.depositReturn.updateMany(told);
+      await changeDraft(jordan, lease.id, { note: 'Thank you.' }, options);
+      expect(await due()).toEqual(d('2027-01-20'));
+      expect(await drafts(client, h)).toMatchObject([{ remindedAt: now }]);
     });
   });
 

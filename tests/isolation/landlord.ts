@@ -721,6 +721,8 @@ export async function completeLandlord(
       sendToBy: `Gus ${word}`,
       sendToOn: ago(9),
       replyTo: `100 ${word} Street`,
+      note: `Thank you from ${word}.`,
+      dueOn: ago(-9),
     },
   });
   const { id: deduction } = await client.depositDeduction.create({

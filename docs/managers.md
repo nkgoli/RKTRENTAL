@@ -259,18 +259,23 @@ your login back for a week, in case it was somebody else who knew your password.
 - **Returning a deposit** — once everybody has left, their deposit waits on
   **Today**, on the home and on the page of its lease, with the day it has to be
   back by: their lease names it, or else the state does. **Open** leads to its
-  statement. What you hold and what they didn't pay is there already; a deposit
+  statement, where **Return by** can be another day that you agreed on. What you
+  hold and what they didn't pay is there already; a deposit
   that the ledger doesn't know of is typed in. **Add** a deduction with what it
   is for and how much, the room and a receipt. **Add interest** if your state
   asks for it. Tenants with a login say where the money should go; you can enter
-  that too. **Preview** shows the letter, with the photos of these rooms from
+  that too. **Note** is for words of your own, such as whom each of two checks
+  is for. **Preview** shows the letter, with the photos of these rooms from
   both moves and the receipts. **Send** asks how you pay the rest back, emails
   the statement to everybody and settles the ledger: what you keep pays what
-  they owed, and counts as income from then on. **Print letter** is there for
+  they owed, and counts as income from then on. If they have it on paper, or
+  have had it for a while, turn **Email** off and enter the day it went out.
+  **Email again** sends it once more. **Print letter** is there for
   whoever has no email, and where the state wants it on paper. The letter has
   the words that Florida, Michigan and Massachusetts ask for; check what else
-  your state wants. **Reopen** takes all of it back. You are emailed a week
-  before the last day.
+  your state wants. **Reopen** takes all of it back; a statement that somebody
+  has begun for their next lease takes it in. You are emailed a week before the
+  last day.
 - **Applications** (`/applications`) — review applications, confirm the
   applicant's screening consent, then run screening. A current FCRA consent
   is required before the screening provider can be contacted. **Approve** needs

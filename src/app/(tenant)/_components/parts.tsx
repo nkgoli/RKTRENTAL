@@ -116,7 +116,7 @@ export function Deposit({ deposit, now }: { deposit: TenantDeposit; now: Date })
                   ? `${formatUsd(back)} returned`
                   : 'Settled'}
             </span>
-            <span className={look.mute}>{nearDay(new Date(sent.on), now)}</span>
+            <span className={look.mute}>{nearDay(new Date(sent.day ?? sent.on), now)}</span>
           </>
         ) : (
           <span className={look.mute}>Goes to {address!.replaceAll('\n', ', ')}</span>

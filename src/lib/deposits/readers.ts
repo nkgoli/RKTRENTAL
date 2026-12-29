@@ -47,14 +47,21 @@ export type Reached = {
   onPaper: string[];
 };
 
-/** Whom the emails about a statement went to, and what went wrong with them. */
+/**
+ * Whom the emails about a statement went to, and what went wrong with them. The oldest come first.
+ * Whoever got one has it, whatever became of the others.
+ */
 export function reachedBy(
   tenants: readonly NoticeTenant[],
   mails: readonly { recipient: string; mail: MailStatus }[],
 ): Reached {
-  const sent = mails.map(({ recipient, mail }) => {
-    const name = tenants.find((tenant) => addressOf(tenant) === recipient)?.name ?? recipient;
-    return { recipient, name, problem: mailProblem(mail, name) };
+  const sent = [...Map.groupBy(mails, ({ recipient }) => recipient)].flatMap(([recipient, all]) => {
+    const known = tenants.find((tenant) => addressOf(tenant) === recipient)?.name;
+    const name = known ?? recipient;
+    const problems = all.map(({ mail }) => mailProblem(mail, name));
+    const problem = problems.includes(null) ? null : problems.at(-1)!;
+    // It never got to an address that has been corrected since.
+    return problem && !known ? [] : { recipient, name, problem };
   });
   const reached = sent.flatMap(({ recipient, problem }) => (problem ? [] : recipient));
   return {

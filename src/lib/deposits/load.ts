@@ -1,4 +1,4 @@
-import type { PrismaClient } from '@prisma/client';
+import type { DepositReturn, PrismaClient } from '@prisma/client';
 import type { Person } from '@/lib/auth/person';
 import { db } from '@/lib/db/client';
 import { homeName } from '@/lib/homes/plan';
@@ -15,6 +15,7 @@ import {
   readStatement,
   sendProblem,
   timeFor,
+  usualDeadline,
   type Deposit,
 } from './store';
 
@@ -35,8 +36,14 @@ export type DepositView = {
   /** Stands for all that somebody saw of it. */
   seen: string;
   over: boolean;
-  /** The last day for it, how long that is after they left, and whether it has passed. */
-  due: { on: string; within: string; past: boolean } | null;
+  /** By when it has to be back. Null until it is known when they leave. */
+  due: {
+    /** The landlord's own day, or the usual one. Null where there is neither. */
+    on: string | null;
+    past: boolean;
+    /** The day that their lease or the law gives, and how long that is after they left. */
+    usual: { on: string; within: string } | null;
+  } | null;
   /** The ledger knows of no deposit, so what is held is typed in. */
   typed: boolean;
   interestCents: Cents;
@@ -44,12 +51,21 @@ export type DepositView = {
   told: { by: string; on: string } | null;
   /** Whom an email goes to, or went to. */
   byEmail: Reached['byEmail'];
+  /** One that was sent can be emailed to somebody now. */
+  canEmail: boolean;
   /** Who needs the letter itself, and how it has to reach them. */
   letter: { how: string; to: string[] } | null;
   /** Why it can't be sent. */
   problem: string | null;
-  sent: { by: string; on: string; letter: string | null } | null;
+  sent: (SentOn & { by: string; letter: string | null }) | null;
 };
+
+/** When a statement was sent, and the day it went out where it was only written down then. */
+export type SentOn = { on: string; day: string | null };
+const sentOnOf = ({ sentAt, sentOn }: { sentAt: Date; sentOn: Date | null }): SentOn => ({
+  on: sentAt.toISOString(),
+  day: sentOn && isoDay(sentOn),
+});
 
 const aboutOf = ({ row }: Deposit): DepositView['about'] =>
   Object.fromEntries(
@@ -97,7 +113,7 @@ export async function loadDeposit(
     client.leaseTenant.findMany({ where: { leaseId: last.id }, ...statementTenants }),
     sent
       ? client.emailDelivery.findMany({
-          where: { organizationId, eventKey: statementKey(sent.id, sent.sentAt) },
+          where: { organizationId, eventKey: { startsWith: statementKey(sent.id, sent.sentAt) } },
           orderBy: [{ sentAt: 'asc' }, { id: 'asc' }],
         })
       : [],
@@ -112,6 +128,7 @@ export async function loadDeposit(
   // Where some of it is kept, a state can want everybody to get it in one way.
   const how = statement.kept > 0 && demandOf(last.unit.property.state).send;
   const due = deadlineOf(deposit, within);
+  const usual = usualDeadline(deposit, within);
   return {
     leaseId,
     statement,
@@ -119,27 +136,27 @@ export async function loadDeposit(
     rooms,
     seen,
     over,
-    due: due && {
-      on: isoDay(due),
-      within: timeFor(deposit, within)!,
-      past: isoDay(due) < isoDay(now),
+    due: deposit.day && {
+      on: due && isoDay(due),
+      past: due !== null && isoDay(due) < isoDay(now),
+      usual: usual && { on: isoDay(usual), within: timeFor(deposit, within)! },
     },
     typed: account.typed,
     interestCents: extra.interestCents,
     told:
       row?.sendToBy && row.sendToOn ? { by: row.sendToBy, on: row.sendToOn.toISOString() } : null,
     byEmail,
-    letter: how
-      ? { how, to: readers.map(({ name }) => name) }
-      : onPaper.length
-        ? { how: 'By mail', to: onPaper }
-        : null,
+    canEmail: sent !== null && email && readersOf(readers).byEmail.length > 0,
+    // One that went out before it was written down here is with them already.
+    letter: sent?.sentOn
+      ? null
+      : how
+        ? { how, to: readers.map(({ name }) => name) }
+        : onPaper.length
+          ? { how: 'By mail', to: onPaper }
+          : null,
     problem: sent ? null : sendProblem(read),
-    sent: sent && {
-      by: sent.sentBy ?? '',
-      on: sent.sentAt.toISOString(),
-      letter: sent.letterId,
-    },
+    sent: sent && { ...sentOnOf(sent), by: sent.sentBy ?? '', letter: sent.letterId },
   };
 }
 
@@ -147,12 +164,9 @@ export type TenantDeposit = {
   leaseId: string;
   home: string;
   /** What they were sent, with the receipts of each deduction. */
-  sent: {
-    on: string;
-    statement: Statement;
-    files: Record<string, Filed[]>;
-    letter: string | null;
-  } | null;
+  sent:
+    | (SentOn & { statement: Statement; files: Record<string, Filed[]>; letter: string | null })
+    | null;
   /** Where the letter and the money should go, for as long as they can say so. */
   address: string | null;
 };
@@ -173,13 +187,14 @@ export async function loadTenantDeposit(
       ? { leaseId, home: homeName(last.unit), sent: null, address }
       : null;
   if (!last.tenants.some(({ tenantId }) => tenantId === id)) return null;
+  const { sentAt, sentOn } = row;
   const statement = row.statement as unknown as Statement;
   const about = aboutOf(deposit);
   return {
     leaseId,
     home: statement.home,
     sent: {
-      on: row.sentAt.toISOString(),
+      ...sentOnOf({ sentAt, sentOn }),
       statement,
       files: Object.fromEntries(Object.entries(about).map(([key, { files }]) => [key, files])),
       letter: row.letterId,
@@ -190,15 +205,14 @@ export async function loadTenantDeposit(
 
 // ------------------------------------------------------------------------------------------ lines
 
-const sentLine = (leaseId: string, statement: Statement, sentAt: Date): DepositLine => ({
-  leaseId,
-  who: statement.tenants,
-  left: statement.until,
-  due: null,
-  cents: statement.back,
-  short: statement.short,
-  sent: isoDay(sentAt),
-});
+function sentLine(
+  leaseId: string,
+  { statement: sent, sentAt, sentOn }: Pick<DepositReturn, 'statement' | 'sentAt' | 'sentOn'>,
+): DepositLine {
+  const { tenants, until, back, short } = sent as unknown as Statement;
+  const on = isoDay(sentOn ?? sentAt!);
+  return { leaseId, who: tenants, left: until, due: null, cents: back, short, sent: on };
+}
 
 function openLine(deposit: Deposit, within: string | null): DepositLine {
   const { last, day, account } = deposit;
@@ -224,17 +238,19 @@ export async function depositLines(
   unitIds: string[],
   { client = db, now = new Date() }: Options = {},
 ): Promise<Map<string, DepositLine[]>> {
+  const lately = { gte: new Date(now.getTime() - SENT_LATELY * DAY_MS) };
   const rows = await client.depositReturn.findMany({
     where: {
       organizationId,
       lease: { unitId: { in: unitIds } },
-      OR: [{ sentAt: null }, { sentAt: { gte: new Date(now.getTime() - SENT_LATELY * DAY_MS) } }],
+      OR: [{ sentAt: null }, { sentAt: lately, sentOn: null }, { sentOn: lately }],
     },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     select: {
       leaseId: true,
       within: true,
       sentAt: true,
+      sentOn: true,
       statement: true,
       lease: { select: { unitId: true } },
     },
@@ -243,9 +259,10 @@ export async function depositLines(
   const deposits = open.length
     ? await readDeposits(client, organizationId, open, now)
     : new Map<string, Deposit>();
-  const lines = rows.flatMap(({ leaseId, within, sentAt, statement, lease: { unitId } }) => {
-    if (sentAt)
-      return { unitId, line: sentLine(leaseId, statement as unknown as Statement, sentAt) };
+  const lines = rows.flatMap((row) => {
+    const { leaseId, within } = row;
+    const { unitId } = row.lease;
+    if (row.sentAt) return { unitId, line: sentLine(leaseId, row) };
     const deposit = deposits.get(leaseId);
     // Without any money in hand there is nothing to give back, however much is still owed.
     if (!deposit?.over || !deposit.account.inHand) return [];
@@ -271,8 +288,7 @@ export async function depositOf(
   const { row, account } = read.deposit;
   // Otherwise only the lease says how much it is.
   const recorded = !account.typed || row?.held != null;
-  if (row?.sentAt)
-    return { ...sentLine(leaseId, row.statement as unknown as Statement, row.sentAt), recorded };
+  if (row?.sentAt) return { ...sentLine(leaseId, row), recorded };
   if (!row && !account.inHand) return null;
   return { ...openLine(read.deposit, read.within), leaseId, recorded };
 }

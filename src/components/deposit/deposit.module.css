@@ -88,7 +88,7 @@
 .row small {
   margin-top: 2px;
 }
-.row small :is(a, button) {
+.page small :is(a, button) {
   padding: 0;
   border: 0;
   background: none;
@@ -99,7 +99,7 @@
   text-underline-offset: 3px;
   cursor: pointer;
 }
-.row small a > svg {
+.page small a > svg {
   margin-right: 3px;
   vertical-align: -2px;
 }
@@ -155,8 +155,8 @@
 .side .wrong {
   color: var(--late);
 }
-.where address {
-  margin-top: 4px;
+.where :is(address, p) {
+  margin: 4px 0 0;
   font-style: normal;
   overflow-wrap: anywhere;
   white-space: pre-line;

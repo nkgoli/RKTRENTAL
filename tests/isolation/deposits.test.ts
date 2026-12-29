@@ -17,7 +17,7 @@ const seen = async (of: Office): Promise<[string, string, FormData]> => {
   const { organizationId } = await db.lease.findUniqueOrThrow({ where: { id } });
   const { seen } = (await readStatement(db, organizationId, id, new Date()))!;
   const today = new Date().toISOString().slice(0, 10);
-  return [id, seen, form({ paidWith: 'CASH', date: today })];
+  return [id, seen, form({ email: 'on', paidWith: 'CASH', date: today })];
 };
 
 keepsLandlordsApart([
@@ -33,11 +33,14 @@ keepsLandlordsApart([
       { send: (of) => [of.lease.gone, 'interest', '12'] },
     ],
     saveOwnAddressAction: { send: (of) => [of.lease.gone, '1 New Street'] },
+    saveNoteAction: { send: (of) => [of.lease.gone, 'Thank you.'] },
+    saveDueAction: { send: (of) => [of.lease.gone, of.day.far] },
     saveForwardingAction: [
       { send: (of) => [of.lease.gone, '1 New Street'] },
       { works: ['manager', 'tenant'], send: leaving },
     ],
     sendStatementAction: { send: seen },
+    emailStatementAction: { send: (of) => [of.lease.settled] },
     reopenStatementAction: { send: (of) => [of.lease.settled] },
   }),
   suite('api/deposits/[id]', () => import('@/app/api/deposits/[id]/route'), ['books'], {

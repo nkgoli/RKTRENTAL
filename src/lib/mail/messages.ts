@@ -715,6 +715,7 @@ export function depositMail({
   short,
   lines,
   paid,
+  said,
   words,
   path,
   ...notice
@@ -726,6 +727,8 @@ export function depositMail({
   lines: { label: string; value: string }[];
   /** "Check 1042, January 4, 2027" */
   paid: string | null;
+  /** A few words of the landlord's own. */
+  said: string | null;
   /** What the law wants them to read. */
   words: string | null;
   path: string;
@@ -739,6 +742,7 @@ export function depositMail({
         : short
           ? `Your deposit didn’t cover everything: ${short} is still owed.`
           : 'Your deposit is settled. Nothing more is owed on either side.',
+      ...(said?.split('\n') ?? []),
       ...(words ? [words] : []),
     ],
     facts: [

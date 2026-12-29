@@ -2,9 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
   accountOf,
   ADDRESS_LENGTH,
+  NOTE_LENGTH,
   parseAddress,
   parseDeduction,
+  parseDue,
+  parseNote,
   parsePaid,
+  parseSending,
   partOf,
   settlementOf,
   WHAT_LENGTH,
@@ -367,6 +371,22 @@ describe('what somebody types for a statement', () => {
     expect(() => parseAddress('x'.repeat(ADDRESS_LENGTH + 1))).toThrow('Use up to 300 characters.');
   });
 
+  it('is a note with its lines', () => {
+    expect(parseNote(' Two checks:\n\n 1042 for Alex, \n1043  for Sam ')).toBe(
+      'Two checks:\n1042 for Alex,\n1043 for Sam',
+    );
+    expect(parseNote(' \n ')).toBeNull();
+    expect(parseNote('x'.repeat(NOTE_LENGTH))).toHaveLength(NOTE_LENGTH);
+    expect(() => parseNote('x'.repeat(NOTE_LENGTH + 1))).toThrow('Use up to 1000 characters.');
+  });
+
+  it('is the day by when it has to be back, or none', () => {
+    expect(parseDue(' 2027-02-15 ')).toEqual(d('2027-02-15'));
+    for (const none of ['', '  ', null, undefined]) expect(parseDue(none)).toBeNull();
+    for (const wrong of ['2027-02-30', '15 Feb', '2027-2-15'])
+      expect(() => parseDue(wrong)).toThrow('Enter a valid date.');
+  });
+
   it('is how the money goes back, and when', () => {
     const now = new Date('2027-01-04T22:00:00Z');
     const read = (values: Record<string, string>) => parsePaid(form(values), now);
@@ -392,6 +412,42 @@ describe('what somebody types for a statement', () => {
       problems: { checkNumber: 'Use up to 40 characters.' },
     });
     expect(read({ ...typed, paidWith: 'toString' }).ok).toBe(false);
+  });
+
+  it('is who gets it by email, or else the day it went out', () => {
+    const now = new Date('2027-01-04T22:00:00Z');
+    const read = (values: Record<string, string>) => parseSending(form(values), now);
+    const cash = { paidWith: 'CASH', date: '2027-01-04' };
+    const paid = { with: 'CASH', checkNumber: null, on: '2027-01-04' };
+    const ok = (data: object) => ({ ok: true, data });
+    expect(read({ email: 'on', ...cash })).toEqual(ok({ email: true, paid, sentOn: null }));
+    // Nothing goes back, and it went out on paper today.
+    expect(read({})).toEqual(ok({ email: false, paid: null, sentOn: null }));
+    expect(read({ sentOn: '2026-12-20', ...cash })).toEqual(
+      ok({ email: false, paid, sentOn: '2026-12-20' }),
+    );
+    // An email goes out now, whatever else is said.
+    expect(read({ email: 'on', sentOn: '2026-12-20' })).toEqual(
+      ok({ email: true, paid: null, sentOn: null }),
+    );
+    expect(read({ sentOn: '2027-01-05' }).ok).toBe(true);
+    expect(read({ sentOn: '2027-01-06' })).toEqual({
+      ok: false,
+      problems: { sentOn: 'This date is in the future.' },
+    });
+    // All that is missing is said at once.
+    expect(read({ sentOn: '', date: '' })).toEqual({
+      ok: false,
+      problems: {
+        sentOn: 'Enter the date you sent it.',
+        paidWith: 'Choose how you pay it.',
+        date: 'Enter the date you pay it.',
+      },
+    });
+    expect(read({ sentOn: '2026-12-20', date: '2027-01-04' })).toEqual({
+      ok: false,
+      problems: { paidWith: 'Choose how you pay it.' },
+    });
   });
 });
 

@@ -6,12 +6,14 @@ import {
   DepositError,
   parseAddress,
   parseDeduction,
-  parsePaid,
+  parseDue,
+  parseNote,
+  parseSending,
   type DeductionProblems,
-  type PaidProblems,
+  type SendingProblems,
 } from '@/lib/deposits/core';
 import { loadDeposit, type DepositView } from '@/lib/deposits/load';
-import { tellStatement } from '@/lib/deposits/news';
+import { emailStatement, tellStatement, type StatementMails } from '@/lib/deposits/news';
 import { reopenStatement, sendStatement } from '@/lib/deposits/send';
 import { changeDraft, GONE, removeDeduction, saveDeduction, sayWhere } from '@/lib/deposits/store';
 import { parseAmount } from '@/lib/ledger/payment-input';
@@ -91,6 +93,18 @@ export async function saveOwnAddressAction(leaseId: string, address: string): Pr
   );
 }
 
+/** A few words of the landlord's own, in the letter and the email. */
+export async function saveNoteAction(leaseId: string, note: string): Promise<Answer> {
+  const { person } = await landlord();
+  return saved(async () => changeDraft(person, String(leaseId), { note: parseNote(note) }));
+}
+
+/** By when it has to be back. Without a day, their lease and the law say it. */
+export async function saveDueAction(leaseId: string, day: string): Promise<Answer> {
+  const { person } = await landlord();
+  return saved(async () => changeDraft(person, String(leaseId), { dueOn: parseDue(day) }));
+}
+
 /** Where the letter goes. Both sides can say that. */
 export async function saveForwardingAction(leaseId: string, address: string): Promise<Answer> {
   const session = await requireRole('MANAGER', 'HELPER', 'TENANT');
@@ -104,25 +118,38 @@ export async function sendStatementAction(
   leaseId: string,
   seen: string,
   form: FormData,
-): Promise<{ saved: true } | Refused<PaidProblems>> {
+): Promise<{ saved: true } | Refused<SendingProblems>> {
   const { session, person } = await landlord();
-  const paid = form.has('date') ? parsePaid(form, new Date()) : null;
-  if (paid && !paid.ok) return { problems: paid.problems };
+  const sending = parseSending(form, new Date());
+  if (!sending.ok) return { problems: sending.problems };
+  const { email, paid, sentOn } = sending.data;
   try {
-    const { returnId } = await sendStatement(person, String(leaseId), {
-      seen: String(seen),
-      paid: paid && paid.data,
-    });
+    const said = { seen: String(seen), paid, sentOn };
+    const { returnId } = await sendStatement(person, String(leaseId), said);
     try {
-      const channel = await sessionChannel(session);
-      if (channel.mode !== 'off') await tellStatement(session, returnId, channel);
+      const channel = email ? await sessionChannel(session) : null;
+      if (channel && channel.mode !== 'off') await tellStatement(session, returnId, channel);
     } catch (error) {
       // It is sent all the same, and its page says who still has to get it.
       console.error('The emails about a deposit failed', error);
     }
     return { saved: true };
   } catch (error) {
-    if (error instanceof DepositError) return { problems: {}, message: error.message };
+    if (!(error instanceof DepositError)) throw error;
+    const { field, message } = error;
+    return field ? { problems: { [field]: message } } : { problems: {}, message };
+  }
+}
+
+/** Emails a statement that was sent before to everybody who can get it that way. */
+export async function emailStatementAction(
+  leaseId: string,
+): Promise<StatementMails | { message: string }> {
+  const { session } = await landlord();
+  try {
+    return await emailStatement(session, String(leaseId), await sessionChannel(session));
+  } catch (error) {
+    if (error instanceof DepositError) return { message: error.message };
     throw error;
   }
 }

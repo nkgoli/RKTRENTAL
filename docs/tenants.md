@@ -123,9 +123,10 @@ back. **Home** leads there around both days, and **Your lease** at any time.
   your deposit and the letter about it go.
 - After you left, your manager sends a statement: what was held, any rent that
   was open, what was taken off and why, with the receipts, and what goes back to
-  you, how and when. You get it by email, and **Letter** keeps it as a PDF.
-- If something in it is wrong, answer the email. Your manager can reopen the
-  statement and send a new one.
+  you, how and when. You get it by email or on paper, and **Letter** keeps it
+  as a PDF.
+- If something in it is wrong, answer the email or write a message. Your manager
+  can reopen the statement and send a new one.
 
 ## Repairs (`/repairs`)
 

@@ -5,9 +5,8 @@ import { useState } from 'react';
 import type { TenantDeposit as View } from '@/lib/deposits/load';
 import { useAct } from '../look/act';
 import { cx } from '../ui/cx';
-import { LocalTime } from '../lease-document/LocalTime';
 import { saveForwardingAction } from './actions';
-import { Fact, Paid, Where } from './Deposit';
+import { Fact, Paid, WentOut, Where } from './Deposit';
 import styles from './deposit.module.css';
 import { Sheet } from './Sheet';
 
@@ -26,7 +25,7 @@ export function TenantDeposit({ view }: { view: View }) {
           {sent && (
             <dl>
               <Fact name="Sent">
-                <LocalTime value={sent.on} dateOnly />
+                <WentOut sent={sent} />
               </Fact>
               <Paid statement={sent.statement} />
             </dl>
@@ -43,6 +42,12 @@ export function TenantDeposit({ view }: { view: View }) {
             save={(text) => act(() => saveForwardingAction(leaseId, text), done)}
             cancel={typing ? done : undefined}
           />
+          {sent?.statement.note && (
+            <div className={styles.where}>
+              <h2>Note</h2>
+              <p>{sent.statement.note}</p>
+            </div>
+          )}
           {sent?.letter && (
             <a
               className="btn btn-secondary"

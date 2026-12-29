@@ -466,15 +466,18 @@ describe('a tenant’s home', () => {
   });
 
   it('asks where the deposit should go once the end is near, and says what became of it', async () => {
-    const seen = async (deposit: { address?: string; back?: number; short?: number } | null) => {
-      const { back = 0, short = 0 } = deposit ?? {};
+    type Known = { address?: string; back?: number; short?: number; day?: string };
+    const seen = async (deposit: Known | null) => {
+      const { back = 0, short = 0, day: sentOn = null } = deposit ?? {};
       const on = new Date(day('2026-11-02')).toISOString();
       loaders.deposit.mockResolvedValue(
         deposit && {
           leaseId: 'lease-1',
           home: 'Live House 7',
           sent:
-            'back' in deposit ? { on, statement: { back, short }, files: {}, letter: 'x' } : null,
+            'back' in deposit
+              ? { on, day: sentOn, statement: { back, short }, files: {}, letter: 'x' }
+              : null,
           address: deposit.address ?? null,
         },
       );
@@ -498,6 +501,8 @@ describe('a tenant’s home', () => {
       'DepositOpen$150 still owedNovember 2',
     );
     expect((await seen({ back: 0 }))[0]).toBe('DepositOpenSettledNovember 2');
+    // It went out before it was written down.
+    expect((await seen({ back: 0, day: '2026-10-20' }))[0]).toBe('DepositOpenSettledOctober 20');
   });
 });
 

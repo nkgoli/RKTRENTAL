@@ -196,7 +196,12 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - A yes to a new lease can be changed to a no, and either can be undone so that the tenants answer again. Only a no could be changed.
 - An offer made in person can be written down without an email.
 - What the tenants say to an offer stays in view while the next lease is a draft. A no that came in then wasn’t shown.
-- New migrations `20261228180000_undo_endings`, `20261229000000_rent_steps`, `20261230000000_people_on_a_lease`, `20261231000000_payouts_by_hand`, `20261231120000_refunds_by_hand`, `20270101000000_charges_by_hand`, `20270101120000_files_by_hand`, `20270102000000_payments_by_lease`, `20270103000000_repairs_by_hand`, `20270104000000_people_by_hand`, `20270105000000_applications_by_hand`, `20270106000000_own_email`, `20270107000000_reminders_again` and `20270108000000_offers_withdrawn`.
+- The day a deposit has to be back by can be changed under **Return by** on its statement. Today, Homes and the reminder go by it. It always came from the lease or the state.
+- A deposit statement that they have on paper, or have had for a while, can be written down without an email and with the day it went out. It says to both sides when it was recorded. One was always emailed, and had the day it was entered.
+- **Email again** sends a deposit statement once more, for example when an address was wrong. It had to be reopened and sent anew.
+- A deposit statement can have a **Note** of yours. It stands in the letter and in the email.
+- A deposit statement can be reopened when somebody has begun with the one for their next lease: the two become one. It was refused.
+- New migrations `20261228180000_undo_endings`, `20261229000000_rent_steps`, `20261230000000_people_on_a_lease`, `20261231000000_payouts_by_hand`, `20261231120000_refunds_by_hand`, `20270101000000_charges_by_hand`, `20270101120000_files_by_hand`, `20270102000000_payments_by_lease`, `20270103000000_repairs_by_hand`, `20270104000000_people_by_hand`, `20270105000000_applications_by_hand`, `20270106000000_own_email`, `20270107000000_reminders_again`, `20270108000000_offers_withdrawn` and `20270109000000_deposits_by_hand`.
 
 ### Tenants who have a lease already
 

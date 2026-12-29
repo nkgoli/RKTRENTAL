@@ -10,7 +10,10 @@ const actions = vi.hoisted(() => ({
   saveAmountAction: vi.fn(),
   saveOwnAddressAction: vi.fn(),
   saveForwardingAction: vi.fn(),
+  saveNoteAction: vi.fn(),
+  saveDueAction: vi.fn(),
   sendStatementAction: vi.fn(),
+  emailStatementAction: vi.fn(),
   reopenStatementAction: vi.fn(),
 }));
 const server = vi.hoisted(() => ({
@@ -72,6 +75,7 @@ const statement = (over: Partial<Statement> = {}): Statement => ({
   paid: null,
   ...over,
 });
+const usual = { on: '2027-01-30', within: '30 days' };
 const view = (over: Partial<DepositView> = {}): DepositView => ({
   leaseId: 'lease-1',
   statement: statement(),
@@ -85,7 +89,7 @@ const view = (over: Partial<DepositView> = {}): DepositView => ({
   ],
   seen: 'seen-1',
   over: true,
-  due: { on: '2027-01-30', within: '30 days', past: false },
+  due: { on: '2027-01-30', past: false, usual },
   typed: false,
   interestCents: 0,
   told: null,
@@ -93,12 +97,13 @@ const view = (over: Partial<DepositView> = {}): DepositView => ({
     { name: 'Alex Rivera', problem: null },
     { name: 'Sam Reed', problem: null },
   ],
+  canEmail: false,
   letter: null,
   problem: null,
   sent: null,
   ...over,
 });
-const sent = { by: 'Jordan Mills', on: '2027-01-04T15:00:00.000Z', letter: 'letter-1' };
+const sent = { by: 'Jordan Mills', on: '2027-01-04T15:00:00.000Z', day: null, letter: 'letter-1' };
 const byCheck = { with: 'CHECK' as const, checkNumber: '1042', on: '2027-01-04' };
 
 /** Shows a statement; what the server says from then on is `next`. */
@@ -126,6 +131,7 @@ const facts = () => rows('Statement');
 const total = () => document.querySelector<HTMLElement>('p[data-mark]')!;
 const dialog = (name: string) => screen.findByRole('dialog', { name });
 const sending = () => dialog('Send the statement?');
+const lines = (inside: Element) => [...inside.querySelectorAll('dl > div')].map(words);
 const send = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Send' });
 
 beforeEach(() => {
@@ -158,7 +164,7 @@ describe('a statement that is put together', () => {
       'New key−$5.00',
     ]);
     expect([words(total()), total().dataset.mark]).toEqual(['To return$665.00', 'soon']);
-    expect(facts()).toEqual(['Return byJan 30, 202730 days']);
+    expect(facts()).toEqual(['Return byJan 30, 202730 days · Edit']);
     const at = (name: string) => screen.getByRole('link', { name }).getAttribute('href');
     expect(at('Glazier.pdf')).toBe('/api/files/f1/preview');
     expect(at('Ledger')).toBe('/leases/lease-1/ledger');
@@ -177,8 +183,49 @@ describe('a statement that is put together', () => {
     show();
     expect(day()).toBe('');
     cleanup();
-    show({ due: { on: '2027-01-30', within: '30 days', past: true } });
+    show({ due: { on: '2027-01-30', past: true, usual } });
     expect(day()).toMatch(/wrong/);
+  });
+
+  it('can have another day to go back by', async () => {
+    const next = show();
+    await pressButton('Edit: Return by');
+    const field = () => screen.getByLabelText<HTMLInputElement>('Return by');
+    expect([field().type, field().value]).toEqual(['date', '2027-01-30']);
+    expect(document.activeElement).toBe(field());
+    // What their lease or the law says stays in view.
+    expect(screen.getByText('30 days: Jan 30, 2027')).toBeTruthy();
+    fireEvent.change(field(), { target: { value: '2027-02-15' } });
+    next({ due: { on: '2027-02-15', past: false, usual } });
+    await pressButton('Save');
+    expect(actions.saveDueAction).toHaveBeenCalledWith('lease-1', '2027-02-15');
+    await waitFor(() =>
+      expect(facts()).toEqual(['Return byFeb 15, 2027Instead of Jan 30, 2027 · Edit']),
+    );
+    await pressButton('Edit: Return by');
+    fireEvent.keyDown(field(), { key: 'Escape' });
+    expect(facts()).toHaveLength(1);
+    // Without a day it is the usual one again.
+    await pressButton('Edit: Return by');
+    fireEvent.change(field(), { target: { value: '' } });
+    await pressButton('Save');
+    expect(actions.saveDueAction).toHaveBeenLastCalledWith('lease-1', '');
+  });
+
+  it('gets a day to go back by where neither the lease nor the law has one', async () => {
+    const next = show({ due: { on: null, past: false, usual: null } });
+    expect(facts()).toEqual(['Return byAdd']);
+    await pressButton('Add: Return by');
+    const field = screen.getByLabelText<HTMLInputElement>('Return by');
+    expect(field.value).toBe('');
+    expect(words(field.closest('form')!)).toBe('Return byCancelSave');
+    fireEvent.change(field, { target: { value: '2027-02-15' } });
+    actions.saveDueAction.mockResolvedValueOnce({ message: 'This is before they moved out.' });
+    await pressButton('Save');
+    expect(await screen.findByText('This is before they moved out.')).toBeTruthy();
+    next({ due: { on: '2027-02-15', past: false, usual: null } });
+    await pressButton('Save');
+    await waitFor(() => expect(facts()).toEqual(['Return byFeb 15, 2027Edit']));
   });
 
   it('says why it can’t be sent yet', () => {
@@ -286,6 +333,25 @@ describe('a statement that is put together', () => {
     await waitFor(() => expect(send().disabled).toBe(false));
     expect(screen.queryByText('Add your address first.')).toBeNull();
   });
+
+  it('takes a note of the landlord’s own', async () => {
+    const next = show();
+    await pressButton('Add: Note');
+    const field = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Note' });
+    expect([field.rows, field.maxLength]).toEqual([4, 1000]);
+    const note = 'Check 1042 is for Alex.\nCheck 1043 is for Sam.';
+    fireEvent.change(field, { target: { value: note } });
+    next({ statement: statement({ note }) });
+    await pressButton('Save');
+    expect(actions.saveNoteAction).toHaveBeenCalledWith('lease-1', note);
+    const edit = await screen.findByRole('button', { name: 'Edit: Note' });
+    const box = edit.closest('div')!.parentElement!;
+    expect(words(box)).toBe('NoteEditCheck 1042 is for Alex. Check 1043 is for Sam.');
+    // It is no address.
+    expect(box.querySelector('address')).toBeNull();
+    await pressButton('Edit: Note');
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Note' }).value).toBe(note);
+  });
 });
 
 describe('a deduction', () => {
@@ -380,12 +446,14 @@ describe('sending it', () => {
     const next = show({ letter: { how: 'By mail', to: ['Sam Reed'] } });
     await pressButton('Send');
     const inside = await sending();
-    expect([...inside.querySelectorAll('dl > div')].map(words)).toEqual([
-      'To return$665.00',
-      'By emailAlex Rivera, Sam Reed',
-      'By mailSam Reed',
+    expect(lines(inside)).toEqual(['To return$665.00', 'By mailSam Reed']);
+    const tick = within(inside).getByRole<HTMLInputElement>('checkbox');
+    expect([tick.checked, words(tick.closest('label')!)]).toEqual([
+      ...[true, 'Email Alex Rivera and Sam Reed'],
     ]);
-    const today = within(inside).getByLabelText<HTMLInputElement>('Date');
+    // It goes out now, so there is no day to ask for.
+    expect(within(inside).queryByLabelText('Sent on')).toBeNull();
+    const today = within(inside).getByLabelText<HTMLInputElement>('Paid on');
     expect([today.value, today.max]).toEqual(['2027-01-04', '2027-01-04']);
     expect(within(inside).queryByLabelText('Check number')).toBeNull();
     // Without a choice nothing is sent, and it says what is missing.
@@ -405,9 +473,70 @@ describe('sending it', () => {
     expect([leaseId, seen, Object.fromEntries(form)]).toEqual([
       'lease-1',
       'seen-1',
-      { paidWith: 'CHECK', date: '2027-01-04', checkNumber: '1042' },
+      { email: 'on', paidWith: 'CHECK', date: '2027-01-04', checkNumber: '1042' },
     ]);
     await waitFor(() => expect(words(total())).toBe('Returned$665.00'));
+  });
+
+  it('only writes it down when nobody is to get an email', async () => {
+    const next = show();
+    await pressButton('Send');
+    const inside = await sending();
+    const field = (label: string) => within(inside).getByLabelText<HTMLInputElement>(label);
+    await userEvent.click(within(inside).getByRole('checkbox'));
+    // They have to get the letter then.
+    expect(lines(inside)).toEqual(['To return$665.00', 'By mailAlex Rivera, Sam Reed']);
+    expect([field('Sent on').value, field('Sent on').max]).toEqual(['2027-01-04', '2027-01-04']);
+    // Unless they have had it for a while. It was paid then, too, until somebody says otherwise.
+    fireEvent.change(field('Sent on'), { target: { value: '2026-12-20' } });
+    expect(lines(inside)).toEqual(['To return$665.00']);
+    expect(field('Paid on').value).toBe('2026-12-20');
+    await userEvent.click(within(inside).getByRole('checkbox'));
+    expect(within(inside).queryByLabelText('Sent on')).toBeNull();
+    expect(field('Paid on').value).toBe('2027-01-04');
+    await userEvent.click(within(inside).getByRole('checkbox'));
+    fireEvent.change(field('Paid on'), { target: { value: '2026-12-22' } });
+    fireEvent.change(field('Sent on'), { target: { value: '2025-12-21' } });
+    expect(field('Paid on').value).toBe('2026-12-22');
+    await userEvent.click(within(inside).getByRole('radio', { name: 'Cash' }));
+    actions.sendStatementAction.mockResolvedValueOnce({
+      problems: { sentOn: 'This is before they moved in.' },
+    });
+    await pressButton('Mark as sent', inside);
+    const problem = await within(inside).findByText('This is before they moved in.');
+    expect(problem.closest('.field')!.contains(field('Sent on'))).toBe(true);
+    expect(actions.loadDepositAction).not.toHaveBeenCalled();
+    fireEvent.change(field('Sent on'), { target: { value: '2026-12-21' } });
+    next({ sent: { ...sent, day: '2026-12-21' }, statement: statement({ paid: byCheck }) });
+    const saved = Promise.withResolvers<{ saved: true }>();
+    actions.sendStatementAction.mockReturnValueOnce(saved.promise);
+    await pressButton('Mark as sent', inside);
+    const busy = await within(inside).findByRole<HTMLButtonElement>('button', { name: 'Saving…' });
+    expect(busy.disabled).toBe(true);
+    saved.resolve({ saved: true });
+    expect(await screen.findByText('Statement marked as sent')).toBeTruthy();
+    expect(Object.fromEntries(actions.sendStatementAction.mock.lastCall![2])).toEqual({
+      ...{ sentOn: '2026-12-21', paidWith: 'CASH', date: '2026-12-22' },
+    });
+    await waitFor(() =>
+      expect(facts()[0]).toBe('SentDec 21, 2026Recorded Jan 4, 2027Jordan Mills'),
+    );
+  });
+
+  it('asks for the day at once where nobody can be emailed', async () => {
+    show({ byEmail: [], letter: { how: 'Certified mail', to: ['Alex Rivera', 'Sam Reed'] } });
+    await pressButton('Send');
+    const inside = await sending();
+    expect(within(inside).queryByRole('checkbox')).toBeNull();
+    expect(lines(inside)[1]).toBe('Certified mailAlex Rivera, Sam Reed');
+    expect(within(inside).getByLabelText<HTMLInputElement>('Sent on').value).toBe('2027-01-04');
+    await userEvent.click(within(inside).getByRole('radio', { name: 'Cash' }));
+    await pressButton('Mark as sent', inside);
+    await waitFor(() => expect(actions.sendStatementAction).toHaveBeenCalled());
+    // The day it is written down on needs no words.
+    expect(Object.fromEntries(actions.sendStatementAction.mock.lastCall![2])).toEqual({
+      ...{ paidWith: 'CASH', date: '2027-01-04' },
+    });
   });
 
   it('asks for no payment when nothing goes back', async () => {
@@ -418,7 +547,7 @@ describe('sending it', () => {
     expect(within(inside).queryByRole('radiogroup')).toBeNull();
     await pressButton('Send', inside);
     await waitFor(() => expect(actions.sendStatementAction).toHaveBeenCalled());
-    expect([...actions.sendStatementAction.mock.lastCall![2].keys()]).toEqual([]);
+    expect([...actions.sendStatementAction.mock.lastCall![2].keys()]).toEqual(['email']);
   });
 
   it('shows what changed in the meantime before it can be tried again', async () => {
@@ -465,6 +594,58 @@ describe('a statement that was sent', () => {
     const letter = screen.getByRole('link', { name: 'Print letter' });
     expect(letter.getAttribute('href')).toBe('/api/files/letter-1/preview');
     expect(screen.getByRole('heading', { name: 'Sent to' })).toBeTruthy();
+  });
+
+  it('keeps the note that went with it', () => {
+    show({ sent, statement: statement({ note: 'Thank you.' }) });
+    expect(words(screen.getByRole('heading', { name: 'Note' }).closest('div')!)).toBe('Note');
+    expect(screen.getByText('Thank you.')).toBeTruthy();
+    cleanup();
+    show({ sent });
+    expect(screen.queryByRole('heading', { name: 'Note' })).toBeNull();
+  });
+
+  it('can be emailed again, or for the first time', async () => {
+    const failed = { name: 'Alex Rivera', problem: 'The email to Alex Rivera failed.' };
+    const next = show({ sent, canEmail: true, byEmail: [failed] });
+    actions.emailStatementAction.mockResolvedValue({
+      ...{ sent: ['Alex Rivera'], test: false, problems: ['The email to Sam Reed failed.'] },
+    });
+    next({ byEmail: [{ name: 'Alex Rivera', problem: null }] });
+    await pressButton('Email again');
+    expect(actions.emailStatementAction).toHaveBeenCalledWith('lease-1');
+    expect(await screen.findByText('Email sent')).toBeTruthy();
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'The email to Sam Reed failed.',
+    );
+    await waitFor(() => expect(facts().at(-1)).toBe('By emailAlex Rivera'));
+    cleanup();
+
+    show({ sent, canEmail: true, byEmail: [] });
+    actions.emailStatementAction.mockResolvedValue({
+      ...{ sent: ['Alex Rivera'], test: true, problems: [] },
+    });
+    await pressButton('Email');
+    expect(await screen.findByText('Email recorded, not sent')).toBeTruthy();
+    cleanup();
+
+    show({ sent, canEmail: true, byEmail: [failed] });
+    const mails = Promise.withResolvers<{ sent: string[]; test: boolean; problems: string[] }>();
+    actions.emailStatementAction.mockReturnValueOnce(mails.promise);
+    await pressButton('Email again');
+    const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Email again' });
+    await waitFor(() => expect(button.disabled).toBe(true));
+    mails.resolve({ sent: [], test: false, problems: ['Just sent. Try again in a minute.'] });
+    expect(await screen.findByText('Just sent. Try again in a minute.')).toBeTruthy();
+    expect(screen.queryByText('Email sent')).toBeNull();
+    await waitFor(() => expect(button.disabled).toBe(false));
+    cleanup();
+
+    show({ sent, canEmail: true });
+    actions.emailStatementAction.mockResolvedValue({ message: 'Email isn’t set up.' });
+    await pressButton('Email again');
+    expect(await screen.findByText('Email isn’t set up.')).toBeTruthy();
+    expect(screen.queryByText('Email sent')).toBeNull();
   });
 
   it('has its letter at hand when nobody needs it on paper', () => {
@@ -529,6 +710,7 @@ describe('what the tenants see', () => {
       address: '14 Elm St',
       sent: {
         on: sent.on,
+        day: null,
         statement: statement({ paid: byCheck }),
         files: { d1: [{ id: 'f1', name: 'Glazier.pdf' }], d2: [] },
         letter: 'letter-1',
@@ -538,9 +720,26 @@ describe('what the tenants see', () => {
     expect(words(total())).toBe('Returned$665.00');
     expect(facts()).toEqual(['SentJan 4, 2027', 'ReturnedCheck 1042Jan 4, 2027']);
     expect(screen.queryAllByRole('button')).toEqual([]);
+    expect(screen.queryByRole('heading', { name: 'Note' })).toBeNull();
     expect(screen.getByRole('link', { name: 'Letter' }).getAttribute('href')).toBe(
       '/api/files/letter-1/preview',
     );
+  });
+
+  it('says when it was written down, and what the landlord added', () => {
+    const { on, letter } = sent;
+    tenants({
+      sent: {
+        on,
+        letter,
+        day: '2026-12-20',
+        statement: statement({ note: 'Thank you.' }),
+        files: {},
+      },
+    });
+    expect(facts()).toEqual(['SentDec 20, 2026Recorded Jan 4, 2027']);
+    const note = screen.getByRole('heading', { name: 'Note' }).parentElement!;
+    expect(words(note)).toBe('NoteThank you.');
   });
 });
 

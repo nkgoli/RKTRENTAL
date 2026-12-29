@@ -327,7 +327,7 @@ describe('emails about a deposit', () => {
     depositMail({
       ...{ ...reader, origin: 'https://rentals.example', path: '/deposit?lease=l1' },
       ...{ back: '$1,670.00', short: null, lines, paid: 'Check 1042, January 4, 2027' },
-      ...{ words: null, ...over },
+      ...{ said: null, words: null, ...over },
     });
 
   it('have the whole statement in them', () => {
@@ -357,6 +357,10 @@ describe('emails about a deposit', () => {
       mark: 'late',
     });
     expect(short.facts!.at(-1)).toEqual({ label: 'Still owed', value: '$150.00' });
+    // What the landlord adds comes before the law, line by line.
+    expect(told({ said: 'Thank you.\nJordan', words: 'You must respond.' }).text).toEqual([
+      ...['Harbor Homes returned $1,670.00 to you.', 'Thank you.', 'Jordan', 'You must respond.'],
+    ]);
     expect(told({ back: null, paid: null })).toMatchObject({
       text: ['Your deposit is settled. Nothing more is owed on either side.'],
       facts: [{ label: 'Home', value: 'Maple Court 4B' }, ...lines],

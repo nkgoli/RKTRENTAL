@@ -3,13 +3,15 @@
 import { Field, Input, Textarea } from '../ui';
 import look from './look.module.css';
 
-/** A few words or an amount, typed in the place where they stand. */
+/** A few words, an amount or a day, typed in the place where they stand. */
 export function Words({
   label,
+  hint,
   value,
   lines = 1,
   maxLength,
   amount = false,
+  day = false,
   required = true,
   className,
   pending,
@@ -17,11 +19,13 @@ export function Words({
   cancel,
 }: {
   label: string;
+  hint?: string;
   value?: string;
   /** How many it shows. With one there can't be more. */
   lines?: number;
   maxLength?: number;
   amount?: boolean;
+  day?: boolean;
   required?: boolean;
   className?: string;
   pending: boolean;
@@ -47,11 +51,16 @@ export function Words({
         if (event.key === 'Escape') cancel?.();
       }}
     >
-      <Field label={label}>
+      <Field label={label} hint={hint}>
         {lines > 1 ? (
           <Textarea {...field} rows={lines} />
         ) : (
-          <Input {...field} autoComplete="off" inputMode={amount ? 'decimal' : undefined} />
+          <Input
+            {...field}
+            type={day ? 'date' : undefined}
+            autoComplete="off"
+            inputMode={amount ? 'decimal' : undefined}
+          />
         )}
       </Field>
       <div className={look.end}>

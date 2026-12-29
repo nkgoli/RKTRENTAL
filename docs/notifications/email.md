@@ -23,7 +23,7 @@ What the app emails, how to turn it on, and what to do when an email doesn't arr
 | New repair     | Whoever does repairs                             | A tenant reports one                                                                   |
 | Repair comment | Whoever does repairs, or the tenant              | Somebody writes a comment on a repair                                                  |
 | Condition      | Leasing and repairs, or the tenants with a login | The other side confirms how a home was at a move-in or move-out                        |
-| Deposit        | Every tenant on the lease                        | **Send** on their deposit statement                                                    |
+| Deposit        | Every tenant on the lease                        | **Send** on their deposit statement, unless **Email** is off there; **Email again**    |
 | Deposit due    | Whoever keeps the books                          | A week before the last day to return a deposit                                         |
 | House rule     | Every tenant it counts for                       | It is added, changed or removed, unless **Email tenants** is off there                 |
 | Test           | The manager who asks for it                      | **Send test email** in Integrations                                                    |
@@ -41,9 +41,9 @@ What the app emails, how to turn it on, and what to do when an email doesn't arr
 - What somebody writes in one go comes in one email: it waits until they have been quiet for a minute, five minutes at the longest. A new repair doesn't wait, day or night. One that couldn't be sent is tried again every hour for three days.
 - A comment on a repair that is put right or deleted within that minute is emailed as it is then, or not at all. After that, nobody is emailed about it again.
 - Files that came with a message are named in its email and opened in the app.
-- A deposit statement isn't emailed to tenants who turned **Email notices** off. They, and whoever else no email reached, are named on its page, and **Print letter** is there for them.
+- A deposit statement isn't emailed to tenants who turned **Email notices** off. They, and whoever else no email reached, are named on its page, and **Print letter** is there for them. They have one already that went out before it was written down, so its page names nobody.
 - An email about a house rule waits a minute, so it can still be undone. Nobody hears twice what they know, and whoever signed a lease in the app after the rule was there has read it. Tenants who turned **Email notices** off aren't emailed either: the page names them, and **Print** is there for them.
-- The reminder about a deposit goes out once, by itself, within the hours below. If it can't get out, it is tried again every hour until the last day.
+- The reminder about a deposit goes out once, by itself, within the hours below. If it can't get out, it is tried again every hour until the last day. When somebody changes that day, it goes out once for the new one.
 
 ## Emails that go out by themselves
 

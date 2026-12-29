@@ -284,12 +284,20 @@ Labels (`Badge`) follow them: `success` is green, `info` blue, `danger` red, `wa
   `core.ts`), over all leases of the stay. Rent that was paid ahead is held as well.
 - **The last day** is that of the signed lease, or of the state's law (`law.ts`, which reads the same
   table as the leases). Some states give more time once something is taken off: then it moves.
+  `DepositReturn.dueOn` is another one that the landlord says. It counts as long as it isn't before the
+  day they left (`deadlineOf`; `usualDeadline` is the day without it), and is news to the team.
 - **Sending** (`send.ts`) goes by what somebody has seen (`seen`): if anything changed since, they look
   again. In one step it draws the letter, marks the payments that were held as given back, enters what
   is kept as a payment and each deduction as a charge, all with `depositReturnId`. **Reopen** undoes just
   that. Until then nothing that was counted can be changed (`isOnStatement`).
+- `sentOn` is the day of one that went out before somebody wrote it down here. The letter, the activity
+  and the line on Homes go by it, and nobody is asked to mail it. `sentAt` stays the moment it was
+  entered, and both sides read it as **Recorded**.
+- They may have a next lease by the time one is reopened. If that has a statement which was sent, it has
+  to be reopened first. If it only has a draft, the draft takes the other one in (`join`).
 - A statement that was sent is kept as it was (`DepositReturn.statement`), whatever is renamed later.
-- `news.ts` emails it, and reminds the landlord; `readers.ts` says who has to get it on paper. What a
+- `news.ts` emails it, once more if somebody asks for that (`emailStatement`), and reminds the landlord.
+  `readers.ts` says who has to get it on paper: whomever none of these emails has reached. What a
   state wants to read in the letter, and how it has to be sent, is in `law.ts`.
 - One sheet shows it to both sides (`src/components/deposit/Sheet.tsx`): `/leases/<lease>/deposit` and
   `/deposit?lease=<lease>`.

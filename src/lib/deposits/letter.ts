@@ -30,6 +30,8 @@ export type Letter = {
   state: string;
   /** The day it is written. */
   on: Date;
+  /** The day it went out, where that was before it was written down here. */
+  sentOn?: Date | null;
   /** What the rooms looked like that something was taken off for. */
   rooms: { name: string; then: Shown[]; now: Shown[] }[];
   receipts: Enclosed[];
@@ -43,7 +45,7 @@ const money = (cents: number) => (cents < 0 ? `–${formatMoney(-cents)}` : form
 const LOUD: Style = { size: 15, leading: 20.5, face: 'bold' };
 const RESULT: Style = { size: 14.5, leading: 20, face: 'bold' };
 
-export async function letterPdf({ state, on, ...given }: Letter): Promise<Uint8Array> {
+export async function letterPdf({ state, on, sentOn, ...given }: Letter): Promise<Uint8Array> {
   const { receipts } = given;
   const { statement, rooms, names } = await printable({
     statement: given.statement,
@@ -72,7 +74,7 @@ export async function letterPdf({ state, on, ...given }: Letter): Promise<Uint8A
   const first = paper.y;
   block(landlord, STYLES.strong);
   const under = paper.y;
-  const date = longDate(on);
+  const date = longDate(sentOn ?? on);
   paper.y = first;
   paper.lines([date], RIGHT - paper.widthOf(date, STYLES.body), STYLES.body);
   paper.y = under;
@@ -136,6 +138,11 @@ export async function letterPdf({ state, on, ...given }: Letter): Promise<Uint8A
   paper.y = top;
   paper.lines([amount], RIGHT - paper.widthOf(amount, RESULT), RESULT);
 
+  if (statement.note) {
+    paper.y -= 18;
+    for (const line of statement.note.split('\n')) paper.text(line);
+  }
+
   // Only a claim on the deposit needs them.
   const { words, loud, sworn } = kept ? demandOf(state) : {};
   if (words) {
@@ -184,7 +191,8 @@ export async function letterPdf({ state, on, ...given }: Letter): Promise<Uint8A
     'Receipts',
     receipts.map((file, index) => ({ ...file, name: names[index] })),
   );
-  paper.foot(`${home}  ·  ${title}`);
+  const recorded = sentOn ? [`Recorded ${longDate(on)}`] : [];
+  paper.foot([home, title, ...recorded].join('  ·  '));
   attach();
   return paper.pdf.save();
 }
@@ -199,7 +207,11 @@ export async function letterOf(
   client: PrismaClient,
   organizationId: string,
   { statement, deposit }: Pick<ReadStatement, 'statement' | 'deposit'>,
-  { now, storage }: { now: Date; storage: Pick<StorageAdapter, 'get'> },
+  {
+    now,
+    storage,
+    sentOn,
+  }: { now: Date; storage: Pick<StorageAdapter, 'get'>; sentOn?: Date | null },
 ): Promise<Uint8Array> {
   const deductions = deposit.row?.deductions ?? [];
   const ids = [...new Set(deductions.flatMap(({ room }) => room?.id ?? []))];
@@ -231,6 +243,7 @@ export async function letterOf(
     statement,
     state: deposit.last.unit.property.state,
     on: now,
+    sentOn,
     rooms: rooms.map(({ name, entries, before }) => ({
       name,
       then: shown(before?.entries ?? []),

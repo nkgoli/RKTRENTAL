@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { Prisma, type PrismaClient } from '@prisma/client';
+import { Prisma, type DepositReturn, type PrismaClient } from '@prisma/client';
 import type { Person } from '@/lib/auth/person';
 import { db } from '@/lib/db/client';
 import {
@@ -20,7 +20,7 @@ import { formatDate } from '@/lib/properties/format';
 import { getStorage } from '@/lib/storage/config';
 import { removeStored } from '@/lib/storage/remove';
 import type { StorageAdapter } from '@/lib/storage/types';
-import { DepositError, isoDay, settlementOf, type Paid, type Statement } from './core';
+import { DepositError, isoDay, settlementOf, type Sending, type Statement } from './core';
 import { letterOf } from './letter';
 import {
   GONE,
@@ -72,25 +72,32 @@ function momentOf({ leases }: Deposit, on: Date, now: Date): Date {
   return new Date(Math.max(day, ...ownTimes));
 }
 
-/** Sends the statement that somebody has looked at (`seen`), and settles the deposit with it. */
+/**
+ * Sends the statement that somebody has looked at (`seen`), and settles the deposit with it. One that
+ * went out on an earlier day is written down with that day.
+ */
 export async function sendStatement(
   person: Person,
   leaseId: string,
-  { seen, paid }: { seen: string; paid: Paid | null },
+  { seen, paid, sentOn = null }: { seen: string } & Pick<Sending, 'paid'> & Partial<Sending>,
   { client = db, now = new Date(), storage = getStorage() }: Files = {},
 ): Promise<{ returnId: string; statement: Statement }> {
   const { organizationId, side, name } = person;
   if (side !== 'LANDLORD') throw new DepositError(GONE);
   const read = check(await readStatement(client, organizationId, leaseId, now), seen);
   if (read.statement.back && !paid) throw new DepositError('Say how you pay it back.');
+  const today = startOfUtcDay(now);
+  const earlier = sentOn && new Date(sentOn) < today ? new Date(sentOn) : null;
   const first = read.deposit.leases[0].startDate;
-  if (paid && new Date(paid.on) < first) throw new DepositError('This is before they moved in.');
+  const early = 'This is before they moved in.';
+  if (earlier && earlier < first) throw new DepositError(early, 'sentOn');
+  if (paid && new Date(paid.on) < first) throw new DepositError(early, 'date');
   const statement: Statement = { ...read.statement, paid: read.statement.back ? paid : null };
   const letter = await letterOf(
     client,
     organizationId,
     { statement, deposit: read.deposit },
-    { now, storage },
+    { now, storage, sentOn: earlier },
   );
   const storageKey = `org/${organizationId}/deposits/${newId()}.pdf`;
   await storage.put(storageKey, letter, 'application/pdf');
@@ -103,7 +110,7 @@ export async function sendStatement(
       const { id } = await openDraft(tx, person, leaseId, now);
       // Nothing can change any more, but something may have since they looked.
       const { deposit } = check(await readStatement(tx, organizationId, leaseId, now), seen);
-      const settledOn = statement.paid ? new Date(statement.paid.on) : startOfUtcDay(now);
+      const settledOn = statement.paid ? new Date(statement.paid.on) : (earlier ?? today);
       await settleLedger(tx, organizationId, id, deposit, {
         settledOn,
         at: momentOf(deposit, settledOn, now),
@@ -115,7 +122,7 @@ export async function sendStatement(
           organizationId,
           leaseId: last.id,
           kind: 'NOTICE',
-          name: `Deposit statement ${formatDate(now)}.pdf`,
+          name: `Deposit statement ${formatDate(earlier ?? now)}.pdf`,
           storageKey,
           mimeType: 'application/pdf',
           sizeBytes: BigInt(letter.byteLength),
@@ -128,6 +135,7 @@ export async function sendStatement(
         data: {
           sentAt: now,
           sentBy: name,
+          sentOn: earlier,
           settledOn,
           statement: statement as unknown as Prisma.InputJsonValue,
           letterId: document.id,
@@ -141,7 +149,7 @@ export async function sendStatement(
           area: 'MONEY',
           actorName: name,
           message: [
-            'Deposit statement sent',
+            `Deposit statement sent${earlier ? ` ${formatDate(earlier)}` : ''}`,
             statement.short
               ? `${formatMoney(statement.short)} still owed`
               : `${formatMoney(statement.back)} returned`,
@@ -241,9 +249,12 @@ export async function reopenStatement(
     const { last, row } = read.deposit;
     await tx.$queryRaw`SELECT 1 FROM "DepositReturn" WHERE "id" = ${row!.id} FOR UPDATE`;
     // What came after it began with nothing held.
-    const later = stay.slice(stay.findIndex(({ id }) => id === last.id) + 1).map(({ id }) => id);
-    if (await tx.depositReturn.count({ where: { organizationId, leaseId: { in: later } } }))
-      throw new DepositError('Their next lease has a deposit statement of its own.');
+    const after = stay.slice(stay.findIndex(({ id }) => id === last.id) + 1).map(({ id }) => id);
+    const later = await tx.depositReturn.findMany({
+      where: { organizationId, leaseId: { in: after } },
+    });
+    if (later.some(({ sentAt }) => sentAt))
+      throw new DepositError('Reopen the statement of their next lease first.');
     const mine = { organizationId, depositReturnId: row!.id };
     const payments = await tx.payment.findMany({ where: mine, orderBy: { id: 'asc' } });
     const again = { status: 'SUCCEEDED', refundedAt: null, depositReturnId: null } as const;
@@ -267,17 +278,53 @@ export async function reopenStatement(
     }
     await tx.charge.deleteMany({ where: { ...mine, kind: { not: 'DEPOSIT' } } });
     await tx.charge.updateMany({ where: mine, data: { depositReturnId: null } });
-    await tx.depositReturn.update({
-      where: { id: row!.id },
-      data: {
-        ...{ sentAt: null, sentBy: null, settledOn: null, letterId: null },
-        ...{ statement: Prisma.DbNull, paidWith: null, checkNumber: null },
-      },
-    });
+    const next = after.flatMap((id) => later.find(({ leaseId }) => leaseId === id) ?? []).at(-1);
+    if (next) await join(tx, organizationId, row!, next);
+    else
+      await tx.depositReturn.update({
+        where: { id: row!.id },
+        data: {
+          ...{ sentAt: null, sentBy: null, sentOn: null, settledOn: null, letterId: null },
+          ...{ statement: Prisma.DbNull, paidWith: null, checkNumber: null },
+        },
+      });
     await recordLeaseEvents(tx, organizationId, last.id, [
       { kind: 'NOTE', area: 'MONEY', actorName: name, message: 'Deposit statement reopened' },
     ]);
   }, ONE_AT_A_TIME);
+}
+
+type Money = { toString(): string } | null;
+/** Two amounts that somebody typed. Without any there is none. */
+const both = (one: Money, other: Money) =>
+  one || other ? centsToDecimal(toCents(one ?? '0') + toCents(other ?? '0')) : null;
+
+/**
+ * They went on with another lease, and somebody has begun with its statement. The one that is taken
+ * back becomes a part of it: all of the money is held for the same people again.
+ */
+async function join(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  from: DepositReturn,
+  into: DepositReturn,
+): Promise<void> {
+  await tx.depositDeduction.updateMany({
+    where: { organizationId, returnId: from.id },
+    data: { returnId: into.id },
+  });
+  const { sendTo, sendToBy, sendToOn } = into.sendTo ? into : from;
+  await tx.depositReturn.update({
+    where: { id: into.id },
+    data: {
+      held: both(from.held, into.held),
+      interest: both(from.interest, into.interest),
+      note: [from.note, into.note].filter(Boolean).join('\n') || null,
+      replyTo: into.replyTo ?? from.replyTo,
+      ...{ sendTo, sendToBy, sendToOn },
+    },
+  });
+  await tx.depositReturn.delete({ where: { id: from.id } });
 }
 
 /** The statement as a letter before it is sent. */

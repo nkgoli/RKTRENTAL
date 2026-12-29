@@ -7,6 +7,7 @@ import { ensureRentCharges } from '../../src/lib/ledger';
 import { addMonths, monthKey } from '../../src/lib/ledger/core';
 import { office, PASSWORD } from '../homes/office';
 import { fits, seen, signInTo } from '../lease-create/editor';
+import { inputDate, shortDate } from '../support/sample-lease';
 
 /** What becomes of a deposit. The landlord is at a computer, the tenant has a phone. */
 const db = connect();
@@ -14,6 +15,7 @@ test.afterAll(() => db.$disconnect());
 test.use({ viewport: { width: 1440, height: 900 } });
 
 const first = (away: number) => new Date(`${addMonths(monthKey(new Date()), away)}-01`);
+const inDays = (days: number) => new Date(Date.now() + days * 86_400_000);
 /** Has lived in 3C since the fourth month before this one, for $900. This month is not paid yet. */
 async function stay(
   { organizationId, propertyId }: { organizationId: string; propertyId: string },
@@ -93,6 +95,12 @@ async function opens(page: Page, name: string) {
   expect([answer.status(), answer.headers()['content-type']]).toEqual([200, 'application/pdf']);
   expect((await answer.body()).subarray(0, 5).toString()).toBe('%PDF-');
 }
+/** On a phone a message lies over what comes next. */
+async function dismiss(page: Page, words: string) {
+  const message = page.getByRole('status').filter({ hasText: words });
+  await message.getByRole('button', { name: 'Dismiss' }).click();
+  await expect(message).toHaveCount(0);
+}
 /** As a person sees it, and as an accessibility check does. */
 async function check(page: Page) {
   await seen(page);
@@ -121,11 +129,28 @@ test('a deposit goes back after somebody has left', async ({ page, browser }) =>
   // What is taken off it, with the receipt.
   const send = page.getByRole('button', { name: 'Send', exact: true });
   await address(page, 'Add: Your address', 'Your address', '500 Congress Ave\nAustin TX 78701');
+  await address(page, 'Add: Note', 'Note', 'The second key is still missing.');
   await deduct(page, 'Broken blind', '137.50', 'blind.jpg');
   await total(page, 'To return', '$762.50');
   await expect(part(page, 'Deductions').getByRole('link', { name: 'blind.jpg' })).toBeVisible();
   await expect(send).toBeEnabled();
+
+  // Texas gives 30 days. They have agreed on another one, and go back to that after all.
+  const side = part(page, 'Statement');
+  const by = side.getByRole('definition');
+  await expect(by).toHaveText(`${shortDate(inDays(30))}30 days · Edit`);
+  const until = async (day: string) => {
+    await side.getByRole('button', { name: 'Edit: Return by' }).click();
+    await side.getByLabel('Return by').fill(day);
+    await check(page);
+    await side.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(side.getByLabel('Return by', { exact: true })).toHaveCount(0);
+  };
+  await until(inputDate(inDays(45)));
+  await expect(by).toHaveText(`${shortDate(inDays(45))}Instead of ${shortDate(inDays(30))} · Edit`);
   await check(page);
+  await until('');
+  await expect(by).toHaveText(`${shortDate(inDays(30))}30 days · Edit`);
   await opens(page, 'Preview');
 
   // The tenant says where it should go, and learns nothing of the rest yet.
@@ -144,6 +169,7 @@ test('a deposit goes back after somebody has left', async ({ page, browser }) =>
   // The page at the landlord's has not heard of it. Nothing is sent that they haven't seen.
   await send.click();
   const last = page.getByRole('dialog', { name: 'Send the statement?' });
+  await expect(last.getByRole('checkbox', { name: 'Email Nora Quinn' })).toBeChecked();
   await last.getByText('Check', { exact: true }).click();
   await last.getByLabel('Check number').fill('1042');
   await check(page);
@@ -155,7 +181,6 @@ test('a deposit goes back after somebody has left', async ({ page, browser }) =>
   await last.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(page.getByText('Statement sent')).toBeVisible();
   await total(page, 'Returned', '$762.50');
-  const side = part(page, 'Statement');
   await expect(side.getByRole('term')).toHaveText(['Sent', 'Returned', 'By email']);
   await expect(side.getByText('Check 1042')).toBeVisible();
   await expect(side.getByText('Nora Quinn', { exact: true })).toBeVisible();
@@ -163,15 +188,27 @@ test('a deposit goes back after somebody has left', async ({ page, browser }) =>
   await expect(page.getByRole('button', { name: /^(Add|Edit|Broken blind)/ })).toHaveCount(1);
   await opens(page, 'Letter');
   await check(page);
-  await expect
-    .poll(async () =>
-      (
-        await db.emailDelivery.findMany({
-          where: { organizationId: morgan.organizationId, kind: 'DEPOSIT' },
-        })
-      ).map(({ recipient, body }) => [recipient, /\$762\.50/.test(body)]),
-    )
-    .toEqual([[email, true]]);
+  const emails = { organizationId: morgan.organizationId, kind: 'DEPOSIT' };
+  const told = async () =>
+    (await db.emailDelivery.findMany({ where: emails })).map(({ recipient, body }) => [
+      recipient,
+      /\$762\.50[^]*The second key is still missing\./.test(body),
+    ]);
+  await expect.poll(told).toEqual([[email, true]]);
+
+  // It never got there, they say. Once more, but not twice in a minute.
+  await page.getByRole('button', { name: 'Email again' }).click();
+  await expect(page.getByText('Just sent. Try again in a minute.')).toBeVisible();
+  await db.emailDelivery.updateMany({
+    where: emails,
+    data: { sentAt: new Date(Date.now() - 120_000) },
+  });
+  await page.getByRole('button', { name: 'Email again' }).click();
+  await expect(page.getByText('Email recorded, not sent')).toBeVisible();
+  expect(await told()).toEqual([
+    [email, true],
+    [email, true],
+  ]);
 
   // Now the tenant sees all of it.
   await theirs.goto('/home');
@@ -181,6 +218,7 @@ test('a deposit goes back after somebody has left', async ({ page, browser }) =>
   await expect(part(theirs, 'Deductions').getByText('Broken blind')).toBeVisible();
   await expect(part(theirs, 'Deductions').getByRole('link', { name: 'blind.jpg' })).toBeVisible();
   await total(theirs, 'Returned', '$762.50');
+  await expect(theirs.getByText('The second key is still missing.')).toBeVisible();
   await opens(theirs, 'Letter');
   await check(theirs);
 
@@ -242,10 +280,33 @@ test('a deposit from before the app doesn’t cover all of it', async ({ page })
   await expect(last.getByRole('radio')).toHaveCount(0);
   await expect(last.getByRole('term')).toHaveText(['Still owed', 'Certified mail']);
   await expect(last.getByRole('definition')).toHaveText(['$1,200.00', 'Omar Reyes']);
+  // There is nobody to email, so it is a letter, and goes out today.
+  const sentOn = last.getByLabel('Sent on');
+  await expect(sentOn).toHaveValue(inputDate(new Date()));
   await check(page);
-  await last.getByRole('button', { name: 'Send', exact: true }).click();
-  await expect(page.getByText('Statement sent')).toBeVisible();
+  await last.getByRole('button', { name: 'Mark as sent' }).click();
+  const marked = page.getByText('Statement marked as sent');
+  await expect(marked).toBeVisible();
   await opens(page, 'Print letter');
+  await check(page);
+  await dismiss(page, 'Statement marked as sent');
+
+  // It was yesterday. They have the letter already, and it has the right day now.
+  await page.getByRole('button', { name: 'Reopen' }).click();
+  await page
+    .getByRole('dialog', { name: 'Reopen this statement?' })
+    .getByRole('button', { name: 'Reopen' })
+    .click();
+  await dismiss(page, 'Statement reopened');
+  await send.click();
+  await sentOn.fill(inputDate(inDays(-1)));
+  await expect(last.getByRole('term')).toHaveText(['Still owed']);
+  await last.getByRole('button', { name: 'Mark as sent' }).click();
+  await expect(marked).toBeVisible();
+  await expect(part(page, 'Statement').getByRole('definition')).toHaveText(
+    `${shortDate(inDays(-1))}Recorded ${shortDate(new Date())}Morgan Manager`,
+  );
+  await opens(page, 'Letter');
   await check(page);
   // The rest is owed like any other money.
   await page.goto(`/leases/${leaseId}/ledger`);

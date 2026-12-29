@@ -2,8 +2,14 @@
 
 import { useCallback, useState, type ReactNode } from 'react';
 import { AT_WORD } from '@/lib/condition/core';
-import { ADDRESS_LENGTH, howPaid, INTEREST, type Statement } from '@/lib/deposits/core';
-import type { DepositView } from '@/lib/deposits/load';
+import {
+  ADDRESS_LENGTH,
+  howPaid,
+  INTEREST,
+  NOTE_LENGTH,
+  type Statement,
+} from '@/lib/deposits/core';
+import type { DepositView, SentOn } from '@/lib/deposits/load';
 import { fullDay } from '@/lib/homes/look';
 import { formatMoney } from '@/lib/ledger/statement';
 import { LocalTime } from '../lease-document/LocalTime';
@@ -14,11 +20,15 @@ import { Words } from '../look/Words';
 import { typed } from '../returns/fields';
 import { Icon } from '../shell/Icons';
 import { ConfirmDialog, useToast } from '../ui';
+import { Dots } from '../ui/Dots';
 import {
+  emailStatementAction,
   loadDepositAction,
   reopenStatementAction,
   saveAmountAction,
+  saveDueAction,
   saveForwardingAction,
+  saveNoteAction,
   saveOwnAddressAction,
 } from './actions';
 import { DeductionDialog } from './DeductionDialog';
@@ -26,7 +36,7 @@ import styles from './deposit.module.css';
 import { SendDialog } from './SendDialog';
 import { Sheet, type Draft } from './Sheet';
 
-type Typing = 'held' | 'interest' | 'theirs' | 'own' | null;
+type Typing = 'held' | 'interest' | 'due' | 'theirs' | 'own' | 'note' | null;
 
 /** The statement of one deposit for the landlord: put together, sent, and kept as it was. */
 export function Deposit({ view: given }: { view: DepositView }) {
@@ -43,7 +53,7 @@ export function Deposit({ view: given }: { view: DepositView }) {
   const [act, pending] = useAct(reload);
   const [typing, setTyping] = useState<Typing>(null);
   const [open, setOpen] = useState<{ deduction: string | null } | 'send' | 'reopen' | null>(null);
-  const { statement, about, sent, letter, byEmail } = view;
+  const { statement, about, sent, letter, byEmail, due } = view;
   const files = Object.fromEntries(Object.entries(about).map(([id, one]) => [id, one.files]));
   const done = () => setTyping(null);
 
@@ -122,6 +132,15 @@ export function Deposit({ view: given }: { view: DepositView }) {
     open: (deduction) => setOpen({ deduction }),
   };
   const chosen = open !== null && typeof open === 'object' ? open.deduction : null;
+  const emailAgain = () =>
+    act(async () => {
+      const mails = await emailStatementAction(leaseId);
+      if ('message' in mails) return mails;
+      const { sent: names, test, problems } = mails;
+      if (names.length) toast.success(test ? 'Email recorded, not sent' : 'Email sent');
+      for (const problem of problems) toast.error(problem);
+      return { saved: true };
+    });
 
   return (
     <div className={styles.page}>
@@ -133,38 +152,38 @@ export function Deposit({ view: given }: { view: DepositView }) {
           draft={sent ? undefined : draft}
         />
         <section className={styles.side} aria-label="Statement">
-          <dl>
-            {sent ? (
-              <>
-                <Fact name="Sent">
-                  <LocalTime value={sent.on} dateOnly />
-                  <small>{sent.by}</small>
+          {sent ? (
+            <dl>
+              <Fact name="Sent">
+                <WentOut sent={sent} />
+                <small>{sent.by}</small>
+              </Fact>
+              <Paid statement={statement} />
+              {byEmail.length > 0 && (
+                <Fact name="By email">
+                  {byEmail.map(({ name, problem }, index) => (
+                    <span key={index}>
+                      {index > 0 && ', '}
+                      {name}
+                      {problem && <small className={styles.wrong}>{problem}</small>}
+                    </span>
+                  ))}
                 </Fact>
-                <Paid statement={statement} />
-                {byEmail.length > 0 && (
-                  <Fact name="By email">
-                    {byEmail.map(({ name, problem }, index) => (
-                      <span key={index}>
-                        {index > 0 && ', '}
-                        {name}
-                        {problem && <small className={styles.wrong}>{problem}</small>}
-                      </span>
-                    ))}
-                  </Fact>
-                )}
-                {letter && <Fact name={letter.how}>{letter.to.join(', ')}</Fact>}
-              </>
-            ) : (
-              view.due && (
-                <Fact name="Return by">
-                  <span className={view.due.past ? styles.wrong : undefined}>
-                    {fullDay(view.due.on)}
-                  </span>
-                  <small>{view.due.within}</small>
-                </Fact>
-              )
-            )}
-          </dl>
+              )}
+              {letter && <Fact name={letter.how}>{letter.to.join(', ')}</Fact>}
+            </dl>
+          ) : (
+            due && (
+              <ReturnBy
+                due={due}
+                typing={typing === 'due'}
+                pending={pending}
+                open={() => setTyping('due')}
+                save={(day) => act(() => saveDueAction(leaseId, day), done)}
+                cancel={done}
+              />
+            )
+          )}
           <Where
             title={sent ? 'Sent to' : 'Send to'}
             address={statement.sendTo ?? statement.address}
@@ -196,6 +215,18 @@ export function Deposit({ view: given }: { view: DepositView }) {
             save={(text) => act(() => saveOwnAddressAction(leaseId, text), done)}
             cancel={done}
           />
+          <Where
+            title="Note"
+            address={statement.note ?? null}
+            isNote
+            label="Note"
+            value={statement.note ?? null}
+            typing={typing === 'note'}
+            pending={pending}
+            open={sent ? undefined : () => setTyping('note')}
+            save={(text) => act(() => saveNoteAction(leaseId, text), done)}
+            cancel={done}
+          />
           <div className={styles.do}>
             {sent ? (
               <>
@@ -208,6 +239,16 @@ export function Deposit({ view: given }: { view: DepositView }) {
                   >
                     {letter ? 'Print letter' : 'Letter'}
                   </a>
+                )}
+                {view.canEmail && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    disabled={pending}
+                    onClick={emailAgain}
+                  >
+                    {byEmail.length ? 'Email again' : 'Email'}
+                  </button>
                 )}
                 <button type="button" className="btn btn-ghost" onClick={() => setOpen('reopen')}>
                   Reopen
@@ -252,9 +293,9 @@ export function Deposit({ view: given }: { view: DepositView }) {
         <SendDialog
           view={view}
           reload={reload}
-          onSent={async () => {
+          onSent={async (emailed) => {
             setOpen(null);
-            toast.success('Statement sent');
+            toast.success(emailed ? 'Statement sent' : 'Statement marked as sent');
             await reload();
           }}
           onClose={() => setOpen(null)}
@@ -291,6 +332,78 @@ export function Fact({ name, children }: { name: string; children: ReactNode }) 
   );
 }
 
+/** The day it went out. One that was only written down later says that as well. */
+export const WentOut = ({ sent: { on, day } }: { sent: SentOn }) =>
+  day ? (
+    <>
+      {fullDay(day)}
+      <small>
+        Recorded <LocalTime value={on} dateOnly />
+      </small>
+    </>
+  ) : (
+    <LocalTime value={on} dateOnly />
+  );
+
+/** By when it has to be back. The landlord can say another day than their lease or the law. */
+function ReturnBy({
+  due: { on, past, usual },
+  typing,
+  pending,
+  open,
+  save,
+  cancel,
+}: {
+  due: NonNullable<DepositView['due']>;
+  typing: boolean;
+  pending: boolean;
+  open: () => void;
+  save: (day: string) => void;
+  cancel: () => void;
+}) {
+  if (typing)
+    return (
+      <Words
+        className={styles.words}
+        label="Return by"
+        hint={usual ? `${usual.within}: ${fullDay(usual.on)}` : undefined}
+        value={on ?? ''}
+        day
+        required={false}
+        pending={pending}
+        save={save}
+        cancel={cancel}
+      />
+    );
+  const about = usual && (on === usual.on ? usual.within : `Instead of ${fullDay(usual.on)}`);
+  const button = (className?: string) => (
+    <button
+      type="button"
+      className={className}
+      aria-label={`${on ? 'Edit' : 'Add'}: Return by`}
+      onClick={open}
+    >
+      {on ? 'Edit' : 'Add'}
+    </button>
+  );
+  return (
+    <dl>
+      <Fact name="Return by">
+        {on ? (
+          <>
+            <span className={past ? styles.wrong : undefined}>{fullDay(on)}</span>
+            <small>
+              <Dots items={[about, button()]} />
+            </small>
+          </>
+        ) : (
+          button(look.text)
+        )}
+      </Fact>
+    </dl>
+  );
+}
+
 /** How it went back. */
 export const Paid = ({ statement: { paid } }: { statement: Statement }) =>
   paid && (
@@ -300,10 +413,11 @@ export const Paid = ({ statement: { paid } }: { statement: Statement }) =>
     </Fact>
   );
 
-/** An address, and the form for it in its place. */
+/** An address or a note, and the form for it in its place. */
 export function Where({
   title,
   address,
+  isNote = false,
   about,
   label,
   value,
@@ -315,6 +429,7 @@ export function Where({
 }: {
   title: string;
   address: string | null;
+  isNote?: boolean;
   about?: ReactNode;
   label: string;
   /** What was typed before. */
@@ -347,8 +462,8 @@ export function Where({
           className={styles.words}
           label={label}
           value={value ?? ''}
-          lines={3}
-          maxLength={ADDRESS_LENGTH}
+          lines={isNote ? 4 : 3}
+          maxLength={isNote ? NOTE_LENGTH : ADDRESS_LENGTH}
           required={false}
           pending={pending}
           save={save}
@@ -356,7 +471,7 @@ export function Where({
         />
       ) : (
         <>
-          {address && <address>{address}</address>}
+          {address && (isNote ? <p>{address}</p> : <address>{address}</address>)}
           {about && <small>{about}</small>}
         </>
       )}

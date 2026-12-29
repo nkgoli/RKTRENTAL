@@ -181,9 +181,17 @@ const caseOf = ({ last, account }: Deposit) => ({
 });
 
 /** By when it has to be back, as far as their lease or the state's law says. */
-export function deadlineOf(deposit: Deposit, within: string | null): Date | null {
+export function usualDeadline(deposit: Deposit, within: string | null): Date | null {
   const period = periodOf(within, deposit.last.unit.property.state);
   return deposit.day && period ? dueBy(period, deposit.day, caseOf(deposit)) : null;
+}
+
+/** By when it has to be back: as the landlord says, or else as their lease or the law does. */
+export function deadlineOf(deposit: Deposit, within: string | null): Date | null {
+  const { day, row } = deposit;
+  // One from before they turned out to stay longer means nothing any more.
+  if (day && row?.dueOn && row.dueOn >= day) return row.dueOn;
+  return usualDeadline(deposit, within);
 }
 
 /** "30 days" */
@@ -247,6 +255,7 @@ export async function readStatement(
     replyTo: moved
       ? row.replyTo
       : landlord.address || (await addressBefore(client, organizationId)),
+    note: row?.note ?? null,
     sendTo: row?.sendTo ?? null,
     from: isoDay(leases[0].startDate),
     until: isoDay(day ?? now),
@@ -418,18 +427,25 @@ type Said = {
   heldCents?: Cents;
   interestCents?: Cents;
   replyTo?: string | null;
+  note?: string | null;
+  /** By when it has to be back. Null to go by their lease and the law. */
+  dueOn?: Date | null;
 };
 
 /** What the landlord says about it besides deductions. */
 export async function changeDraft(
   person: Person,
   leaseId: string,
-  { heldCents, interestCents, replyTo }: Said,
+  { heldCents, interestCents, replyTo, note, dueOn }: Said,
   options: Options = {},
 ): Promise<void> {
   landlordOnly(person);
-  await change(person, leaseId, options, (tx, { id }) =>
-    tx.depositReturn.update({
+  const { now = new Date() } = options;
+  await change(person, leaseId, options, async (tx, { id, part }) => {
+    const left = leavesOn(part, now);
+    if (dueOn && !left) throw new DepositError('They haven’t moved out yet.');
+    if (dueOn && left && dueOn < left) throw new DepositError('This is before they moved out.');
+    await tx.depositReturn.update({
       where: { id },
       data: {
         ...(heldCents !== undefined && { held: centsToDecimal(heldCents) }),
@@ -437,9 +453,12 @@ export async function changeDraft(
           interest: interestCents ? centsToDecimal(interestCents) : null,
         }),
         ...(replyTo !== undefined && { replyTo }),
+        ...(note !== undefined && { note }),
+        // The team hears of another day as well.
+        ...(dueOn !== undefined && { dueOn, remindedAt: null }),
       },
-    }),
-  );
+    });
+  });
 }
 
 /** Where the tenants want it. Both sides can write that down, and it says who did. */

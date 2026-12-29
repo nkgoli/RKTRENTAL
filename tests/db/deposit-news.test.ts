@@ -3,9 +3,10 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import { startReport } from '@/lib/condition/store';
 import { connect } from '@/lib/db/connect';
 import { depositLines, depositOf, loadDeposit, loadTenantDeposit } from '@/lib/deposits/load';
-import { remindOfDeposits, tellStatement } from '@/lib/deposits/news';
+import { emailStatement, remindOfDeposits, tellStatement } from '@/lib/deposits/news';
 import { reopenStatement, sendStatement } from '@/lib/deposits/send';
-import { saveDeduction, sayWhere } from '@/lib/deposits/store';
+import { changeDraft, saveDeduction, sayWhere } from '@/lib/deposits/store';
+import type { MailChannel } from '@/lib/mail/channel';
 import type { ReminderTransport } from '@/lib/notifications/reminder-transport';
 import { byCheck, depositOn, drafts, leave, now, read, send, year } from './deposit-landlord';
 import { d } from './landlord';
@@ -132,6 +133,143 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('who hears of a deposit'
       expect(live.transport.send).toHaveBeenCalledTimes(4);
     });
 
+    check('can be emailed once more, or for the first time', async (h, client) => {
+      const { jordan, organizationId } = h;
+      const lease = await year(h, client);
+      await leave(h, client, lease.id);
+      const channel = {
+        ...transport(async () => ({ status: 'ACCEPTED' })),
+        mode: 'live',
+      } as const;
+      const { send: post } = channel.transport;
+      const again = (at: Date, over: Partial<MailChannel> = {}) =>
+        emailStatement(jordan, lease.id, { ...channel, ...over } as MailChannel, {
+          ...{ client, now: at },
+        });
+      // Before it is sent there is nothing to tell.
+      await expect(again(now)).rejects.toMatchObject({ message: 'This is gone. Reload the page.' });
+      const note = 'Thank you.\nJordan';
+      await changeDraft(jordan, lease.id, { note }, { client, now });
+      await send(h, client, lease.id, null);
+      const page = async () => {
+        const { byEmail, letter, canEmail } = (await loadDeposit(jordan, lease.id, {
+          ...{ client, now },
+        }))!;
+        return { byEmail, onPaper: letter?.to, canEmail };
+      };
+      // It was only written down: they may have it on paper.
+      expect(await page()).toEqual({ byEmail: [], onPaper: ['Alex Rivera'], canEmail: true });
+      const at = new Date();
+      expect(await again(at)).toEqual({ sent: ['Alex Rivera'], test: false, problems: [] });
+      expect(await page()).toEqual({
+        ...{ byEmail: [{ name: 'Alex Rivera', problem: null }], onPaper: undefined },
+        canEmail: true,
+      });
+      const [[{ body }]] = post.mock.calls as unknown as [[{ body: string }]];
+      expect(body).toMatch(/nothing more is owed[^\n]*\s+Thank you\.\s+Jordan/i);
+      // Not twice in a minute, but later.
+      expect(await again(later(0, new Date(at.getTime() + 5_000)))).toEqual({
+        ...{ sent: [], test: false, problems: ['Just sent. Try again in a minute.'] },
+      });
+      expect(post).toHaveBeenCalledTimes(1);
+      // That is no fault of the app.
+      expect(kept).not.toHaveBeenCalled();
+      expect((await again(new Date(at.getTime() + 120_000))).sent).toEqual(['Alex Rivera']);
+      expect(post).toHaveBeenCalledTimes(2);
+      const keys = (await mails(client, h)).map(({ eventKey }) => eventKey);
+      expect(new Set(keys).size).toBe(2);
+
+      const off = { mode: 'off', reason: 'Email isn’t set up.' } as const;
+      await expect(again(now, off)).rejects.toMatchObject({ message: 'Email isn’t set up.' });
+      const mock = { mode: 'sandbox', transport: { name: 'mock', send: vi.fn() } } as const;
+      const day = 86_400_000;
+      expect(await again(new Date(at.getTime() + day), mock)).toMatchObject({
+        ...{ sent: ['Alex Rivera'], test: true },
+      });
+      const stranger = await stayLandlord(client, now);
+      const theirs = { ...jordan, organizationId: stranger.organizationId };
+      await expect(
+        emailStatement(theirs, lease.id, channel as MailChannel, { client, now }),
+      ).rejects.toMatchObject({ message: 'This is gone. Reload the page.' });
+      expect(await client.emailDelivery.count({ where: { organizationId } })).toBe(3);
+    });
+
+    check('are reached once their address is put right', async (h, client) => {
+      const { alex, jordan } = h;
+      const lease = await year(h, client);
+      await leave(h, client, lease.id);
+      const { returnId } = await send(h, client, lease.id, null);
+      const answers = [{ status: 'FAILED', errorCode: 'SMTP_RECIPIENT' }, { status: 'ACCEPTED' }];
+      const channel = {
+        ...{ mode: 'live', origin: 'https://rentals.example' },
+        transport: { name: 'smtp', send: vi.fn(async () => answers.shift()) },
+      } as unknown as MailChannel & { mode: 'live' };
+      const failed = 'The email to Alex Rivera failed. The mail server refused the address.';
+      expect(await tellStatement(jordan, returnId, channel, { client })).toEqual({
+        ...{ sent: [], test: false, problems: [failed] },
+      });
+      const page = async (over = {}) => {
+        const view = (await loadDeposit(jordan, lease.id, { client, now, ...over }))!;
+        return [view.byEmail, view.letter?.to, view.canEmail];
+      };
+      expect(await page()).toEqual([
+        ...[[{ name: 'Alex Rivera', problem: failed }], ['Alex Rivera'], true],
+      ]);
+      expect((await page({ email: false }))[2]).toBe(false);
+      const { tenant } = client;
+      await tenant.update({ where: { id: alex.id }, data: { email: 'nowhere' } });
+      expect((await page())[2]).toBe(false);
+      await tenant.update({ where: { id: alex.id }, data: { email: 'new@example.test' } });
+      await client.user.updateMany({
+        where: { tenant: { id: alex.id } },
+        data: { email: 'new@example.test' },
+      });
+      // That one was for somebody else, if for anybody.
+      expect(await page()).toEqual([[], ['Alex Rivera'], true]);
+      expect((await emailStatement(jordan, lease.id, channel, { client })).sent).toHaveLength(1);
+      expect(await page()).toEqual([[{ name: 'Alex Rivera', problem: null }], undefined, true]);
+      // One that got there stays, whatever becomes of the next.
+      answers.push({ status: 'FAILED', errorCode: 'SMTP_UNREACHABLE' });
+      const minutes = new Date(Date.now() + 300_000);
+      await emailStatement(jordan, lease.id, channel, { client, now: minutes });
+      expect(await page()).toEqual([[{ name: 'Alex Rivera', problem: null }], undefined, true]);
+      // It got to an address of theirs that has changed since: that is still where it went.
+      await tenant.update({ where: { id: alex.id }, data: { email: 'newer@example.test' } });
+      expect((await page())[0]).toEqual([{ name: 'new@example.test', problem: null }]);
+    });
+
+    check('have the last word on an address that was tried again', async (h, client) => {
+      const { jordan } = h;
+      const lease = await year(h, client);
+      await leave(h, client, lease.id);
+      const { returnId } = await send(h, client, lease.id, null);
+      const answers = [
+        { status: 'FAILED', errorCode: 'SMTP_RECIPIENT' },
+        { status: 'FAILED', errorCode: 'SMTP_UNREACHABLE' },
+        { status: 'ACCEPTED' },
+      ];
+      const channel = {
+        ...{ mode: 'live', origin: 'https://rentals.example' },
+        transport: { name: 'smtp', send: vi.fn(async () => answers.shift()) },
+      } as unknown as MailChannel & { mode: 'live' };
+      const said = async () =>
+        (await loadDeposit(jordan, lease.id, { client, now }))!.byEmail.map(
+          ({ problem }) => problem,
+        );
+      const first = (await tellStatement(jordan, returnId, channel, { client })).problems;
+      expect(await said()).toEqual(first);
+      const again = async (minutes: number) => {
+        const when = new Date(Date.now() + minutes * 60_000);
+        return (await emailStatement(jordan, lease.id, channel, { client, now: when })).problems;
+      };
+      const second = await again(5);
+      expect(second).toHaveLength(1);
+      expect(second).not.toEqual(first);
+      expect(await said()).toEqual(second);
+      expect(await again(10)).toEqual([]);
+      expect(await said()).toEqual([null]);
+    });
+
     check('stand there when their email failed', async (h, client) => {
       const { jordan, alex } = h;
       const lease = await year(h, client);
@@ -175,8 +313,11 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('who hears of a deposit'
         expect.stringContaining('casey.holt'),
         jordan.email,
       ]);
+      const [{ id }] = await drafts(client, h);
       expect(toJordan).toMatchObject({
         kind: 'DEPOSIT',
+        // Not another one than before, or landlords would hear of the same day twice.
+        eventKey: `deposit-due:${id}`,
         subject: 'Deposit due back by January 30: Maple Court 101',
       });
       expect(toJordan.body).toContain('Alex Rivera');
@@ -199,6 +340,34 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('who hears of a deposit'
       });
       await remind(client, d('2027-01-26'));
       expect(server.send).toHaveBeenCalledTimes(2);
+    });
+
+    check('is reminded of the day that they said themselves', async (h, client) => {
+      const { jordan, organizationId } = h;
+      const lease = await year(h, client);
+      await leave(h, client, lease.id);
+      const until = (day: string | null) =>
+        changeDraft(jordan, lease.id, { dueOn: day ? d(day) : null }, { client, now });
+      await until('2027-02-15');
+      await remind(client, d('2027-01-25'));
+      expect(await mails(client, h)).toEqual([]);
+      await remind(client, d('2027-02-08'));
+      await remind(client, d('2027-02-09'));
+      const subjects = async () =>
+        (await mails(client, h)).map(({ subject }) => /by (.*):/.exec(subject)![1]).sort();
+      expect(await subjects()).toEqual(['February 15']);
+      // Another day is news again, however long ago they left.
+      await until('2027-06-20');
+      await remind(client, d('2027-06-12'));
+      expect(await subjects()).toEqual(['February 15']);
+      await remind(client, d('2027-06-13'));
+      expect(await subjects()).toEqual(['February 15', 'June 20']);
+      await client.depositReturn.updateMany({
+        where: { organizationId },
+        data: { createdAt: d('2026-12-31'), dueOn: null },
+      });
+      await remind(client, d('2027-01-25'));
+      expect(await subjects()).toEqual(['February 15', 'January 30', 'June 20']);
     });
 
     check('is reminded an hour later when the mail server was down', async (h, client) => {
@@ -323,12 +492,14 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('who hears of a deposit'
       expect(view).toMatchObject({
         leaseId: lease.id,
         over: true,
-        due: { on: '2027-01-30', within: '30 days', past: false },
+        due: { on: '2027-01-30', past: false, usual: { on: '2027-01-30', within: '30 days' } },
         about: { [id]: { files: [], roomId: kitchen } },
         typed: false,
         told: { by: 'Alex Rivera', on: later(-1).toISOString() },
         problem: null,
         sent: null,
+        // First it has to be sent.
+        canEmail: false,
       });
       expect(view.rooms).toContainEqual({ id: kitchen, name: 'Kitchen' });
       expect(view.seen).toBe((await read(client, h, lease.id)).seen);
@@ -338,16 +509,56 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('who hears of a deposit'
         ['2027-01-31', true],
       ] as const)
         expect((await page(d(day)))!.due).toMatchObject({ on: '2027-01-30', past });
+      await changeDraft(jordan, lease.id, { dueOn: d('2027-02-15') }, { client, now });
+      expect((await page(d('2027-01-31')))!.due).toEqual({
+        ...{ on: '2027-02-15', past: false, usual: { on: '2027-01-30', within: '30 days' } },
+      });
 
       // What was sent stays as it was, whatever they are called by now.
       await send(h, client, lease.id, null);
       await client.unit.update({ where: { id: lease.unitId }, data: { number: '9Z' } });
       expect(await page()).toMatchObject({
-        sent: { by: 'Jordan Mills', on: now.toISOString(), letter: expect.any(String) },
+        sent: { by: 'Jordan Mills', on: now.toISOString(), day: null, letter: expect.any(String) },
         statement: { home: 'Maple Court 101' },
         problem: null,
+        letter: { how: 'By mail', to: ['Alex Rivera'] },
       });
       expect(await loadDeposit(jordan, 'unknown', { client, now })).toBeNull();
+    });
+
+    check('say when one went out that was written down later', async (h, client) => {
+      const { alex, jordan, organizationId } = h;
+      const lease = await year(h, client);
+      await leave(h, client, lease.id);
+      const { seen } = await read(client, h, lease.id);
+      const said = { seen, paid: null, sentOn: '2027-01-02' };
+      await sendStatement(jordan, lease.id, said, { client, now, storage: h.storage });
+      const sent = { on: now.toISOString(), day: '2027-01-02' };
+      // They have it already: nobody has to mail anything.
+      expect(await loadDeposit(jordan, lease.id, { client, now })).toMatchObject({
+        ...{ sent, letter: null, byEmail: [], canEmail: true },
+      });
+      expect(await loadTenantDeposit(alex, lease.id, { client, now })).toMatchObject({ sent });
+      const lines = async (when: Date) =>
+        (await depositLines(organizationId, [lease.unitId], { client, now: when })).size;
+      expect(await depositOf(organizationId, lease.id, { client, now })).toMatchObject({
+        sent: '2027-01-02',
+      });
+      // The panel forgets it as long after that day as any other.
+      expect([await lines(d('2027-03-03')), await lines(d('2027-03-04'))]).toEqual([1, 0]);
+    });
+
+    check('know no day where neither the lease nor the law has one', async (h, client) => {
+      const lease = await year(h, client);
+      const page = async () => (await loadDeposit(h.jordan, lease.id, { client, now }))!.due;
+      await leave(h, client, lease.id);
+      await client.property.updateMany({
+        where: { organizationId: h.organizationId },
+        data: { state: 'ZZ' },
+      });
+      expect(await page()).toEqual({ on: null, past: false, usual: null });
+      await changeDraft(h.jordan, lease.id, { dueOn: d('2027-01-03') }, { client, now });
+      expect(await page()).toEqual({ on: '2027-01-03', past: true, usual: null });
     });
 
     check('show tenants what they were sent, and what they said', async (h, client) => {

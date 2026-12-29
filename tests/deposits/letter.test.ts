@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { letterPdf, type Letter } from '@/lib/deposits/letter';
 import type { Statement } from '@/lib/deposits/core';
 import { LEFT, RIGHT } from '@/lib/pdf/paper';
-import { FOOTER, printedLines, printedText } from '../support/pdf';
+import { FOOTER, printedLines, printedText, type Line } from '../support/pdf';
 
 const statement = (over: Partial<Statement> = {}): Statement => ({
   version: 1,
@@ -103,6 +103,36 @@ describe('the letter', () => {
     expect(text).not.toContain('Unpaid');
     // One line needs no sum.
     expect(text).not.toContain('Total');
+  });
+});
+
+describe('what the landlord adds', () => {
+  it('stands under the sum, line by line', async () => {
+    const note = 'Check 1042 is for Alex.\nCheck 1043 is for Sam, who left “early”.';
+    const { text, at } = await letter({ statement: statement({ note }) });
+    expect(text).toMatch(
+      /To return \$460\.00 Check 1042 is for Alex\. Check 1043 is for Sam, who left “early”\. Harbor Homes Date$/,
+    );
+    const [first, second] = note.split('\n').map(at);
+    expect([first.x, second.x]).toEqual([LEFT, LEFT]);
+    expect(first.y).toBeGreaterThan(second.y);
+  });
+
+  it('comes before the words of the law', async () => {
+    const { text } = await letter({ state: 'FL', statement: statement({ note: 'Thank you.' }) });
+    expect(text).toContain('To return $460.00 Thank you. This is a notice of my intention');
+  });
+});
+
+describe('one that went out before it was written down', () => {
+  it('has the day it went out, and says when it was written down', async () => {
+    const foot = (lines: Line[]) => lines.find(({ y }) => y === FOOTER)!.text;
+    const { pdf, lines, at } = await letter({ sentOn: new Date('2026-12-20T00:00:00Z') });
+    expect(at('December 20, 2026').y).toBe(at('Harbor Homes').y);
+    expect(foot(lines)).toBe('Maple Court 4B  ·  Deposit statement  ·  Recorded January 4, 2027');
+    // The file itself is as old as it is.
+    expect(pdf.getCreationDate()).toEqual(new Date('2027-01-04T15:00:00Z'));
+    expect(foot((await letter()).lines)).toBe('Maple Court 4B  ·  Deposit statement');
   });
 });
 

@@ -1602,14 +1602,19 @@ model DepositReturn {
   sendTo         String?
   sendToBy       String?
   sendToOn       DateTime?
-  /// The landlord's own address in the letter.
+  /// The landlord's own address in the letter, and a few words of theirs.
   replyTo        String?
+  note           String?
+  /// By when it has to be back, where the landlord says something else than the lease or the law.
+  dueOn          DateTime?          @db.Date
   paidWith       PaidWith?
   checkNumber    String?
   /// The day it was settled.
   settledOn      DateTime?          @db.Date
   sentAt         DateTime?
   sentBy         String?
+  /// The day it went out, where it was only written down here at `sentAt`.
+  sentOn         DateTime?          @db.Date
   /// What was sent, as it was then (`src/lib/deposits/core.ts`).
   statement      Json?
   letterId       String?

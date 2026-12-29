@@ -19,8 +19,15 @@ import { parseDollars } from '@/lib/ledger/payment-input';
 import { describeCharge, isNumbered, PAID_WITH, paymentMethod } from '@/lib/ledger/statement';
 import { parseIsoDate, type FormLike } from '@/lib/tenants/validation';
 
-/** What somebody can read and do something about. */
-export class DepositError extends Error {}
+/** What somebody can read and do something about, and the field it is about. */
+export class DepositError extends Error {
+  constructor(
+    message: string,
+    readonly field?: 'date' | 'sentOn',
+  ) {
+    super(message);
+  }
+}
 
 /** One lease of their stay, with its ledger. */
 export type StayLedger = Parameters<typeof owedCharges>[0] & {
@@ -233,6 +240,8 @@ export type Statement = Omit<Account, 'coming' | 'typed'> & {
   tenants: string[];
   landlord: string;
   replyTo: string | null;
+  /** A few words of the landlord's own. Missing in the first ones that were sent. */
+  note?: string | null;
   /** Null for the home they lived in. */
   sendTo: string | null;
   /** Their first and last day, YYYY-MM-DD. */
@@ -254,7 +263,7 @@ export type DepositLine = {
   cents: Cents;
   /** What they still owe after that. */
   short: Cents;
-  /** The day it was sent. */
+  /** The day it went out. */
   sent: string | null;
 };
 
@@ -274,6 +283,7 @@ export const depositPath = (side: Side, leaseId: string): string =>
 
 export const WHAT_LENGTH = 120;
 export const ADDRESS_LENGTH = 300;
+export const NOTE_LENGTH = 1_000;
 export const MOST_DEDUCTIONS = 60;
 
 type Parsed<Data, Problems> = { ok: true; data: Data } | { ok: false; problems: Problems };
@@ -295,19 +305,31 @@ export function parseDeduction(form: FormLike): Parsed<DeductionInput, Deduction
   return { ok: true, data: { what, cents, roomId: textOf(form, 'room') || null } };
 }
 
-/** An address as somebody types it, on one line or on several. */
-export function parseAddress(value: unknown): string | null {
+function parseLines(value: unknown, most: number): string | null {
   const lines = String(value ?? '')
     .split('\n')
     .map((line) => line.replace(/\s+/g, ' ').trim())
     .filter(Boolean);
-  const address = lines.join('\n');
-  if (address.length > ADDRESS_LENGTH)
-    throw new DepositError(`Use up to ${ADDRESS_LENGTH} characters.`);
-  return address || null;
+  const text = lines.join('\n');
+  if (text.length > most) throw new DepositError(`Use up to ${most} characters.`);
+  return text || null;
+}
+/** An address as somebody types it, on one line or on several. */
+export const parseAddress = (value: unknown) => parseLines(value, ADDRESS_LENGTH);
+export const parseNote = (value: unknown) => parseLines(value, NOTE_LENGTH);
+
+/** By when the landlord says it has to be back; null to go by the lease and the law again. */
+export function parseDue(value: unknown): Date | null {
+  const text = String(value ?? '').trim();
+  const day = parseIsoDate(text);
+  if (text && !day) throw new DepositError('Enter a valid date.');
+  return day;
 }
 
 export type PaidProblems = Partial<Record<'paidWith' | 'checkNumber' | 'date', string>>;
+
+/** The next day has already begun further east. */
+const isAhead = (day: Date, now: Date) => day.getTime() > now.getTime() + DAY_MS;
 
 export function parsePaid(form: FormLike, now: Date): Parsed<Paid, PaidProblems> {
   const problems: PaidProblems = {};
@@ -317,8 +339,31 @@ export function parsePaid(form: FormLike, now: Date): Parsed<Paid, PaidProblems>
   if (checkNumber.length > 40) problems.checkNumber = 'Use up to 40 characters.';
   const on = parseIsoDate(textOf(form, 'date'));
   if (!on) problems.date = 'Enter the date you pay it.';
-  // The next day has already begun further east.
-  else if (on.getTime() > now.getTime() + DAY_MS) problems.date = 'This date is in the future.';
+  else if (isAhead(on, now)) problems.date = 'This date is in the future.';
   if (!on || Object.keys(problems).length) return { ok: false, problems };
   return { ok: true, data: { with: paidWith, checkNumber: checkNumber || null, on: isoDay(on) } };
+}
+
+/** How a statement goes out, and the money with it. */
+export type Sending = {
+  /** The tenants get it by email. */
+  email: boolean;
+  /** Null where nothing goes back. */
+  paid: Paid | null;
+  /** YYYY-MM-DD, of one that went out before it was written down here. */
+  sentOn: string | null;
+};
+export type SendingProblems = PaidProblems & { sentOn?: string };
+
+export function parseSending(form: FormLike, now: Date): Parsed<Sending, SendingProblems> {
+  const email = form.get('email') === 'on';
+  // Only the fields that were there: without money there is nothing to say about it.
+  const paid = form.get('date') == null ? null : parsePaid(form, now);
+  const problems: SendingProblems = paid && !paid.ok ? { ...paid.problems } : {};
+  const day = email || form.get('sentOn') == null ? null : textOf(form, 'sentOn');
+  const sent = day === null ? null : parseIsoDate(day);
+  if (day !== null && !sent) problems.sentOn = 'Enter the date you sent it.';
+  else if (sent && isAhead(sent, now)) problems.sentOn = 'This date is in the future.';
+  if ((paid && !paid.ok) || Object.keys(problems).length) return { ok: false, problems };
+  return { ok: true, data: { email, paid: paid && paid.data, sentOn: sent && isoDay(sent) } };
 }

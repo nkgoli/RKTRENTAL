@@ -11,10 +11,13 @@ import {
   isLeaseRent,
   monthKey,
   onItsWay,
+  rentParts,
   type ChargeKindName,
   type LedgerCharge,
   type LedgerPayment,
   type PaymentStatusName,
+  type RentPart,
+  type WholeRent,
 } from '@/lib/ledger/core';
 import { applyPayments, describeCharge, isPartRent, paymentMethod } from '@/lib/ledger/statement';
 import { withRefunds } from '@/lib/ledger/with-refunds';
@@ -123,6 +126,8 @@ export type DueLine = {
   chargeId: string | undefined;
   kind: ChargeKindName;
   label: string;
+  /** What a month's rent is made of, where that is more than the rent. */
+  parts?: RentPart[];
   dueDate: Date;
   /** More time to pay it: the last day on which it isn't late. */
   payBy: Date | null;
@@ -152,8 +157,15 @@ export type AmountDue = {
   billingMonth: string | null;
 };
 
-/** Amount-due breakdown straight from the ledger, with what each payment settles there. */
-export function buildAmountDue(charges: LedgerCharge[], payments: LedgerPayment[]): AmountDue {
+/**
+ * Amount-due breakdown straight from the ledger, with what each payment settles there. The lease says what
+ * its rent is made of.
+ */
+export function buildAmountDue(
+  charges: LedgerCharge[],
+  payments: LedgerPayment[],
+  lease?: WholeRent,
+): AmountDue {
   const balance = computeBalance(charges, payments);
   // The same charges in the same order.
   const left = computeBalance(charges, onItsWay(payments));
@@ -165,16 +177,20 @@ export function buildAmountDue(charges: LedgerCharge[], payments: LedgerPayment[
     .filter(({ outstandingCents }) => outstandingCents > 0);
   // More than one is told apart by its month.
   const several = open.filter(({ charge }) => charge.kind === 'LATE_FEE').length > 1;
-  const lines = open.map(({ charge, ...cents }) => ({
-    chargeId: charge.id,
-    kind: charge.kind,
-    label: several && charge.kind === 'LATE_FEE' ? describeCharge(charge) : chargeLabel(charge),
-    dueDate: charge.dueDate,
-    payBy: charge.payBy ?? null,
-    byHand: isByHand(charge),
-    amountCents: charge.amountCents,
-    ...cents,
-  }));
+  const lines = open.map(({ charge, ...cents }) => {
+    const parts = lease ? rentParts(lease, charge) : [];
+    return {
+      chargeId: charge.id,
+      kind: charge.kind,
+      label: several && charge.kind === 'LATE_FEE' ? describeCharge(charge) : chargeLabel(charge),
+      ...(parts.length && { parts }),
+      dueDate: charge.dueDate,
+      payBy: charge.payBy ?? null,
+      byHand: isByHand(charge),
+      amountCents: charge.amountCents,
+      ...cents,
+    };
+  });
   const unpaid = left.allocations.flatMap((a) => (a.outstandingCents > 0 ? [a.charge] : []));
   const [first] = unpaid;
   return {

@@ -10,6 +10,7 @@ import { renewedLeaseId } from '@/lib/leases/core';
 import {
   addMonths,
   assertCents,
+  baseRentOn,
   chargeData,
   countDays,
   dayBefore,
@@ -24,7 +25,6 @@ import {
   rentForDays,
   rentMonth,
   rentMonthOn,
-  rentOn,
   rentTerms,
   startOfUtcDay,
   toCents,
@@ -33,6 +33,7 @@ import {
   type LeaseTerms,
   type LedgerCharge,
   type NewCharge,
+  type RentExtra,
   type RentSchedule,
 } from './core';
 
@@ -42,6 +43,8 @@ export const setupKey = (kind: SetupChargeKind, leaseId: string) => `setup:${kin
 
 export type SetupFees = {
   monthlyRentCents: Cents;
+  /** What is charged with the rent, or taken off it. */
+  extras: readonly RentExtra[];
   depositCents: Cents;
   moveInFeeCents: Cents;
   petDepositCents: Cents;
@@ -80,6 +83,15 @@ export function firstDueAfter(startDate: Date, dueDay = 1): Date {
   const start = startOfUtcDay(startDate);
   const month = monthKey(start);
   return rentDueDate(start.getUTCDate() < dueDay ? month : addMonths(month, 1), dueDay);
+}
+
+/** Rent for the first days of a lease, with what comes with it. */
+function firstDays(startDate: Date, endDate: Date, fees: SetupFees): Proration | null {
+  const { monthlyRentCents, rentDueDay, prorateFirstMonth: isCharged } = fees;
+  const days = isCharged
+    ? prorateFirstMonth(startDate, monthlyRentCents, endDate, rentDueDay)
+    : null;
+  return days && { ...days, cents: priceOf({ ...fees, steps: null }, days.from, days.to) };
 }
 
 const prorate = (from: Date, to: Date, monthlyRentCents: Cents, dueDay: number): Proration => ({
@@ -138,9 +150,7 @@ export function planSetupCharges(input: {
   const { leaseId, startDate, endDate, fees } = input;
   const dueDate = startOfUtcDay(startDate);
   const out: SetupCharge[] = [];
-  const proration = fees.prorateFirstMonth
-    ? prorateFirstMonth(startDate, fees.monthlyRentCents, endDate, fees.rentDueDay)
-    : null;
+  const proration = firstDays(startDate, endDate, fees);
   if (proration) {
     const { cents, from, to } = proration;
     out.push({
@@ -197,9 +207,7 @@ export function previewScheduledCharges(input: {
 }): ChargesPreview {
   const { startDate, endDate, goesOn = false, fees, asOf } = input;
   const setup = planSetupCharges({ leaseId: 'preview', startDate, endDate, fees });
-  const proration = fees.prorateFirstMonth
-    ? prorateFirstMonth(startDate, fees.monthlyRentCents, endDate, fees.rentDueDay)
-    : null;
+  const proration = firstDays(startDate, endDate, fees);
   const moveIn = setup.map((c): PreviewRow => ({
     date: c.dueDate,
     label: c.label,
@@ -304,15 +312,17 @@ export function missingFirstRent(
     | 'monthlyRentCents'
     | 'rentDueDay'
     | 'steps'
+    | 'extras'
     | 'prorateFirstMonth'
   >,
   charges: Pick<LedgerCharge, 'kind' | 'dueDate' | 'description'>[],
 ): NewCharge | null {
   const { id: leaseId, startDate, endDate } = lease;
   if (lease.prorateFirstMonth === false) return null;
+  // Where all of it is taken off, that is on the ledger too: as settled.
   const first = prorateFirstMonth(
     startDate,
-    rentOn(lease, startDate),
+    baseRentOn(lease, startDate),
     endDate,
     dueDayOn(lease, startDate),
   );
@@ -372,7 +382,8 @@ export async function ensureLeaseSetupCharges(
     startDate: lease.startDate,
     endDate: lease.endDate,
     fees: {
-      monthlyRentCents: rentOn(terms, lease.startDate),
+      monthlyRentCents: baseRentOn(terms, lease.startDate),
+      extras: terms.extras,
       depositCents: Math.max(0, toCents(lease.deposit) - held.deposit),
       moveInFeeCents: toCents(lease.moveInFee ?? '0'),
       petDepositCents: Math.max(0, toCents(lease.petDeposit ?? '0') - held.petDeposit),

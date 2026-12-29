@@ -1,5 +1,6 @@
 import './mocks';
 import { SIGNATURE_CONSENT_VERSION } from '@/lib/esign/service';
+import { highestRent, rentTerms } from '@/lib/ledger/core';
 import { loadTenantPayView } from '@/lib/tenant-pay';
 import { db } from './frame';
 import type { Office } from './landlord';
@@ -55,15 +56,14 @@ keepsLandlordsApart([
       {
         works: ['tenant'],
         send: async (of) => {
-          const { monthlyRent } = await db.lease.findUniqueOrThrow({
-            where: { id: of.lease.signed },
-          });
+          const lease = await db.lease.findUniqueOrThrow({ where: { id: of.lease.signed } });
           return [
             post(
               '/pay/autopay/submit',
               form({
                 home: of.unit.signed,
-                rent: String(Math.round(Number(monthlyRent) * 100)),
+                // With what is charged every month besides the rent.
+                rent: String(highestRent(rentTerms(lease), new Date())),
                 paymentMethodId: of.method.bank,
                 early: '1',
               }),

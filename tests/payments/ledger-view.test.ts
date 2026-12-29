@@ -99,7 +99,7 @@ describe('ledger view helpers', () => {
       toLedgerRows(
         buildLeaseStatement({
           lease: {
-            ...{ id: 'L1', status, term: 'FIXED', nextStart: null, steps: null },
+            ...{ id: 'L1', status, term: 'FIXED', nextStart: null, steps: null, extras: [] },
             ...{ startDate: d('2026-05-01'), endDate: d('2026-06-30') },
             ...{ monthlyRentCents: 0, lateFeeCents: 0, graceDays: 5 },
           },

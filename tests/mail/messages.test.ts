@@ -505,11 +505,34 @@ describe('emails that go out by themselves', () => {
     );
   });
 
+  it('say what is charged besides the rent of a new lease, where something is', () => {
+    const offer = (extras: string) =>
+      offerMail({
+        ...{ ...reader, ...from, place: lease.place, rent: '$1,895', extras, again: false },
+        ...{ starts: day('2027-02-01'), ends: day('2028-01-31') },
+      }).facts;
+    const facts = [
+      { label: 'Home', value: lease.place },
+      { label: 'Rent', value: '$1,895 a month' },
+      { label: 'Starts', value: 'February 1, 2027' },
+      { label: 'Ends', value: 'January 31, 2028' },
+    ];
+    expect(offer('')).toEqual(facts);
+    const charges = 'Parking $50, Move-in special −$100';
+    expect(offer(charges)).toEqual([
+      ...facts.slice(0, 2),
+      { label: 'Monthly charges', value: charges },
+      ...facts.slice(2),
+    ]);
+  });
+
   it('have the color of what they are about', () => {
     const mail = { ...reader, place: lease.place };
     const rent = { ...mail, due, amount: '$1,850', more: false };
     const repair = { ...mail, requestId: 'leak', title: 'Leaking tap', vendor: null };
-    const next = { rent: '$1,895', starts: due, ends: day('2028-01-14'), again: false };
+    const next = {
+      ...{ rent: '$1,895', extras: '', starts: due, ends: day('2028-01-14'), again: false },
+    };
     expect(rentDueMail(rent).mark).toBe('soon');
     expect(rentLateMail(rent).mark).toBe('late');
     expect(repairMail({ ...repair, status: 'ASSIGNED' }).mark).toBe('fix');

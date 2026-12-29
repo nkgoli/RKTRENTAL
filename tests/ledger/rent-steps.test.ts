@@ -47,6 +47,7 @@ const lease = (change: Partial<RentSchedule> = {}): RentSchedule => ({
   monthlyRentCents: 150_000,
   rentDueDay: 1,
   steps: null,
+  extras: [],
   lateFeeCents: 0,
   graceDays: 5,
   nextStart: null,

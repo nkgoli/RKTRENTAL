@@ -23,6 +23,7 @@ const terms: RentSchedule = {
   graceDays: 5,
   rentDueDay: 1,
   steps: null,
+  extras: [],
   status: 'ACTIVE',
   term: 'FIXED',
   nextStart: null,

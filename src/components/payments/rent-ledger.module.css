@@ -178,6 +178,11 @@
   color: var(--design-danger);
   font-weight: 500;
 }
+/* What the rent is made of is no alarm. */
+.row[data-status='LATE'] .main :is(.part, i) {
+  color: var(--design-muted);
+  font-weight: 400;
+}
 .viewCount {
   margin-left: 5px;
   font-variant-numeric: tabular-nums;

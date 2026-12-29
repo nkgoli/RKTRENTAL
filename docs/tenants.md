@@ -26,8 +26,9 @@ Everything starts here, and the arrow at the top of every other page leads back.
 ## Paying rent (`/pay`)
 
 - See what is due and when, what a late fee would be and after which day, and
-  your receipts. If your manager gave you more time, it says that day. Once you
-  are paid up, the next rent can be paid early.
+  your receipts. If something comes with your rent, such as parking, or is taken
+  off it, it says how much. If your manager gave you more time, it says that
+  day. Once you are paid up, the next rent can be paid early.
 - When something is late, the page asks for that and says when the next rent is
   due. To pay both at once, change the amount.
 - A payment goes to rent first, then to your deposit, then to fees and other
@@ -71,9 +72,9 @@ turns out to have expired or to be closed when you pay is taken off by itself.
 - Choose the card or bank account, and the day: the one on which the rent is
   due, or 1, 3 or 5 days before. If you share the home, choose all of the rent
   or your part of it.
-- It takes the rent of a month once, less what is paid by then, and never more
-  than you agreed to. The deposit, fees, other charges and rent from before you
-  turned it on are yours to pay.
+- It takes the rent of a month once, with what comes with it each month, less
+  what is paid by then, and never more than you agreed to. The deposit, fees,
+  other charges and rent from before you turned it on are yours to pay.
 - An email keeps what you agreed to, and tells you each time it has paid. If a
   payment doesn't go through, an email says why: pay that rent yourself, because
   autopay doesn't try it again.
@@ -87,14 +88,15 @@ turns out to have expired or to be closed when you pay is taken off by itself.
 
 ## Your lease (`/lease`)
 
-See the rent, the term, the late fee, the deposit, who lives with you and who
-manages the home, read the signed lease with all its clauses, and open or
-download your files. A rent that changes later is there with its day. Where
-something was changed since you signed, **When signed** says what it was. A
-lease that was signed on paper is one of your files. A lease sent to you is
-signed from here or from Home. Notice and move-out dates your manager records
-appear here too. Earlier leases stay under **Other leases** with their files. If
-you move out while the others stay, the lease you signed stays there for you.
+See the rent and what comes with it each month, the term, the late fee, the
+deposit, who lives with you and who manages the home, read the signed lease with
+all its clauses, and open or download your files. A rent that changes later is
+there with its day. Where something was changed since you signed, **When
+signed** says what it was. A lease that was signed on paper is one of your
+files. A lease sent to you is signed from here or from Home. Notice and move-out
+dates your manager records appear here too. Earlier leases stay under **Other
+leases** with their files. If you move out while the others stay, the lease you
+signed stays there for you.
 
 **House rules** is what your manager asks for besides the lease, each with the
 day it counts from. You don't sign them, and your lease stays as you signed it. A

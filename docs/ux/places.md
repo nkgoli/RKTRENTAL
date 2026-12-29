@@ -347,6 +347,9 @@ out of reach. It is one draft (`WizardDraft`) with two sides, and every change g
   the paper finds its control, and how the control in use marks its value on the paper.
 - Pets, smoking, subletting, quiet hours, insurance, parking and utilities are switches. Smoking and
   subletting are allowed when the clause against them is out of the lease.
+- **Monthly charges** (`MonthlyCharges.tsx`) lists what comes [with the
+  rent](rent-ledger.md#monthly-charges-and-discounts), each a button to its dialog. The fields are those
+  of **Add charge** (`src/components/payments/ExtraFields.tsx`).
 - **`problems.ts`** collects what is missing, in the order of the page. It is shown once somebody
   presses **Send to sign**; before that only dates that can't be right and a tenant who is listed
   as another occupant are.
@@ -392,6 +395,8 @@ They are drawn for a phone and stay one column on a larger screen.
   (`later`), and can be paid by hand with it (`open`).
 - **Receipts** are named after what they paid, by the order in which the ledger settles charges
   (`buildReceipts`).
+- **What comes with the rent**, like parking, is named beside it on Lease and Payments. Home has the
+  whole amount of a month (`wholeRent` in `src/lib/ledger/extras.ts`).
 - **Autopay** (`/pay/autopay?home=<unit>`) is one form for one home. `agreement`
   (`src/lib/autopay/words.ts`) is what a tenant agrees to, in the same words on the page and in the
   email. What it is going to pay isn't asked for on the other pages (`TenantPayView.autopay`), and can

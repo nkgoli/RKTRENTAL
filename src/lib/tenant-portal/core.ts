@@ -2,7 +2,7 @@
 import { bookedDay } from '@/lib/homes/look';
 import type { Offer } from '@/lib/homes/types';
 import { goesOn, type LeaseTermName } from '@/lib/leases/current';
-import type { Cents } from '@/lib/ledger/core';
+import type { Cents, RentPart } from '@/lib/ledger/core';
 import { formatDate } from '@/lib/properties/format';
 
 const DAY_MS = 86_400_000;
@@ -48,6 +48,8 @@ export function leaseNotice(
 /** The new lease a tenant was offered, beside the one they have. */
 export type OfferedLease = Pick<Offer, 'id' | 'rentCents' | 'until' | 'answer' | 'answered'> & {
   nowCents: Cents;
+  /** What is charged with the rent, or taken off it. */
+  extras: RentPart[];
   /** Its first day. */
   from: string;
   /** What happens without it. */

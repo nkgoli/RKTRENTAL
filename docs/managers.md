@@ -180,8 +180,8 @@ your login back for a week, in case it was somebody else who knew your password.
   **Undo answer** lets them answer again, and **Withdraw offer** takes it back.
 - **Writing a lease** (`/leases/new`) — the lease is on the left, and what it
   says about this home on the right: tenants, dates, rent, what is allowed,
-  clauses, utilities, fees. **New tenant** is for somebody who never applied.
-  Both sides change together. Click a yellow value in the
+  clauses, utilities, monthly charges, fees. **New tenant** is for somebody who
+  never applied. Both sides change together. Click a yellow value in the
   lease to get to where it is set, or an underlined one to change it right
   there. It saves by itself. **Send to sign** lists what is still missing;
   then it shows who signs and what is charged. **Save as template**, **Reset to
@@ -325,9 +325,21 @@ your login back for a week, in case it was somebody else who knew your password.
   your bank account and say whether it arrived. If it did not, the tenant can
   pay that rent again. **Mark as received** and **Mark as not received** change
   your answer.
-  **Add charge** is for what comes on top: a lost key, a pet fee, a door that
-  has to be repaired. It is on the lease, its ledger and the property, and works
-  for a lease that is over.
+  A payment goes to rent first, then to deposits, then to fees and other
+  charges.
+- **Charges** — **Add charge** is for what comes on top: a lost key, a pet fee,
+  a door that has to be repaired. It is on the lease, its ledger and the
+  property, and works for a lease that is over.
+  **Monthly**, in the same form, is for what comes with the rent of a running
+  lease, such as parking or pet rent, and **Discount** takes money off it, for
+  one month or longer. Both are part of that month's rent, so autopay, reminders
+  and a move-out count them, and a renewal goes on with them. **Monthly
+  charges**, on the lease's **Payments** tab and its ledger, lists them. Under
+  **⋯** you change or remove one, from the month you pick or from the start. If
+  that does something to what is owed today, you see both amounts and
+  **Confirm** them. Signatures stay as they are; only a lease that still waits
+  for one has to be sent again. A new lease can have them from its first day:
+  **Monthly charges** is beside it while you write.
   To change a charge, open its **Details** on the ledger and choose **Edit**. Of
   one you added yourself you can change everything, or **Remove** it. Of what the
   lease charges you can change the amount, also of rent that is still to come,
@@ -335,9 +347,7 @@ your login back for a week, in case it was somebody else who knew your password.
   over. **Waive** takes it down to nothing and keeps it on the ledger, so it
   isn't charged again. What it was and your reason are in the lease's activity,
   which tenants don't see.
-  A payment goes to rent first, then to deposits, then to fees and other
-  charges.
-  **Owner payouts** say what each property took in that month and what its owner
+- **Owner payouts** say what each property took in that month and what its owner
   still gets of it. **Mark as sent** takes all of it at once. **Record payout** is
   for a single one: the amount, the day, how you paid, and what you kept for your
   fee or for costs. **Edit** corrects or removes it, and the money is ready to

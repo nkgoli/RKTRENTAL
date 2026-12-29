@@ -251,7 +251,7 @@ async function seedDatabase() {
       if (late) {
         const decision = assessLateFee({ id: lease.id, startDate: lease.startDate, endDate: lease.endDate,
           monthlyRentCents: lease.rentCents, lateFeeCents: 7500, graceDays: 5,
-          rentDueDay: storedLease.rentDueDay ?? 1, steps: null, status: 'ACTIVE', term: 'FIXED', state: 'TX' }, month,
+          rentDueDay: storedLease.rentDueDay ?? 1, steps: null, extras: [], status: 'ACTIVE', term: 'FIXED', state: 'TX' }, month,
         localCharges, localPayments, day(dueDate, 6));
         if (decision.eligible) {
           feeCents = decision.fee.amountCents;

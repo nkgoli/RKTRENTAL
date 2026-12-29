@@ -1,3 +1,4 @@
+import type { RentExtra } from '@/lib/ledger/core';
 import type { TemplateDefinition, TemplateItem, TermOverride } from './templates';
 
 export const WIZARD_STEPS = ['Term', 'Rent', 'People', 'Details', 'Agreement', 'Review'] as const;
@@ -41,6 +42,8 @@ export type WizardDraft = {
   renewalNoticeDays: number;
   monthlyRent: string;
   rentDueDay: number;
+  /** What is charged with the rent, like parking, or taken off it. */
+  extras: RentExtra[];
   prorateFirstMonth: boolean;
   prorateLastMonth: boolean;
   deposit: string;
@@ -109,6 +112,7 @@ export const emptyDraft = (overrides: Partial<WizardDraft> = {}): WizardDraft =>
   renewalNoticeDays: 60,
   monthlyRent: '',
   rentDueDay: 1,
+  extras: [],
   prorateFirstMonth: true,
   prorateLastMonth: true,
   deposit: '',

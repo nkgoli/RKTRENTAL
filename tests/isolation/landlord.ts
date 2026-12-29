@@ -26,6 +26,7 @@ import {
   saveTemplateDraft,
 } from '@/lib/lease-create/template-service';
 import { bringInLease } from '@/lib/leases/bring-in';
+import { addExtra } from '@/lib/leases/extras';
 import { signedOnPaper } from '@/lib/leases/paper';
 import { moveOut } from '@/lib/leases/people';
 import { activateLease } from '@/lib/leases/service';
@@ -35,6 +36,7 @@ import { chooseApplicant } from '@/lib/leasing/applicants';
 import { addMonths, ensureRentCharges, leaseLedger, monthKey } from '@/lib/ledger';
 import { setLateFees } from '@/lib/ledger/automatic-fees';
 import { toCents } from '@/lib/ledger/core';
+import { extraStamp } from '@/lib/ledger/extras';
 import { recordRefund } from '@/lib/ledger/refunds-by-hand';
 import { markReturned } from '@/lib/ledger/returned';
 import { homeLeases } from '@/lib/ledger/store';
@@ -1085,6 +1087,11 @@ export async function completeLandlord(
       payloadHash: word,
     },
   });
+  // Not yet, so that nobody owes anything else for it.
+  const garage = { id: randomUUID(), name: `Garage ${word}`, cents: toCents(amount(40)) };
+  const monthly = { ...garage, from: monthKey(first(2)), until: null };
+  await addExtra(organizationId, signed, monthly, { client, now, actorName: by });
+
   // The last thing: what they say has to be true still when they are looked at.
   const reminders = new PaymentReminders(
     client,
@@ -1139,6 +1146,8 @@ export async function completeLandlord(
       ...{ extra, was: rows.find(({ chargeId }) => chargeId === extra)!.stamp },
       ...{ ahead: ahead.chargeId!, aheadWas: ahead.stamp },
     },
+    /** Charged with the rent of `lease.signed`. */
+    monthly: { id: monthly.id, was: extraStamp(monthly) },
     method: { card: savedCard, bank: savedBank },
     expense,
     repeating,

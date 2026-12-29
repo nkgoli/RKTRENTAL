@@ -5,7 +5,15 @@ import { termOf } from '@/lib/lease-create/validation';
 import type { LeaseTermName } from '@/lib/leases/current';
 import { term } from '@/lib/leases/format';
 import { graceText } from '@/lib/leases/term-fields';
-import { formatUsd, toCents, type Cents } from '@/lib/ledger/core';
+import { formatUsd, readExtras, toCents, type Cents } from '@/lib/ledger/core';
+import {
+  extraViews,
+  listed,
+  onPaper,
+  partText,
+  whenText,
+  type ExtraView,
+} from '@/lib/ledger/extras';
 import { changeText } from '@/lib/ledger/steps';
 import { formatDate } from '@/lib/properties/format';
 import { namesThem } from './signers';
@@ -22,6 +30,8 @@ type Terms = {
   term: LeaseTermName;
   rentCents: Cents;
   dueDay: number;
+  /** What is charged with the rent, or taken off it. */
+  extras: readonly ExtraView[];
   lateFeeCents: Cents;
   graceDays: number;
   depositCents: Cents;
@@ -32,7 +42,7 @@ type Terms = {
 
 export type WhenSigned = Partial<
   Record<
-    | ('home' | 'term' | 'rent' | 'lateFee' | 'deposit' | 'tenants' | 'occupants')
+    | ('home' | 'term' | 'rent' | 'extras' | 'lateFee' | 'deposit' | 'tenants' | 'occupants')
     /** Its tenants and its other occupants together, where those aren't the same people any more. */
     | 'people',
     string
@@ -40,17 +50,26 @@ export type WhenSigned = Partial<
 >;
 
 const amount = (cents: Cents) => (cents ? formatUsd(cents) : 'none');
+/** The same words in the middle of a line. */
+const inside = (text: string) => (text ? [text[0].toLowerCase() + text.slice(1)] : []);
+
+/** "Parking $50, Move-in special −$100 until Mar 31, 2027" */
+const extrasText = (extras: Terms['extras']) =>
+  listed(extras)
+    .map((extra) => [partText(extra, formatUsd), ...inside(whenText(extra))].join(' '))
+    .join(', ') || 'none';
 
 const factsOf = (
   terms: Omit<Terms, 'unitId' | 'tenants'>,
 ): Omit<Required<WhenSigned>, 'home' | 'rent' | 'tenants' | 'people'> => {
-  const { startDate, endDate, graceDays, petDepositCents } = terms;
+  const { startDate, endDate, extras, graceDays, petDepositCents } = terms;
   const late = graceDays ? `after ${graceText(graceDays)}` : 'after the due day';
   return {
     term:
       terms.term === 'MONTHLY'
         ? `month to month from ${formatDate(startDate)}`
         : `${term(startDate, endDate)}${terms.term === 'FIXED' ? '' : ', then month to month'}`,
+    extras: extrasText(extras),
     lateFee: terms.lateFeeCents ? `${formatUsd(terms.lateFeeCents)} ${late}` : 'none',
     deposit: [
       amount(terms.depositCents),
@@ -91,20 +110,39 @@ const signersOf = (parties: unknown, order: readonly string[]) =>
     .sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
 
 /** By the snapshot that was frozen when it was sent. What an older one leaves out is unknown. */
-export function whenSigned(snapshot: unknown, now: Terms): WhenSigned {
+export function whenSigned(snapshot: unknown, now: Terms, today = new Date()): WhenSigned {
   const { wizard, parties, ...signed } = record(snapshot);
   const draft = wizard ? coerceDraft(wizard) : null;
   const read = <T>(name: string, take: (text: string) => T, otherwise: T): T =>
     typeof signed[name] === 'string' ? take(signed[name]) : otherwise;
   const count = (name: string, otherwise: number) =>
     typeof signed[name] === 'number' ? signed[name] : otherwise;
-  const day = (text: string) => new Date(text);
-  const then: Omit<Terms, 'unitId' | 'tenants'> = {
-    startDate: read('startDate', day, now.startDate),
-    endDate: read('endDate', day, now.endDate),
+  const date = (text: string) => new Date(text);
+  const rented = {
+    startDate: read('startDate', date, now.startDate),
+    endDate: read('endDate', date, now.endDate),
     term: draft ? termOf(draft) : now.term,
-    rentCents: read('monthlyRent', toCents, now.rentCents),
-    dueDay: count('rentDueDay', now.dueDay),
+  };
+  const [rentCents, dueDay] = [
+    read('monthlyRent', toCents, now.rentCents),
+    count('rentDueDay', now.dueDay),
+  ];
+  const then: Omit<Terms, 'unitId' | 'tenants'> = {
+    ...{ ...rented, rentCents, dueDay },
+    // One that says what the rent is, and nothing about them, had none.
+    extras: read(
+      'monthlyRent',
+      () =>
+        extraViews(
+          onPaper({
+            ...{ ...rented, monthlyRentCents: rentCents, rentDueDay: dueDay },
+            extras: readExtras(signed.rentExtras),
+          }),
+          [],
+          today,
+        ),
+      now.extras,
+    ),
     lateFeeCents: read('lateFee', toCents, now.lateFeeCents),
     graceDays: count('graceDays', now.graceDays),
     depositCents: read('deposit', toCents, now.depositCents),
@@ -118,12 +156,12 @@ export function whenSigned(snapshot: unknown, now: Terms): WhenSigned {
     rentCents: other(then.rentCents, now.rentCents),
     dueDay: other(then.dueDay, now.dueDay),
   });
-  const today = factsOf(now);
+  const facts = factsOf(now);
   const said: [keyof WhenSigned, string][] = rent ? [['rent', rent]] : [];
   const home = otherHome(signed, now.unitId, draft?.propertyAddress);
   if (home) said.push(['home', home]);
-  for (const [name, text] of Object.entries(factsOf(then)) as [keyof typeof today, string][])
-    if (text !== today[name]) said.push([name, text]);
+  for (const [name, text] of Object.entries(factsOf(then)) as [keyof typeof facts, string][])
+    if (text !== facts[name]) said.push([name, text]);
 
   const signers = signersOf(parties, [draft?.primaryTenantId ?? '', ...(draft?.tenantIds ?? [])]);
   // Somebody whose name has been put right is still the same person.
@@ -152,13 +190,18 @@ export const signedTerms = (
     petDeposit: Amount;
     tenants: readonly { tenantId: string; tenant: { name: string } }[];
   },
-  rent: Pick<Terms, 'rentCents' | 'dueDay'>,
+  rent: Pick<Terms, 'rentCents' | 'dueDay' | 'extras'>,
+  now = new Date(),
 ): WhenSigned =>
-  whenSigned(snapshot, {
-    ...lease,
-    ...rent,
-    lateFeeCents: toCents(lease.lateFee),
-    depositCents: toCents(lease.deposit),
-    petDepositCents: toCents(lease.petDeposit),
-    tenants: lease.tenants.map(({ tenantId: id, tenant: { name } }) => ({ id, name })),
-  });
+  whenSigned(
+    snapshot,
+    {
+      ...lease,
+      ...rent,
+      lateFeeCents: toCents(lease.lateFee),
+      depositCents: toCents(lease.deposit),
+      petDepositCents: toCents(lease.petDeposit),
+      tenants: lease.tenants.map(({ tenantId: id, tenant: { name } }) => ({ id, name })),
+    },
+    now,
+  );

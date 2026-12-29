@@ -16,6 +16,7 @@ export function feesFromDraft(draft: WizardDraft): SetupFees {
   const petDeposit = draft.petDepositEnabled ? cents(draft.petDeposit) : 0;
   return {
     monthlyRentCents: cents(draft.monthlyRent),
+    extras: draft.extras,
     depositCents: Math.max(0, cents(draft.deposit) - cents(draft.heldDeposit)),
     moveInFeeCents: draft.moveInFeeEnabled ? cents(draft.moveInFee) : 0,
     petDepositCents: Math.max(0, petDeposit - cents(draft.heldPetDeposit)),

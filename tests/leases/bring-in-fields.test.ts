@@ -96,6 +96,7 @@ describe('the days rent can be charged from', () => {
       lateFeeCents: 0,
       graceDays: 5,
       steps: null,
+      extras: [],
       status: 'ACTIVE',
       term: 'FIXED',
       nextStart: null,

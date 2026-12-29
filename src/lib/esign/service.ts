@@ -239,6 +239,7 @@ async function agreementSource(tx: Tx, lease: Lease, freezeFiles = false) {
     lateFee: lease.lateFee.toString(),
     graceDays: lease.graceDays,
     rentDueDay: lease.rentDueDay,
+    ...(lease.rentExtras ? { rentExtras: lease.rentExtras } : {}),
     prorateFirstMonth: lease.prorateFirstMonth,
     moveInFee: lease.moveInFee.toString(),
     petDeposit: lease.petDeposit.toString(),

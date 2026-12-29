@@ -7,7 +7,7 @@ import type {
   StatementRow,
   StatementStatus,
 } from '@/lib/ledger';
-import { dayOf, type ChargeKindName } from '@/lib/ledger/core';
+import { dayOf, type ChargeKindName, type RentPart } from '@/lib/ledger/core';
 import { formatMoney } from '@/lib/ledger/statement';
 
 /** What the form for a charge begins with. */
@@ -35,6 +35,8 @@ export type LedgerRowView = {
   /** Until when it can be paid, where that is later than it is due. */
   payByLabel?: string;
   amountCents: number;
+  /** The rent in it, and each thing that is charged with it or taken off it. */
+  parts?: RentPart[];
   /** What it was before a manager changed it. */
   originalCents?: number;
   /** Set for one that can be changed. */
@@ -119,6 +121,7 @@ export const toLedgerRows = (rows: StatementRow[]): LedgerRowView[] =>
       dateLabel: ledgerDate(row.dueDate),
       ...(row.payBy ? { payByLabel: ledgerDate(row.payBy) } : {}),
       amountCents: row.amountCents,
+      ...(row.parts.length ? { parts: row.parts } : {}),
       ...(row.originalCents === null ? {} : { originalCents: row.originalCents }),
       // What went back of a deposit is changed by its refund.
       ...(row.chargeId && row.status !== 'RETURNED'

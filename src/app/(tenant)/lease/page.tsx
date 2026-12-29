@@ -19,6 +19,7 @@ import { dateInput } from '@/lib/leases/core';
 import { statusLabel, term as termOf } from '@/lib/leases/format';
 import { graceText } from '@/lib/leases/term-fields';
 import { formatUsd } from '@/lib/ledger/core';
+import { whenText } from '@/lib/ledger/extras';
 import { changeText } from '@/lib/ledger/steps';
 import { callTo } from '@/lib/phone';
 import { formatBytes, formatDate, wholeDays } from '@/lib/properties/format';
@@ -30,7 +31,7 @@ import {
   type Contact,
   type TenantLeaseView,
 } from '@/lib/tenant-portal';
-import { Fact, Facts } from '../_components/Facts';
+import { Fact, Facts, MonthlyCharges } from '../_components/Facts';
 import { Deposit, LANDLORD, Section, ToSign } from '../_components/parts';
 import { Photo } from '../_components/Photo';
 import styles from '../tenant.module.css';
@@ -122,6 +123,11 @@ function Terms({ view, state, now }: { view: TenantLeaseView; state: Row['state'
           ))}
           {signed(whenSigned.rent)}
         </Fact>
+        {(view.extras.length > 0 || whenSigned.extras) && (
+          <MonthlyCharges extras={view.extras} when={whenText}>
+            {signed(whenSigned.extras)}
+          </MonthlyCharges>
+        )}
         <Fact name="Term">
           {term.monthly ? (
             <>

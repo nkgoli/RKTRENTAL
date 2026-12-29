@@ -26,7 +26,7 @@ const january = 'rent:L1:2027-01';
 const lease = (coming: Parameters<typeof keptComing>[0] = null): RentSchedule => ({
   ...{ id: 'L1', status: 'ACTIVE', startDate: d('2026-03-01'), endDate: d('2027-02-28') },
   ...{ monthlyRentCents: RENT, lateFeeCents: 7_500, graceDays: 5, rentDueDay: 1 },
-  ...{ steps: null, term: 'FIXED', nextStart: null, coming: readComing(coming) },
+  ...{ steps: null, extras: [], term: 'FIXED', nextStart: null, coming: readComing(coming) },
 });
 
 describe('more time to pay', () => {

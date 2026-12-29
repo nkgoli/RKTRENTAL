@@ -51,7 +51,7 @@ type Client = PrismaClient | Tx;
 
 const withPeople = {
   ...homeLeases.select,
-  comingRent: true,
+  ...{ rentExtras: true, comingRent: true },
   ...{ unitId: true, monthlyRent: true, lateFee: true, graceDays: true },
   ...{ prorateLastMonth: true, monthlyFrom: true, eSignStatus: true },
   tenants: {

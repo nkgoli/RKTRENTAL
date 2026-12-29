@@ -1,3 +1,4 @@
+import { extrasFrom } from '@/lib/ledger/extras';
 import { addressText } from './format';
 import { LIMITS, cleanContent } from './template-content';
 import {
@@ -130,6 +131,7 @@ export function coerceDraft(raw: unknown): WizardDraft {
     renewalNoticeDays: int(r.renewalNoticeDays, d.renewalNoticeDays),
     monthlyRent: text('monthlyRent'),
     rentDueDay: int(r.rentDueDay, d.rentDueDay),
+    extras: extrasFrom(r.extras),
     prorateFirstMonth: flag('prorateFirstMonth'),
     // One switch was for both ends before.
     prorateLastMonth: bool(r.prorateLastMonth, flag('prorateFirstMonth')),

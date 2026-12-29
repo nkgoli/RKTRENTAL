@@ -1,3 +1,4 @@
+import { FROM_START } from '@/lib/leases/term-fields';
 import { parseIsoDate, type FormLike } from '@/lib/tenants/validation';
 import {
   isReservedDescription,
@@ -8,6 +9,7 @@ import {
   type Cents,
   type ChargeKindName,
   type PaidWithName,
+  type RentExtra,
 } from './core';
 import { CHARGE_KINDS, isNumbered, PAID_WITH } from './statement';
 
@@ -50,6 +52,7 @@ export function parseAmount(value: string): Cents | null {
 export const parseDollars = (value: string): Cents | null => parseAmount(value) || null;
 
 const NOTE_LENGTH = 500;
+const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 /** A day that has come. */
 function readDay(
@@ -195,7 +198,7 @@ export function parsePayoutInput(
   const propertyId = text('propertyId');
   if (!propertyId) problems.propertyId = 'Choose a property.';
   const month = text('month');
-  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) problems.month = 'Choose a month.';
+  if (!MONTH.test(month)) problems.month = 'Choose a month.';
   else if (month > monthKey(new Date(now.getTime() + DAY_MS)))
     problems.month = 'This month is still to come.';
   // One digit off, like 2016 for 2026.
@@ -291,4 +294,48 @@ export function parseChargeInput(
   if (!reason.ok || amountCents === null || Object.keys(problems).length)
     return { ok: false, problems };
   return { ok: true, data: { amountCents, reason: reason.data, own, payBy } };
+}
+
+/** What a manager says is charged with the rent of some months, or taken off it. */
+export type ExtraInput = Omit<RentExtra, 'id'>;
+export type ExtraField = 'leaseId' | 'name' | 'amount' | 'from' | 'until' | 'since';
+export type ExtraProblems = Partial<Record<ExtraField, string>>;
+
+const NO_MONTH = 'Choose a month.';
+
+export function parseExtraInput(
+  form: FormLike,
+): { ok: true; data: ExtraInput } | { ok: false; problems: ExtraProblems } {
+  const text = (name: string) => String(form.get(name) ?? '').trim();
+  const problems: ExtraProblems = {};
+  const name = text('name');
+  if (!name) problems.name = 'Say what it is for.';
+  if (name.length > 100) problems.name = 'Use up to 100 characters.';
+  const cents = parseDollars(text('amount'));
+  if (!cents) problems.amount = 'Enter an amount, like 50.00.';
+  const [from, until] = [text('from'), text('until')];
+  if (from !== FROM_START && !MONTH.test(from)) problems.from = NO_MONTH;
+  // Left empty, there is no end to it.
+  if (until && !MONTH.test(until)) problems.until = NO_MONTH;
+  if (!cents || Object.keys(problems).length) return { ok: false, problems };
+  return {
+    ok: true,
+    data: {
+      name,
+      cents: text('way') === 'discount' ? -cents : cents,
+      from: from === FROM_START ? null : from,
+      until: until || null,
+    },
+  };
+}
+
+/** Since which month something else counts. Null for all along, where nobody was asked. */
+export function parseSince(
+  form: FormLike,
+): { ok: true; data: string | null } | { ok: false; problems: ExtraProblems } {
+  const since = String(form.get('since') ?? FROM_START).trim();
+  if (since === FROM_START) return { ok: true, data: null };
+  return MONTH.test(since)
+    ? { ok: true, data: since }
+    : { ok: false, problems: { since: NO_MONTH } };
 }

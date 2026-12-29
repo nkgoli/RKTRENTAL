@@ -8,6 +8,9 @@
 .wrong {
   margin-top: 6px;
 }
+.remove {
+  margin-right: auto;
+}
 /* What it says is read out, and it is seen. It needs no ring around it. */
 .asked {
   outline: none;

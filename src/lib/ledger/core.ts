@@ -12,6 +12,8 @@
  *   Charge.description, so planning is idempotent.
  * - Another rent, or another due day, begins with a month of rent (`steps`). Where the due day moves, the
  *   days up to the first new one are a charge of their own.
+ * - What is charged with the rent of some months, like parking, and what is taken off it, is part of that
+ *   rent (`extras`): there is one charge for a month, and it is paid, late or prorated as a whole.
  * - Only SUCCEEDED payments settle charges. PENDING payments are tracked separately; FAILED and
  *   REFUNDED payments never count.
  * - Payments settle rent first, then deposits, then fees (`settle`).
@@ -40,6 +42,29 @@ export const readSteps = (stored: unknown): RentStep[] | null =>
       }))
     : null;
 
+/**
+ * What is charged with the rent of some months, like parking, or taken off it where it is below zero. A
+ * month is the one that its rent begins in.
+ */
+export type RentExtra = {
+  id: string;
+  name: string;
+  cents: Cents;
+  /** The first and the last month with it, both YYYY-MM. Null: from the start, and until further notice. */
+  from: string | null;
+  until: string | null;
+};
+
+/** The same as a lease stores it. */
+export type StoredExtra = Omit<RentExtra, 'cents'> & { amount: string };
+export const readExtras = (stored: unknown): RentExtra[] =>
+  Array.isArray(stored)
+    ? (stored as StoredExtra[]).map(({ id, name, amount, from, until }) => ({
+        ...{ id, name, from, until },
+        cents: toCents(amount),
+      }))
+    : [];
+
 /** What a manager made of rent that is still to come. Null for what stays as the lease says. */
 export type ComingRent = { cents: Cents | null; payBy: Date | null };
 
@@ -58,15 +83,21 @@ export const readComing = (stored: unknown): ReadonlyMap<string, ComingRent> | n
       )
     : null;
 
-/** What the record of a lease says about its rent. */
-export const rentTerms = (lease: {
+type RentRecord = {
   monthlyRent: string | number | { toString(): string };
   rentDueDay?: number;
   rentSteps?: unknown;
-}) => ({
+};
+/** What the record of a lease says about its rent alone, and when that is due. */
+export const baseTerms = (lease: RentRecord) => ({
   monthlyRentCents: toCents(lease.monthlyRent),
   rentDueDay: lease.rentDueDay ?? 1,
   steps: readSteps(lease.rentSteps),
+});
+/** The same with everything that is charged with it. */
+export const rentTerms = (lease: Required<RentRecord> & { rentExtras: unknown }) => ({
+  ...baseTerms(lease),
+  extras: readExtras(lease.rentExtras),
 });
 
 export type LeaseTerms = {
@@ -79,6 +110,8 @@ export type LeaseTerms = {
   rentDueDay?: number;
   /** Where the rent or its due day changes: each of them in order, the first from the start. */
   steps: readonly RentStep[] | null;
+  /** What is charged with the rent, or taken off it, whenever that is. */
+  extras: readonly RentExtra[];
   /** What a manager made of rent that is still to come, by the key of its charge. */
   coming?: ReadonlyMap<string, ComingRent> | null;
   status: 'DRAFT' | 'ACTIVE' | 'ENDED' | 'TERMINATED';
@@ -285,10 +318,27 @@ function stepOn({ steps }: Pick<LeaseTerms, 'steps'>, day: Date) {
 }
 
 type DueDays = Pick<LeaseTerms, 'rentDueDay' | 'steps'>;
+type BaseRent = Pick<LeaseTerms, 'monthlyRentCents' | 'steps'>;
+/** Everything that says what a month costs. */
+export type WholeRent = DueDays & BaseRent & Pick<LeaseTerms, 'extras'>;
 
-/** The rent for a whole month, by what the lease says on that day. */
-export const rentOn = (lease: Pick<LeaseTerms, 'monthlyRentCents' | 'steps'>, day: Date): Cents =>
+/** The rent for a whole month without anything else, by what the lease says on that day. */
+export const baseRentOn = (lease: BaseRent, day: Date): Cents =>
   stepOn(lease, day).step?.rentCents ?? lease.monthlyRentCents;
+
+/** What is charged with the rent of a month, and what is taken off it. */
+export const extrasIn = ({ extras }: Pick<LeaseTerms, 'extras'>, month: string): RentExtra[] =>
+  extras.filter(({ from, until }) => (!from || from <= month) && (!until || month <= until));
+/** The same for the month that a day is in. */
+export const extrasOn = (lease: DueDays & Pick<LeaseTerms, 'extras'>, day: Date): RentExtra[] =>
+  lease.extras.length ? extrasIn(lease, monthKey(rentMonthOn(lease, day).from)) : [];
+
+export const extrasCents = (extras: readonly Pick<RentExtra, 'cents'>[]): Cents =>
+  extras.reduce((sum, { cents }) => sum + cents, 0);
+
+/** The rent for a whole month with everything that comes with it, by what the lease says on that day. */
+export const rentOn = (lease: WholeRent, day: Date): Cents =>
+  Math.max(0, baseRentOn(lease, day) + extrasCents(extrasOn(lease, day)));
 
 export type RentChange = { from: Date; rentCents: Cents | null; dueDay: number | null };
 
@@ -304,12 +354,18 @@ export const rentChanges = ({ steps }: Pick<LeaseTerms, 'steps'>, after: Date): 
     };
   });
 
+/** The first day of each month that something begins with, or isn't charged any more. */
+export const extraTurns = (lease: DueDays & Pick<LeaseTerms, 'extras'>): Date[] =>
+  lease.extras
+    .flatMap(({ from, until }) => [from, until && addMonths(until, 1)])
+    .flatMap((month) => (month ? [firstDayIn(lease, month)] : []));
+
 /** The most that a month costs from a day on. */
-export const highestRent = (
-  lease: Pick<LeaseTerms, 'monthlyRentCents' | 'steps'>,
-  day: Date,
-): Cents =>
-  Math.max(rentOn(lease, day), ...rentChanges(lease, day).map(({ rentCents }) => rentCents ?? 0));
+export function highestRent(lease: WholeRent, day: Date): Cents {
+  const turns = extraTurns(lease).filter((turn) => turn > day);
+  const days = [day, ...rentChanges(lease, day).map(({ from }) => from), ...turns];
+  return Math.max(...days.map((one) => rentOn(lease, one)));
+}
 
 /** The day of the month that rent is due on, by what the lease says on that day. */
 export const dueDayOn = (lease: DueDays, day: Date): number =>
@@ -340,6 +396,13 @@ const turnsOf = ({ steps }: Pick<LeaseTerms, 'steps'>): Date[] =>
   (steps ?? [])
     .slice(1)
     .flatMap(({ from, dueDay }) => (from.getUTCDate() === dueDay ? [] : [from]));
+
+/** The first day of rent in a month: the one it is due on, or where the due day moves. */
+export const firstDayIn = (lease: DueDays, month: string): Date =>
+  [dueDateIn(lease, month), ...turnsOf(lease)]
+    .filter((day) => day !== null)
+    .filter((day) => monthKey(day) === month)
+    .sort((a, b) => a.getTime() - b.getTime())[0] ?? monthStart(month);
 
 /** When a charge is due, and until when it can be paid where that is later. */
 export type Timed = Pick<LedgerCharge, 'dueDate' | 'payBy'>;
@@ -539,11 +602,35 @@ export function rentFrom(
 }
 
 /** Rent for some days in a row of one month of rent, by what the lease says on the first of them. */
-export const priceOf = (
-  lease: DueDays & Pick<LeaseTerms, 'monthlyRentCents'>,
-  from: Date,
-  until: Date,
-): Cents => rentForDays(rentOn(lease, from), from, until, dueDayOn(lease, from));
+export const priceOf = (lease: WholeRent, from: Date, until: Date): Cents =>
+  rentForDays(rentOn(lease, from), from, until, dueDayOn(lease, from));
+
+/** What a charge for rent is made of. The first is the rent itself, and has no name. */
+export type RentPart = { name: string | null; cents: Cents };
+
+/**
+ * The rent in a charge, and each thing that is charged with it. None for a charge that is only rent, or
+ * comes to something else by now, because somebody changed it or less than that was still open.
+ */
+export function rentParts(
+  lease: WholeRent,
+  charge: Pick<
+    LedgerCharge,
+    'kind' | 'description' | 'dueDate' | 'coversThrough' | 'amountCents' | 'originalCents'
+  >,
+): RentPart[] {
+  const { dueDate, amountCents, originalCents } = charge;
+  const extras = isLeaseRent(charge) && originalCents == null ? extrasOn(lease, dueDate) : [];
+  // More than all of it can't be taken off.
+  if (!extras.length || baseRentOn(lease, dueDate) + extrasCents(extras) < 0) return [];
+  const until = charge.coversThrough ?? rentMonthOn(lease, dueDate).until;
+  if (priceOf(lease, dueDate, until) !== amountCents) return [];
+  const parts = extras.map(({ name, cents }) => ({
+    name,
+    cents: rentForDays(cents, dueDate, until, dueDayOn(lease, dueDate)),
+  }));
+  return [{ name: null, cents: amountCents - extrasCents(parts) }, ...parts];
+}
 
 /**
  * Rent that comes due in a month, whether it was charged or not. The first days of a lease are part of
@@ -593,7 +680,8 @@ export function missingRent(
   last: string,
 ): NewCharge[] {
   const { id: leaseId, monthlyRentCents, chargedFrom } = lease;
-  if (lease.status !== 'ACTIVE' || (monthlyRentCents <= 0 && !lease.steps)) return [];
+  const isFree = monthlyRentCents <= 0 && !lease.steps && !lease.extras.length;
+  if (lease.status !== 'ACTIVE' || isFree) return [];
   assertCents(monthlyRentCents);
   const have = new Set(existing.map((c) => c.description));
   const charged = existing.filter(isLeaseRent);
@@ -610,10 +698,13 @@ export function missingRent(
     return { amountCents: priceOf(lease, day, last), coversThrough: last };
   };
   const out: NewCharge[] = [];
-  const add = (description: string, dueDate: Date, atMost = rentOn(lease, dueDate)) => {
+  const add = (description: string, dueDate: Date, atMost?: Cents) => {
     const rent = have.has(description) ? null : openFrom(dueDate);
-    const amountCents = Math.min(rent?.amountCents ?? 0, atMost);
-    if (amountCents > 0)
+    const amountCents = Math.min(rent?.amountCents ?? 0, atMost ?? rentOn(lease, dueDate));
+    // A month that nobody pays for, because all of it is taken off, is on the ledger too: as settled.
+    const isTakenOff =
+      rent && atMost === undefined && !amountCents && baseRentOn(lease, dueDate) > 0;
+    if (amountCents > 0 || isTakenOff)
       out.push({ leaseId, kind: 'RENT', ...rent, amountCents, dueDate, description });
   };
   const isCharged = (day: Date) => !chargedFrom || day >= chargedFrom;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { signedTerms, whenSigned } from '@/lib/esign/when-signed';
+import { extraViews, onPaper } from '@/lib/ledger/extras';
 import { leaseDraft } from '../lease-editor/fixture';
 
 const d = (day: string) => new Date(`${day}T00:00:00.000Z`);
@@ -10,6 +11,7 @@ const today = {
   term: 'FIXED' as const,
   rentCents: 150_000,
   dueDay: 1,
+  extras: [],
   lateFeeCents: 7_500,
   graceDays: 5,
   depositCents: 150_000,
@@ -96,6 +98,47 @@ describe('what a lease said when it was signed', () => {
     });
   });
 
+  it('names what was charged with the rent, and what was taken off it', () => {
+    const now = d('2027-01-10');
+    const parking = { id: 'x1', name: 'Parking', cents: 5_000, from: null, until: null };
+    const special = {
+      ...{ id: 'x2', name: 'Move-in special', cents: -10_000 },
+      ...{ from: null, until: '2027-02' },
+    };
+    const garage = { id: 'x3', name: 'Garage', cents: 7_550, from: '2027-03', until: '2027-05' };
+    const views = (extras: (typeof parking | typeof special | typeof garage)[]) =>
+      extraViews(onPaper({ ...today, monthlyRentCents: 150_000, rentDueDay: 1, extras }), [], now);
+    const stored = (extras: Parameters<typeof views>[0]) => ({
+      ...snapshot,
+      rentExtras: extras.map(({ cents, ...extra }) => ({
+        ...extra,
+        amount: (cents / 100).toFixed(2),
+      })),
+    });
+    const terms = { ...today, extras: views([parking, special, garage]) };
+    expect(whenSigned(stored([parking, special, garage]), terms, now)).toEqual({});
+    // One without them says nothing about them, and had none.
+    expect(whenSigned(snapshot, terms, now)).toEqual({ extras: 'When signed: none' });
+    // An older one doesn’t say.
+    expect(whenSigned({ lateFee: '75.00' }, terms, now)).toEqual({});
+    expect(whenSigned(stored([garage, special, parking]), { ...today, extras: [] }, now)).toEqual({
+      extras:
+        'When signed: Parking $50, Move-in special −$100 until Feb 28, 2027, ' +
+        'Garage $75.50 from Mar 1, 2027 until May 31, 2027',
+    });
+    expect(whenSigned(stored([parking]), { ...today, extras: views([]) }, now)).toEqual({
+      extras: 'When signed: Parking $50',
+    });
+    // Its months were those of the day that rent was due on then.
+    expect(whenSigned(stored([special]), { ...today, dueDay: 15 }, now)).toEqual({
+      rent: 'When signed: due on the 1st',
+      extras: 'When signed: Move-in special −$100 until Feb 28, 2027',
+    });
+    // What is over by now isn't said about either of them.
+    const later = d('2027-06-20');
+    expect(whenSigned(stored([special]), today, later)).toEqual({});
+  });
+
   it('knows how it was to go on, from what was written then', () => {
     const says = (endOption: 'full-year' | 'month-to-month', options: string[]) =>
       whenSigned({ ...snapshot, wizard: leaseDraft({ endOption, options }) }, today).term;
@@ -169,7 +212,7 @@ describe('what a lease said when it was signed', () => {
       ...{ lateFee: '75', deposit: '1500', petDeposit: '0' },
       tenants: today.tenants.map(({ id, name }) => ({ tenantId: id, tenant: { name } })),
     };
-    const rent = { rentCents: 150_000, dueDay: 1 };
+    const rent = { rentCents: 150_000, dueDay: 1, extras: [] };
     expect(signedTerms(snapshot, lease, rent)).toEqual({});
     expect(signedTerms(snapshot, { ...lease, deposit: '2000' }, rent)).toEqual({
       deposit: 'When signed: $1,500',

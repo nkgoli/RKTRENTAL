@@ -18,6 +18,7 @@ const CONTROL: Record<string, string> = {
   lateFee: 'late_fee',
   graceDays: 'grace_period_days',
   petDeposit: 'pet_deposit',
+  extras: 'extras',
   moveInFee: 'move_in_fee',
   returnedPaymentFee: 'returned_payment_fee',
   keyFee: 'key_fee',

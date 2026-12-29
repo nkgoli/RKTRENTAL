@@ -177,6 +177,7 @@ async function leaseNotices(
       graceDays: true,
       rentDueDay: true,
       rentSteps: true,
+      rentExtras: true,
       comingRent: true,
       prorateFirstMonth: true,
       prorateLastMonth: true,

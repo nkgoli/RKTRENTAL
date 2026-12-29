@@ -71,6 +71,7 @@ describe('rent for the first days', () => {
       monthlyRentCents: 185_000,
       rentDueDay: 1,
       steps: null,
+      extras: [],
     };
     const beside = (description: string | null) =>
       missingFirstRent(lease, [{ kind: 'RENT', dueDate: d('2027-05-20'), description }])
@@ -106,6 +107,7 @@ describe('last-month proration', () => {
 });
 
 const fees: SetupFees = {
+  extras: [],
   monthlyRentCents: 185_000,
   depositCents: 185_000,
   moveInFeeCents: 15_000,
@@ -166,7 +168,7 @@ describe('ledger rows after sending', () => {
     const preview = previewScheduledCharges({ startDate, endDate, fees: fifthFees, asOf: d('2027-05-01') });
     expect(preview.proration?.cents).toBe(125_323);
     expect(preview.monthly.map((row) => iso(row.date))).toEqual(['2027-06-05', '2027-07-05', '2027-08-05']);
-    const fifthLease: RentSchedule = { id: 'five', startDate, endDate, monthlyRentCents: 185_000, lateFeeCents: 0, graceDays: 5, rentDueDay: 5, steps: null, status: 'ACTIVE', term: 'FIXED', nextStart: null };
+    const fifthLease: RentSchedule = { id: 'five', startDate, endDate, monthlyRentCents: 185_000, lateFeeCents: 0, graceDays: 5, rentDueDay: 5, steps: null, extras: [], status: 'ACTIVE', term: 'FIXED', nextStart: null };
     const setup = planSetupCharges({ leaseId: fifthLease.id, startDate, endDate, fees: fifthFees }).map((charge) => ({ leaseId: fifthLease.id, ...charge }));
     const june = planRentCharges(fifthLease, setup, [], d('2027-06-10'));
     const stored = [...june, ...planRentCharges(fifthLease, [...setup, ...june], [], d('2027-07-10'))];
@@ -182,6 +184,7 @@ describe('ledger rows after sending', () => {
     lateFeeCents: 5_000,
     graceDays: 5,
     steps: null,
+    extras: [],
     status: 'ACTIVE',
     term: 'FIXED',
     nextStart: null,

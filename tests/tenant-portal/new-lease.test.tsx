@@ -12,6 +12,7 @@ import { browserParts } from '../lease-editor/fixture';
 
 const offer: OfferedLease = {
   ...{ id: 'o1', rentCents: 204_000, nowCents: 198_000, from: '2027-04-01', until: '2028-03-31' },
+  extras: [],
   ...{ otherwise: 'Your lease ends Mar 31, 2027.', answer: null, answered: null },
 };
 const says = { ends: 'Ends March 31', from: 'April 1', until: 'Mar 31, 2028', answered: '' };
@@ -60,7 +61,20 @@ it('has the new rent beside the old one, and takes a yes', async () => {
   );
   await press(dialog, 'Close');
   expect(answer).not.toHaveBeenCalled();
+  cleanup();
 
+  // What is charged with the rent goes on with it.
+  const extras = [
+    { name: 'Parking', cents: 5_000 },
+    { name: 'Loyalty', cents: -2_550 },
+  ];
+  show({ extras });
+  expect((await see()).querySelector('dl')?.textContent).toBe(
+    'Rent$2,040 a month$1,980 nowMonthly chargesParking $50Loyalty −$25.50StartsApril 1EndsMar 31, 2028',
+  );
+  cleanup();
+
+  show();
   answer.mockResolvedValue(null);
   await press(await see(), 'Agree');
   expect(answer).toHaveBeenCalledExactlyOnceWith('o1', 'agreed');

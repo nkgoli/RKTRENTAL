@@ -190,6 +190,53 @@
   padding: 4px 24px 20px;
 }
 
+/* ---------- What comes with the rent ---------- */
+.extras {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.extras > button {
+  justify-self: start;
+}
+.extras > .extra:first-child {
+  margin-top: -8px;
+}
+.extra {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--design-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.extra > span:first-child {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.extra small {
+  display: block;
+  color: var(--design-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+.extra svg {
+  flex: none;
+  color: var(--design-muted);
+}
+.extra:hover > span:first-child {
+  text-decoration: underline;
+  text-decoration-color: #c5c8cf;
+  text-underline-offset: 4px;
+}
+
 /* ---------- Tenants ---------- */
 .find {
   display: flex;

@@ -1,16 +1,22 @@
 'use client';
 
 import { useState } from 'react';
-import { endChargeAction, saveChargeAction } from '@/app/(manager)/payments/actions';
+import {
+  endChargeAction,
+  saveChargeAction,
+  saveExtraAction,
+} from '@/app/(manager)/payments/actions';
 import { EntryDialog } from '@/components/returns/EntryDialog';
 import { typed } from '@/components/returns/fields';
 import { Button, Field, FormRow, Input, Select } from '@/components/ui';
 import type { ChargeKindName } from '@/lib/ledger/core';
-import type { ChargeProblems } from '@/lib/ledger/payment-input';
+import type { ChargeProblems, ExtraProblems } from '@/lib/ledger/payment-input';
 import type { PayableLease } from '@/lib/ledger/received';
 import { CHARGE_KINDS, formatMoney } from '@/lib/ledger/statement';
 import { localToday } from '@/lib/local-day';
 import type { Ending } from '../look/useEntry';
+import { ExtraNotes, useExtra } from './extra-entry';
+import { EXTRA_WAYS, ExtraFields, Ways } from './ExtraFields';
 import type { ChargeEntry, LedgerRowView } from './ledger-view';
 import { LeaseSelect, newKey } from './PaymentFields';
 import styles from './payment-dialog.module.css';
@@ -27,7 +33,12 @@ const WAIVE: Ending = {
   failed: 'The charge could not be waived. Try again.',
 };
 
-/** Adds a charge to a lease. Rendered only while it is open. */
+const WAYS = { once: 'Once', ...EXTRA_WAYS } as const;
+
+/**
+ * Adds a charge to a lease: a single one, one that comes with the rent of each month, or money off it.
+ * Rendered only while it is open.
+ */
 export function AddChargeDialog({
   leases,
   leaseId = '',
@@ -41,12 +52,26 @@ export function AddChargeDialog({
   const [key] = useState(newKey);
   const [today] = useState(() => localToday());
   const [chosen, setChosen] = useState(leaseId);
+  const [wanted, setWanted] = useState<keyof typeof WAYS>('once');
+  // What was typed already goes along when it is to be charged in another way.
+  const [words, setWords] = useState({ name: '', amount: '' });
   const only = leases.length === 1 ? leases[0] : undefined;
+  const lease = only ?? leases.find(({ id }) => id === chosen);
+  // Rent comes to an end with its lease, and what comes with it does, too.
+  const goesOn = lease ? lease.active : leases.some(({ active }) => active);
+  const way = goesOn ? wanted : 'once';
+  const extra = useExtra(lease?.active ? lease.id : null);
   return (
-    <EntryDialog<ChargeProblems>
-      noun="charge"
+    <EntryDialog<ChargeProblems & ExtraProblems>
+      noun={way === 'discount' ? 'discount' : 'charge'}
       id={null}
-      onSave={saveChargeAction}
+      verb={extra.question ? 'Confirm' : undefined}
+      onChange={extra.forget}
+      onSave={(id, data) =>
+        way === 'once'
+          ? saveChargeAction(id, data)
+          : extra.save((form) => saveExtraAction(id, form), data)
+      }
       onClose={onClose}
     >
       {(problems) => (
@@ -65,12 +90,45 @@ export function AddChargeDialog({
               problem={problems.leaseId}
             />
           )}
-          <OwnFields kind="OTHER" dueOn={today} problems={problems} />
-          <Amount problem={problems.amount} />
+          {goesOn && (
+            <Ways
+              ways={WAYS}
+              chosen={way}
+              choose={(next, form) => {
+                setWords(typedWords(form));
+                setWanted(next);
+              }}
+            />
+          )}
+          {way === 'once' ? (
+            <>
+              <OwnFields kind="OTHER" name={words.name} dueOn={today} problems={problems} />
+              <Amount text={words.amount} problem={problems.amount} />
+            </>
+          ) : (
+            <>
+              <ExtraFields
+                discount={way === 'discount'}
+                words={words}
+                choices={extra.choices}
+                loading={extra.loading}
+                failed={extra.failed}
+                problems={problems}
+              />
+              <ExtraNotes {...extra} />
+            </>
+          )}
         </>
       )}
     </EntryDialog>
   );
+}
+
+/** What a charge is for and how much it is, in whichever way it is written down. */
+function typedWords(form: HTMLFormElement | null) {
+  const data = form ? new FormData(form) : undefined;
+  const text = (name: string) => String(data?.get(name) ?? '');
+  return { name: text('name') || text('description'), amount: text('amount') };
 }
 
 /** The button for it, with the leases that it can be added to. */
@@ -194,10 +252,13 @@ function OwnFields({
 
 function Amount({
   cents,
+  text = typed(cents),
   before,
   problem,
 }: {
   cents?: number;
+  /** What somebody typed already. */
+  text?: string;
   /** What it was before somebody changed it. */
   before?: string;
   problem?: string;
@@ -209,7 +270,7 @@ function Amount({
         inputMode="decimal"
         autoComplete="off"
         placeholder="150.00"
-        defaultValue={typed(cents)}
+        defaultValue={text}
         required
       />
     </Field>

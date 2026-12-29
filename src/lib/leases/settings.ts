@@ -1,5 +1,9 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
+import { storedDraft } from '@/lib/lease-create/lease-terms';
+import { readExtras, rentTerms } from '@/lib/ledger/core';
+import { goingOn } from '@/lib/ledger/extras';
+import { extrasColumn } from '@/lib/ledger/store';
 import { LeaseServiceError } from './error';
 import { recordLeaseEvents } from './events';
 import { loadStay } from './tenancy';
@@ -7,7 +11,8 @@ import { loadStay } from './tenancy';
 /**
  * What a landlord has otherwise for the people of one lease than for everybody: no late fees that the
  * app adds by itself, or no online payments, as before an eviction. It goes on with each lease that
- * renews it.
+ * renews it, and so does what they are charged with the rent, like parking (`extras.ts`). A lease that
+ * was written here says that itself.
  */
 
 type Tx = Prisma.TransactionClient;
@@ -17,13 +22,29 @@ type Options = { client?: PrismaClient; now?: Date };
 /** A lease begins: what was set for the same people under the one before it goes on here. */
 export async function keepSettings(tx: Tx, organizationId: string, leaseId: string): Promise<void> {
   const stay = await loadStay(tx, organizationId, leaseId);
-  const before = stay[stay.findIndex(({ id }) => id === leaseId) - 1];
+  const own = stay.findIndex(({ id }) => id === leaseId);
+  const before = stay[own - 1];
   if (!before) return;
-  const data = await tx.lease.findUniqueOrThrow({
+  const { rentExtras, ...data } = await tx.lease.findUniqueOrThrow({
     where: { id: before.id },
-    select: { lateFeesOff: true, lateFeesFrom: true, onlineOff: true },
+    select: { lateFeesOff: true, lateFeesFrom: true, onlineOff: true, rentExtras: true },
   });
-  await tx.lease.update({ where: { id: leaseId }, data });
+  const lease = await tx.lease.findUniqueOrThrow({
+    where: { id: leaseId },
+    select: {
+      startDate: true,
+      monthlyRent: true,
+      rentDueDay: true,
+      rentSteps: true,
+      rentExtras: true,
+      termsSnapshot: true,
+      draft: { select: { data: true } },
+    },
+  });
+  const extras = storedDraft(lease)
+    ? readExtras(lease.rentExtras)
+    : goingOn({ ...rentTerms(lease), startDate: lease.startDate }, readExtras(rentExtras));
+  await tx.lease.update({ where: { id: leaseId }, data: { ...data, ...extrasColumn(extras) } });
 }
 
 /** Changes a lease, and those after it for the same people. Each says so, unless it was so already. */

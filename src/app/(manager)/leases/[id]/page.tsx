@@ -7,6 +7,7 @@ import look from '@/components/look/look.module.css';
 import { ChooseOwner } from '@/components/owners/ChooseOwner';
 import { AddCharge } from '@/components/payments/ChargeDialog';
 import { LeaseSettings } from '@/components/payments/LeaseSettings';
+import { MonthlyCharges } from '@/components/payments/MonthlyCharges';
 import { RentLedger, RentLedgerRows } from '@/components/payments/RentLedger';
 import {
   nextCharges,
@@ -41,6 +42,7 @@ import { leavingDates } from '@/lib/leases/close';
 import { goesOn, neverStarted, nextStart, spanOf } from '@/lib/leases/current';
 import { loadEnding } from '@/lib/leases/ended';
 import { loadLeaseSettings } from '@/lib/leases/load-settings';
+import { extraViews, listed, partText, whenText, wholeRent } from '@/lib/ledger/extras';
 import { leaseName, payableLeases } from '@/lib/ledger/received';
 import { formatMoney } from '@/lib/ledger/statement';
 import { changeText, comingRent, daysToChoose, rentToday } from '@/lib/ledger/steps';
@@ -353,10 +355,14 @@ export default async function LeaseDetailPage({
   const uploaded = lease.documents.filter(({ kind }) => kind === 'LEASE').toReversed();
   const byHand = signature.kind === 'ELSEWHERE' || signature.kind === 'RECORDED';
 
+  /** What is charged with the rent, or taken off it, and what a month comes to with that. */
+  const extras = extraViews(schedule, charges, now);
+  const listedExtras = listed(extras);
+  const { cents: wholeCents } = wholeRent(schedule, now);
   // Changed since, with the signatures under it kept: what they signed stands beside it.
   const signed =
     sent?.signedAt && !sent.supersededAt && lease.eSignStatus === 'SIGNED'
-      ? signedTerms(sent.snapshot, lease, { rentCents, dueDay: due })
+      ? signedTerms(sent.snapshot, lease, { rentCents, dueDay: due, extras }, now)
       : {};
   const choices = active ? daysToChoose(schedule, charges, now) : null;
   const depositCents = toCents(lease.deposit);
@@ -374,6 +380,7 @@ export default async function LeaseDetailPage({
       value: usd(rentCents),
       detail: [
         `Due on the ${dueDay}`,
+        wholeCents !== rentCents && `${usd(wholeCents)} in total`,
         change && `${change.what} from ${comingDay(change.day, isoDay(now))}`,
       ]
         .filter(Boolean)
@@ -875,6 +882,21 @@ export default async function LeaseDetailPage({
                         {signed.rent && <small>{signed.rent}</small>}
                       </dd>
                     </div>
+                    {(listedExtras.length > 0 || signed.extras) && (
+                      <div>
+                        <dt>Monthly charges</dt>
+                        <dd>
+                          {listedExtras.map((extra) => (
+                            <div key={extra.id}>
+                              {partText(extra, usd)}
+                              {whenText(extra) && <small>{whenText(extra)}</small>}
+                            </div>
+                          ))}
+                          {!listedExtras.length && 'None'}
+                          {signed.extras && <small>{signed.extras}</small>}
+                        </dd>
+                      </div>
+                    )}
                     <div>
                       <dt>Deposit</dt>
                       <dd>
@@ -1052,6 +1074,9 @@ export default async function LeaseDetailPage({
           {activeTab === 'payments' && (
             <>
               {paymentTermsCard}
+              {active && extras.length > 0 && (
+                <MonthlyCharges leaseId={lease.id} rentCents={rentCents} extras={extras} />
+              )}
               {settings && <LeaseSettings {...settings} today={isoDay(now)} />}
               <RentLedger
                 scope={ledgerScope}

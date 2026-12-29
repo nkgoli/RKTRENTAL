@@ -3,14 +3,14 @@ import { db } from '@/lib/db/client';
 import { isSigned } from '@/lib/esign/types';
 import { storedDraft } from '@/lib/lease-create/lease-terms';
 import {
+  baseRentOn,
+  baseTerms,
   computeBalance,
   dayBefore,
   dueDayOn,
   isLeaseRent,
   onItsWay,
   rentMonthOn,
-  rentOn,
-  rentTerms,
   toCents,
   type Cents,
 } from '@/lib/ledger/core';
@@ -237,7 +237,7 @@ async function settledUntil(client: PrismaClient, organizationId: string, lease:
   );
   const days = allocations.flatMap(({ charge, paidCents }) =>
     isLeaseRent(charge) && paidCents > 0
-      ? [charge.coversThrough ?? rentMonthOn(rentTerms(lease), charge.dueDate).until]
+      ? [charge.coversThrough ?? rentMonthOn(baseTerms(lease), charge.dueDate).until]
       : [],
   );
   if (lease.chargedFrom) days.push(dayBefore(lease.chargedFrom));
@@ -269,7 +269,7 @@ export async function loadPapers(
   const leaving = Boolean(current.noticeGivenAt || current.moveOutDate);
   const settled = await settledUntil(client, organizationId, current);
   const start = leaving ? freeAfter(current, now) : startAfter(current, now);
-  const rent = rentTerms(current);
+  const rent = baseTerms(current);
   return {
     current: open(current),
     next: open(next),
@@ -277,7 +277,7 @@ export async function loadPapers(
     terms: {
       tenants: leaving ? [] : current.tenants.map(({ tenant }) => tenant),
       startDate: dateInput(start),
-      rent: plain(rentOn(rent, start)),
+      rent: plain(baseRentOn(rent, start)),
       rentDueDay: dueDayOn(rent, start),
       deposit: plain(toCents(current.deposit)),
       lateFee: plain(toCents(current.lateFee)),

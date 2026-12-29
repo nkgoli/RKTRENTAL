@@ -81,6 +81,7 @@ export async function loadCollectionSeries(
       select: {
         ...homeLeases.select,
         unitId: true,
+        rentExtras: true,
         comingRent: true,
         prorateLastMonth: true,
         monthlyFrom: true,

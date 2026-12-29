@@ -3,7 +3,8 @@ import { may } from '@/lib/auth/areas';
 import type { AuthSession } from '@/lib/auth/session';
 import { db } from '@/lib/db/client';
 import type { Offer } from '@/lib/homes/types';
-import { formatUsd, toCents } from '@/lib/ledger/core';
+import { extrasOn, formatUsd, rentTerms, toCents } from '@/lib/ledger/core';
+import { partText } from '@/lib/ledger/extras';
 import { homeLeases } from '@/lib/ledger/store';
 import { listText } from '@/lib/lease-create/format';
 import { parseLeaseDate, parseMoney } from '@/lib/leases/core';
@@ -82,8 +83,10 @@ const about = {
   id: true,
   endDate: true,
   term: true,
+  monthlyRent: true,
   rentDueDay: true,
   rentSteps: true,
+  rentExtras: true,
   moveOutDate: true,
   unit: {
     select: {
@@ -164,6 +167,9 @@ async function emailOffer(
   const { organizationId } = sender;
   const mails: OfferMails = { sent: [], test: channel.mode === 'sandbox', problems: [] };
   if (channel.mode === 'off') return { ...mails, problems: [channel.reason] };
+  const starts = startAfter(lease, offer.sentAt);
+  // What is charged with the rent goes on with the new lease.
+  const extras = extrasOn(rentTerms(lease), starts).map((extra) => partText(extra, formatUsd));
   const { name: from } = await client.organization.findUniqueOrThrow({
     where: { id: organizationId },
     select: { name: true },
@@ -183,7 +189,7 @@ async function emailOffer(
         from,
         manager: sender.name,
         rent: formatUsd(toCents(offer.monthlyRent)),
-        starts: startAfter(lease, offer.sentAt),
+        starts,
         ends: offer.endDate,
       };
       const row = await sendMail(
@@ -203,6 +209,7 @@ async function emailOffer(
               ? offerWithdrawnMail({ ...about, otherwise: withoutRenewal(lease) })
               : offerMail({
                   ...about,
+                  extras: extras.join(', '),
                   // Somebody without a login answers by email.
                   origin: user?.passwordHash ? channel.origin : null,
                   again: what === 'again',

@@ -6,6 +6,7 @@ import {
   graceEnd,
   lateFeeKey,
   rentKey,
+  rentParts,
   settle,
   startOfUtcDay,
   type Cents,
@@ -64,12 +65,19 @@ export function lateFeeFor(
   return most ? Math.min(lateFeeCents, Math.round(most.amount * 100)) : lateFeeCents;
 }
 
+/** The same for a charge. It is for the rent alone: what comes with it, like parking, doesn't raise it. */
+function feeFor(lease: FeeLease, charge: LedgerCharge, unpaidCents: Cents): Cents {
+  const [rent] = rentParts(lease, charge);
+  const cents = Math.min(charge.amountCents, rent?.cents ?? charge.amountCents);
+  return lateFeeFor(lease, cents, Math.min(unpaidCents, cents));
+}
+
 /** What open rent costs more once its last day is over, or null where the lease adds nothing. */
 export function feeAhead(
   lease: FeeLease,
   { charge, outstandingCents }: Pick<ChargeAllocation, 'charge' | 'outstandingCents'>,
 ): { cents: Cents; after: Date } | null {
-  const cents = lateFeeFor(lease, charge.amountCents, outstandingCents);
+  const cents = feeFor(lease, charge, outstandingCents);
   return cents > 0 ? { cents, after: lastDayToPay(lease, charge) } : null;
 }
 
@@ -103,7 +111,7 @@ export function assessLateFee(
   const { outstandingCents = 0 } =
     computeBalance(charges, payments, asOf).allocations.find(({ charge }) => charge === rent) ?? {};
   if (outstandingCents <= 0) return { eligible: false, reason: 'paid' };
-  const amountCents = lateFeeFor(lease, rent.amountCents, outstandingCents);
+  const amountCents = feeFor(lease, rent, outstandingCents);
   if (amountCents <= 0) return { eligible: false, reason: 'no-fee' };
   return {
     eligible: true,
@@ -179,7 +187,7 @@ function earnedFee(
         if (charge.kind === 'LATE_FEE') fees += cents;
       }
   const short = missing - (aside < own.amountCents ? aside : fees);
-  const fee = lateFeeFor(lease, own.amountCents, missing);
+  const fee = feeFor(lease, { ...rent, amountCents: own.amountCents }, missing);
   return short > fee ? fee : 0;
 }
 

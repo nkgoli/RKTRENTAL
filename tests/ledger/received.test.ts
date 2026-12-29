@@ -21,6 +21,7 @@ import {
 } from '@/lib/ledger/core';
 import {
   parseChargeInput,
+  parseExtraInput,
   parseDollars,
   parseNewCharge,
   parseNote,
@@ -30,6 +31,7 @@ import {
   parseRefundAmount,
   parseRefundInput,
   parseReturnInput,
+  parseSince,
 } from '@/lib/ledger/payment-input';
 import { withRefunds } from '@/lib/ledger/with-refunds';
 
@@ -43,6 +45,7 @@ const lease: RentSchedule = {
   lateFeeCents: 0,
   graceDays: 5,
   steps: null,
+  extras: [],
   status: 'ACTIVE',
   term: 'FIXED',
   nextStart: null,
@@ -586,12 +589,73 @@ describe('what a manager can do about a payment', () => {
   });
 });
 
+const formOf = (entries: Record<string, string>) => {
+  const form = new FormData();
+  for (const [name, value] of Object.entries(entries)) form.set(name, value);
+  return form;
+};
+
+describe('what is charged each month, or taken off', () => {
+  const typed = { name: 'Parking', amount: '50', from: 'start', until: '' };
+  const read = (more: Record<string, string> = {}) =>
+    parseExtraInput(formOf({ ...typed, ...more }));
+  const since = (value?: string) => parseSince(formOf(value === undefined ? {} : { since: value }));
+
+  it('has a name, an amount and its months', () => {
+    const data = { name: 'Parking', cents: 5_000, from: null, until: null };
+    expect(read()).toEqual({ ok: true, data });
+    expect(read({ name: '  Parking ', amount: ' $1,050.50 ' })).toEqual({
+      ok: true,
+      data: { ...data, cents: 105_050 },
+    });
+    expect(read({ from: '2027-02', until: '2027-04' })).toEqual({
+      ok: true,
+      data: { ...data, from: '2027-02', until: '2027-04' },
+    });
+    expect(read({ way: 'monthly' })).toEqual({ ok: true, data });
+  });
+
+  it('is below zero where it is taken off', () => {
+    expect(read({ way: 'discount' })).toMatchObject({ ok: true, data: { cents: -5_000 } });
+  });
+
+  it('says what is missing, all of it at once', () => {
+    expect(parseExtraInput(new FormData())).toEqual({
+      ok: false,
+      problems: {
+        name: 'Say what it is for.',
+        amount: 'Enter an amount, like 50.00.',
+        from: 'Choose a month.',
+      },
+    });
+    for (const amount of ['0', '-5', 'some', '1.234'])
+      expect(read({ amount })).toEqual({
+        ok: false,
+        problems: { amount: 'Enter an amount, like 50.00.' },
+      });
+    expect(read({ name: 'n'.repeat(101) })).toEqual({
+      ok: false,
+      problems: { name: 'Use up to 100 characters.' },
+    });
+    expect(read({ name: 'n'.repeat(100) }).ok).toBe(true);
+    for (const month of ['2027-13', '2027-1', 'soon', '2027-01-01'])
+      expect(read({ from: month, until: month })).toEqual({
+        ok: false,
+        problems: { from: 'Choose a month.', until: 'Choose a month.' },
+      });
+  });
+
+  it('is changed all along, or since a month', () => {
+    expect(since()).toEqual({ ok: true, data: null });
+    expect(since('start')).toEqual({ ok: true, data: null });
+    expect(since('2027-02')).toEqual({ ok: true, data: '2027-02' });
+    // The months weren't there yet: that isn't all along.
+    for (const value of ['', 'soon', '2027-02-01'])
+      expect(since(value)).toEqual({ ok: false, problems: { since: 'Choose a month.' } });
+  });
+});
+
 describe('what a manager makes of a charge', () => {
-  const formOf = (entries: Record<string, string>) => {
-    const form = new FormData();
-    for (const [name, value] of Object.entries(entries)) form.set(name, value);
-    return form;
-  };
   const read = (amount: string, reason = '', more: Record<string, string> = {}) =>
     parseChargeInput(formOf({ amount, reason, ...more }));
 

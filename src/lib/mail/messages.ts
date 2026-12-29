@@ -802,6 +802,7 @@ export const depositDueMail = ({
 export const offerMail = ({
   manager,
   rent,
+  extras,
   starts,
   ends,
   again,
@@ -812,6 +813,8 @@ export const offerMail = ({
 }: Notice &
   Pick<Sender, 'manager'> & {
     rent: string;
+    /** What is charged with it each month, or taken off it. */
+    extras: string;
     starts: Date;
     ends: Date;
     /** They have had it before and not said anything yet. */
@@ -829,6 +832,7 @@ export const offerMail = ({
   facts: [
     { label: 'Home', value: place },
     { label: 'Rent', value: `${rent} a month` },
+    ...(extras ? [{ label: 'Monthly charges', value: extras }] : []),
     { label: 'Starts', value: dateText(starts) },
     { label: 'Ends', value: dateText(ends) },
   ],
@@ -847,7 +851,7 @@ export const offerWithdrawnMail = ({
   name,
   place,
   from,
-}: Omit<Parameters<typeof offerMail>[0], 'origin' | 'again'> & {
+}: Omit<Parameters<typeof offerMail>[0], 'extras' | 'origin' | 'again'> & {
   /** What becomes of the lease they have, as a sentence. */
   otherwise: string;
 }): MailContent => ({

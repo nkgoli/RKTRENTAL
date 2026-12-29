@@ -39,6 +39,7 @@ import type { SavedOwner } from '@/lib/owners/service';
 import { Dates } from './Dates';
 import { Files, type LeaseFile } from './Files';
 import { Clauses, Home, Landlord, Living, Utilities } from './Living';
+import { MonthlyCharges } from './MonthlyCharges';
 import { Paper, isEmpty } from './Paper';
 import { People, type ApplicantOption } from './People';
 import { MoreFees, Rent } from './Rent';
@@ -666,6 +667,7 @@ export function LeaseEditor(props: LeaseEditorProps) {
                 wording={wording}
               />
               <Utilities draft={draft} update={update} />
+              <MonthlyCharges {...parts} />
               <MoreFees {...parts} />
               <Home draft={draft} update={update} />
               <Landlord {...parts}>

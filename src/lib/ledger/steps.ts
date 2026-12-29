@@ -2,6 +2,7 @@ import { ordinal } from '@/lib/lease-create/format';
 import { runsThrough } from '@/lib/leases/current';
 import {
   addMonths,
+  baseRentOn,
   centsToDecimal,
   isLeaseRent,
   dayBefore,
@@ -13,7 +14,6 @@ import {
   rentDueDate,
   rentFrom,
   rentMonthOn,
-  rentOn,
   type Cents,
   type LeaseTerms,
   type LedgerCharge,
@@ -25,7 +25,8 @@ import {
 
 /**
  * Another rent, or another due day, for a lease that runs already: from its first day, as if it had
- * been that all along, or from a month of rent on. Pure rules like those in `core.ts`.
+ * been that all along, or from a month of rent on. That is the rent alone: what is charged with it is in
+ * `extras.ts`. Pure rules like those in `core.ts`.
  */
 
 type Rent = Pick<LeaseTerms, 'startDate' | 'monthlyRentCents' | 'rentDueDay' | 'steps'>;
@@ -77,7 +78,7 @@ export function withRent(
   const out = steps.filter((step) => step.from < day);
   out.push({
     from: day,
-    rentCents: rentCents ?? rentOn(lease, day),
+    rentCents: rentCents ?? baseRentOn(lease, day),
     dueDay: dueDay ?? dueDayOn(lease, day),
   });
   steps.forEach((step, index) => {
@@ -98,7 +99,7 @@ export function withRent(
 /** The same without the change on a day: what counted before it goes on. */
 export const withoutChange = (lease: Rent, day: Date, today: Date): RentStep[] => {
   const before = dayBefore(day);
-  const update = { rentCents: rentOn(lease, before), dueDay: dueDayOn(lease, before) };
+  const update = { rentCents: baseRentOn(lease, before), dueDay: dueDayOn(lease, before) };
   return withRent(lease, { from: day, ...update }, today);
 };
 
@@ -119,7 +120,7 @@ export function storedRent(
   const [first] = steps;
   const lease = { monthlyRentCents: first.rentCents, rentDueDay: first.dueDay, steps };
   return {
-    monthlyRent: centsToDecimal(rentOn(lease, day)),
+    monthlyRent: centsToDecimal(baseRentOn(lease, day)),
     rentDueDay: dueDayOn(lease, day),
     rentSteps:
       steps.length > 1
@@ -149,10 +150,15 @@ const MONTHS_AHEAD = 12;
  * The days a change can count from: the first of each month of rent since the app charges it, and of
  * those in the next year. All along is not among them.
  */
-export function changeDays(lease: RentSchedule, charged: Date | null, now: Date): Date[] {
+export function changeDays(
+  lease: RentSchedule,
+  charged: Date | null,
+  now: Date,
+  ahead = MONTHS_AHEAD,
+): Date[] {
   const { startDate, steps } = lease;
   const [first, today, start] = [charged ?? now, now, startDate].map(monthKey);
-  const last = addMonths([today, start].sort()[1], MONTHS_AHEAD);
+  const last = addMonths([today, start].sort()[1], ahead);
   const days = new Map<number, Date>();
   const add = (day: Date) => days.set(day.getTime(), day);
   for (let month = [first, start].sort()[1]; month <= last; month = addMonths(month, 1)) {
@@ -173,12 +179,13 @@ export function daysToChoose(
   lease: RentSchedule,
   charges: LedgerCharge[],
   now: Date,
+  ahead?: number,
 ): { days: Date[]; usual: Date | null } {
   const charged = charges
     .filter(isLeaseRent)
     .map(({ dueDate }) => dueDate)
     .sort((a, b) => a.getTime() - b.getTime());
-  const days = changeDays(lease, charged[0] ?? null, now);
+  const days = changeDays(lease, charged[0] ?? null, now, ahead);
   if (lease.startDate > now) return { days, usual: null };
   const last = charged.at(-1);
   const usual = days.find((day) => day > now && !(last && day <= last));
@@ -200,5 +207,5 @@ export const changeText = ({ rentCents, dueDay }: Pick<RentChange, 'rentCents' |
 export function rentToday(lease: RentSchedule, now: Date): { rentCents: Cents; dueDay: number } {
   const last = runsThrough(lease, lease.nextStart);
   const day = last && last < now ? last : now;
-  return { rentCents: rentOn(lease, day), dueDay: dueDayOn(lease, day) };
+  return { rentCents: baseRentOn(lease, day), dueDay: dueDayOn(lease, day) };
 }

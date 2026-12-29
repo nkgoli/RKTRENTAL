@@ -41,8 +41,9 @@ export function Rent({ draft, update, errors }: PartProps) {
   const midMonth = start !== null && start.getUTCDate() !== draft.rentDueDay;
   const limits = leaseLimits(draft);
   const limit = (part: string) => limits.find((problem) => problem.part === part);
+  // The rent alone, as the wording says it.
   const part = midMonth
-    ? moveInCharges({ ...draft, prorateFirstMonth: true })?.rows.find((row) =>
+    ? moveInCharges({ ...draft, extras: [], prorateFirstMonth: true })?.rows.find((row) =>
         /prorated/i.test(row.label),
       )
     : undefined;

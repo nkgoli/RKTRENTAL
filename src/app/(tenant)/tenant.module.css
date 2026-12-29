@@ -59,6 +59,9 @@
   margin: 0;
   text-align: right;
 }
+.facts dd > div + div {
+  margin-top: 6px;
+}
 .facts b {
   font-weight: 600;
 }

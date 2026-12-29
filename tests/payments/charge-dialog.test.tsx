@@ -9,6 +9,10 @@ vi.mock('@/lib/local-day', () => ({ localToday: () => '2026-12-22' }));
 vi.mock('@/app/(manager)/payments/actions', () => ({
   saveChargeAction: mocks.save,
   endChargeAction: mocks.end,
+  saveExtraAction: vi.fn(),
+  removeExtraAction: vi.fn(),
+  // Asked as soon as the form is open. What comes each month is in monthly-charges.test.tsx.
+  extraChoicesAction: async () => null,
 }));
 
 import { AddCharge } from '@/components/payments/ChargeDialog';
@@ -23,7 +27,7 @@ const d = (day: string) => new Date(`${day}T00:00:00.000Z`);
 const lease: RentSchedule = {
   ...{ id: 'L', status: 'ACTIVE', startDate: d('2026-11-01'), endDate: d('2027-10-31') },
   ...{ monthlyRentCents: 185_000, lateFeeCents: 7_500, graceDays: 5, rentDueDay: 1 },
-  ...{ steps: null, term: 'FIXED', nextStart: null },
+  ...{ steps: null, extras: [], term: 'FIXED', nextStart: null },
 };
 /** The ledger's rows on December 22, 2026, as the browser gets them. */
 const rowsOf = (...charges: LedgerCharge[]) =>

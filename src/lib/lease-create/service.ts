@@ -4,6 +4,7 @@ import { recordLeaseEvents } from '@/lib/leases/events';
 import { LeaseServiceError, takeOver } from '@/lib/leases/service';
 import { keepSettings } from '@/lib/leases/settings';
 import { ensureLeaseSetupCharges } from '@/lib/ledger/lease-setup';
+import { extrasColumn } from '@/lib/ledger/store';
 import { asJson, storedTerms, templateColumns } from './lease-terms';
 import type { WizardDraft } from './types';
 import { hasOverlap, parseWizardTerms, validateReview } from './validation';
@@ -82,6 +83,7 @@ export async function createLeaseFromWizard(
         organizationId,
         unitId: draft.unitId,
         ...terms,
+        ...extrasColumn(draft.extras),
         ...(await wording(tx, organizationId, draft, null)),
         status,
       },
@@ -132,6 +134,7 @@ export async function createRenewalFromWizard(
         organizationId,
         unitId: source.unitId,
         ...terms,
+        ...extrasColumn(draft.extras),
         ...(await wording(tx, organizationId, draft, source.id)),
         status,
       },

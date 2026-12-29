@@ -39,6 +39,7 @@ const lease: RentSchedule = {
   graceDays: 5,
   rentDueDay: 1,
   steps: null,
+  extras: [],
   status: 'ACTIVE',
   term: 'FIXED',
   nextStart: null,
@@ -60,6 +61,7 @@ function rentOf(terms: RentSchedule, first: string, last: string, have: LedgerCh
     endDate,
     fees: {
       monthlyRentCents,
+      extras: terms.extras,
       depositCents: 0,
       moveInFeeCents: 0,
       petDepositCents: 0,

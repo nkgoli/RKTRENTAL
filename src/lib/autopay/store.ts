@@ -66,7 +66,9 @@ export async function rentedHomes(
       endDate: true,
       term: true,
       monthlyRent: true,
+      rentDueDay: true,
       rentSteps: true,
+      rentExtras: true,
       onlineOff: true,
       tenants: { select: { tenantId: true } },
       unit: {

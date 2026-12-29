@@ -22,6 +22,7 @@ vi.mock('@/app/(tenant)/pay/PayForm', () => ({
   ),
 }));
 import Pay from '@/app/(tenant)/pay/page';
+import type { RentPart } from '@/lib/ledger';
 import type { TenantPayView } from '@/lib/tenant-pay';
 import { wordsOf } from '../support/line';
 
@@ -47,6 +48,7 @@ const november = () => ({
   chargeId: 'november',
   kind: 'RENT',
   label: 'November rent',
+  parts: undefined as RentPart[] | undefined,
   dueDate: new Date('2026-11-01'),
   amountCents: 256047,
   paidCents: 50000,
@@ -123,6 +125,25 @@ it('asks for what is left, and says what it is made of', async () => {
   expect(html).toContain('data-mark="soon"');
   expect(text).not.toContain('Autopay');
   expect(text).not.toContain('None yet');
+});
+
+it('says what the rent of a month is made of', async () => {
+  const parts = [
+    { name: null, cents: 251_047 },
+    { name: 'Parking', cents: 7_500 },
+    { name: 'Move-in special', cents: -2_500 },
+  ];
+  const view = fixture();
+  const of = 'Rent $2,510.47 · Parking $75 · Move-in special −$25';
+  view.amountDue.lines = [{ ...november(), parts }];
+  expect(wordsOf(await see(view))).toContain(`November rent${of}$500 paid$2,060.47On its way−$250`);
+  // Nothing was paid on it, so the heading and the amount say the rest.
+  const whole = { ...november(), paidCents: 0, outstandingCents: 256047, leftCents: 256047 };
+  Object.assign(view.amountDue, { totalDueCents: 256047, pendingCents: 0 });
+  view.amountDue.lines = [{ ...whole, parts }];
+  expect(wordsOf(await see(view))).toContain(`November rent$2,560.47${of}Due November 1`);
+  view.amountDue.lines = [whole];
+  expect(wordsOf(await see(view))).toContain('November rent$2,560.47Due November 1');
 });
 
 it('says when something is due that can wait', async () => {

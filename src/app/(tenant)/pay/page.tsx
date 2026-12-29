@@ -3,10 +3,12 @@ import { EmptyState } from '@/components/RouteStates';
 import look from '@/components/look/look.module.css';
 import { TENANT } from '@/components/shell/nav';
 import { cx } from '@/components/ui/cx';
+import { Dots } from '@/components/ui/Dots';
 import { requireTenantRole } from '@/lib/auth/access';
 import type { AutopayHome } from '@/lib/autopay/load';
 import { autopayTerms, settingsPath } from '@/lib/autopay/words';
-import { dueBy, startOfUtcDay } from '@/lib/ledger/core';
+import { dueBy, startOfUtcDay, type RentPart } from '@/lib/ledger/core';
+import { partText } from '@/lib/ledger/extras';
 import { own } from '@/lib/own';
 import { failureWords } from '@/lib/payments/failures';
 import { askAboutMethods } from '@/lib/payments/methods';
@@ -90,6 +92,11 @@ function noticeFor(code: string): Notice | undefined {
     : own(notices, code);
 }
 
+/** "Rent $1,500 · Parking $50" */
+const Parts = ({ parts }: { parts: RentPart[] }) => (
+  <Dots items={parts.map((part) => partText(part, formatUsd))} />
+);
+
 /** What is asked for: how much, for what, and until when. */
 function Due({ pay, now }: { pay: TenantPayView; now: Date }) {
   const { lines, totalDueCents, pendingCents, dueBy: by } = pay.amountDue;
@@ -123,6 +130,11 @@ function Due({ pay, now }: { pay: TenantPayView; now: Date }) {
     >
       <h2 id="due">{lines.length === 1 ? only.label : 'Balance'}</h2>
       <p className={styles.sum}>{formatUsd(totalDueCents)}</p>
+      {!itemized && only?.parts && (
+        <p>
+          <Parts parts={only.parts} />
+        </p>
+      )}
       {by && <p>Due {day(by)}</p>}
       {later && !feeOf && <p>{later}</p>}
       {pay.autopay.failed && <p>Autopay didn&rsquo;t go through</p>}
@@ -139,6 +151,11 @@ function Due({ pay, now }: { pay: TenantPayView; now: Date }) {
               name={
                 <>
                   {line.label}
+                  {line.parts && (
+                    <small>
+                      <Parts parts={line.parts} />
+                    </small>
+                  )}
                   {line.paidCents > 0 && <small>{formatUsd(line.paidCents)} paid</small>}
                   {by && dueBy(line) > by && dueBy(line) > startOfUtcDay(now) && (
                     <small>Due {day(dueBy(line))}</small>

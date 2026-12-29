@@ -160,6 +160,11 @@ describe('rent', () => {
     fireEvent.click(last());
     expect(update).toHaveBeenCalledWith({ prorateLastMonth: false });
     cleanup();
+    // The rent alone, as the wording says it.
+    const parking = { id: 'parking', name: 'Parking', cents: 5_000, from: null, until: null };
+    show({ ...draft, extras: [parking] });
+    expect(first().textContent).toBe('Prorate first month$877.42');
+    cleanup();
     show({ ...draft, prorateFirstMonth: false, prorateLastMonth: false });
     expect(first().textContent).toBe('Prorate first monthFirst rent Feb 1');
     expect(isOn(/^Prorate last month/)).toBe(false);

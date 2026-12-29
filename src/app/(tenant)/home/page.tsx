@@ -79,8 +79,11 @@ function Lease({ home, now }: { home: TenantHomeView; now: Date }) {
       </p>
       {next && (
         <p className={look.line}>
-          <span>{formatUsd(next.rentCents)} a month</span>
-          <span className={look.mute}>From {day(next.from)}</span>
+          <span className={styles.price}>{formatUsd(next.cents)} a month</span>
+          <span className={cx(look.mute, styles.until)}>
+            From {day(next.from)}
+            {next.until && ` until ${day(next.until)}`}
+          </span>
         </p>
       )}
       {notice?.kind === 'renewal' && (

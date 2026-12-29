@@ -4,14 +4,14 @@ import { listedTwice, ordinal } from '@/lib/lease-create/format';
 import { refreshLeaseTerms, storedDraft } from '@/lib/lease-create/lease-terms';
 import { endOptionDates } from '@/lib/lease-create/validation';
 import {
+  baseRentOn,
+  baseTerms,
   computeBalance,
   dueDayOn,
   formatUsd,
   rentChanges,
   rentFrom,
   rentMonthOn,
-  rentOn,
-  rentTerms,
   startOfUtcDay,
   toCents,
   type Cents,
@@ -95,7 +95,7 @@ type Lease = Prisma.LeaseGetPayload<{ include: typeof withHome }>;
 const isSame = (one: Date, other: Date) => one.getTime() === other.getTime();
 
 /** What a lease asks for from its first day on, by what it says now. */
-const rentOf = (lease: Lease) => ({ ...rentTerms(lease), startDate: lease.startDate });
+const rentOf = (lease: Lease) => ({ ...baseTerms(lease), startDate: lease.startDate });
 
 type NextRent = {
   steps: RentStep[];
@@ -111,7 +111,7 @@ type NextRent = {
 function nextRent(lease: Lease, terms: TermsUpdate, from: Date | null, now: Date): NextRent {
   const today = startOfUtcDay(now);
   const was = rentOf(lease);
-  const [rent, dueDay] = [rentOn(was, today), dueDayOn(was, today)];
+  const [rent, dueDay] = [baseRentOn(was, today), dueDayOn(was, today)];
   const rentCents = terms.monthlyRent === undefined ? rent : toCents(terms.monthlyRent);
   const { rentDueDay = dueDay, startDate = lease.startDate } = terms;
   const [isRaise, isTurn] = [rentCents !== rent, rentDueDay !== dueDay];
@@ -158,7 +158,7 @@ function withoutPlanned(lease: Lease, day: Date, now: Date): NextRent {
 function nextColumns(lease: Lease, terms: TermsUpdate, { steps, isTurn }: NextRent, now: Date) {
   const { startDate = lease.startDate, term = lease.term } = terms;
   const { rentSteps, ...rent } = storedRent(steps, startOfUtcDay(now));
-  const days = { ...rentTerms({ ...rent, rentSteps }), startDate };
+  const days = { ...baseTerms({ ...rent, rentSteps }), startDate };
   // A lease that goes from month to month only has its first month to end.
   const endDate =
     term === 'MONTHLY'
@@ -462,8 +462,13 @@ export async function keepSignatures(tx: Tx, on: boolean): Promise<void> {
   await tx.$executeRaw`SELECT set_config('rocketrental.keep_signatures', ${on ? 'on' : 'off'}, true)`;
 }
 
-/** Not every change is one to what was signed, and new signatures were asked for all the same. */
-async function askAgain(tx: Tx, organizationId: string, leaseId: string, now: Date): Promise<void> {
+/** What was sent or signed doesn't count any more, also where nothing it says has changed. */
+export async function askAgain(
+  tx: Tx,
+  organizationId: string,
+  leaseId: string,
+  now: Date,
+): Promise<void> {
   const { count } = await tx.leaseAgreement.updateMany({
     where: { organizationId, leaseId, supersededAt: null },
     data: { supersededAt: now },

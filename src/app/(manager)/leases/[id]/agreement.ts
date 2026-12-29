@@ -98,6 +98,7 @@ export function leasePaper(
     endDate: lease.endDate.toISOString(),
     graceDays: lease.graceDays,
     rentDueDay: lease.rentDueDay,
+    rentExtras: lease.rentExtras,
     prorateFirstMonth: lease.prorateFirstMonth || undefined,
     occupants: lease.occupants,
     monthlyRent: String(lease.monthlyRent),

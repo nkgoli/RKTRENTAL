@@ -35,6 +35,8 @@ export function EntryDialog<
   tell,
   leave,
   size,
+  verb,
+  onChange,
   onClose,
   children,
 }: {
@@ -59,6 +61,10 @@ export function EntryDialog<
   /** Loads another page, which says so itself. Without it this one shows what is new. */
   leave?: (done: 'saved' | 'removed') => void;
   size?: 'sm' | 'md';
+  /** What its button says, where that isn't that it is saved. */
+  verb?: string;
+  /** Anything in the form was changed. */
+  onChange?: () => void;
   onClose: () => void;
   children: (problems: Partial<Problems>) => ReactNode;
 }) {
@@ -123,7 +129,7 @@ export function EntryDialog<
             )}
             <Button onClick={close}>Cancel</Button>
             <Button type="submit" form={formId} variant="primary" disabled={pending}>
-              {pending ? 'Saving…' : id ? 'Save' : `${adding.verb} ${noun}`}
+              {pending ? 'Saving…' : (verb ?? (id ? 'Save' : `${adding.verb} ${noun}`))}
             </Button>
           </>
         }
@@ -133,6 +139,7 @@ export function EntryDialog<
           ref={form}
           className="form"
           noValidate
+          onChange={onChange}
           onSubmit={(event) => {
             event.preventDefault();
             save(new FormData(event.currentTarget));

@@ -5,10 +5,13 @@ import {
   type PreviewRow,
 } from '@/lib/ledger/lease-setup';
 import { goesOn } from '@/lib/leases/current';
+import { extrasOn, rentForDays, rentFrom, rentMonthOn, type RentSchedule } from '@/lib/ledger/core';
+import { firstDayOf, firstMonthOf, keptOn, lastDayOf } from '@/lib/ledger/extras';
 import { feesFromDraft } from './fees';
-import { amountText, longDate, ordinal } from './format';
+import { amountText, listText, longDate, ordinal } from './format';
+import { lower } from './templates';
 import type { WizardDraft } from './types';
-import { termOf } from './validation';
+import { scheduleOf, termOf } from './validation';
 
 /** The facts and charges a lease opens with, the same wherever it is written, read or signed. */
 
@@ -60,14 +63,52 @@ export function moveInCharges(draft: WizardDraft, asOf?: Date): MoveIn | null {
   const startDate = parseLeaseDate(draft.startDate);
   const endDate = parseLeaseDate(draft.endDate);
   if (!startDate || !endDate || endDate < startDate) return null;
+  const fees = feesFromDraft(draft);
   const preview = previewScheduledCharges({
     startDate,
     endDate,
     goesOn: goesOn({ term: termOf(draft) }),
-    fees: feesFromDraft(draft),
+    fees,
     asOf: asOf ?? startDate,
   });
-  return splitMoveIn(preview, startDate);
+  const moveIn = splitMoveIn(preview, startDate);
+  // The rent that a lease states is without them, so what comes with it is named.
+  const extras = extrasOn({ ...fees, steps: null }, startDate).map(({ name }) => lower(name));
+  const named = (label: string) => label.replace(/\brent\b/, (rent) => listText([rent, ...extras]));
+  return { ...moveIn, rows: moveIn.rows.map((row) => ({ ...row, label: named(row.label) })) };
+}
+
+/**
+ * What is charged with the rent, or taken off it, in the words of a lease. Until it is known when that
+ * starts, nobody can say on which days a month of it begins.
+ */
+export function extraRows(
+  { extras, rentDueDay }: Pick<RentSchedule, 'extras'> & Pick<WizardDraft, 'rentDueDay'>,
+  lease: RentSchedule | null,
+): LeaseCharge[] {
+  return extras
+    .flatMap((extra) => (lease ? (keptOn(lease, extra) ?? []) : extra))
+    .map(({ name, cents, from, until }) => {
+      const row = (when: string, sum = cents) => ({
+        ...{ label: name, when },
+        amount: sum < 0 ? `-${money(-sum)}` : money(sum),
+      });
+      if (!lease || (!from && !until)) return row(`${ordinal(rentDueDay)} of each month`);
+      const first = from ?? firstMonthOf(lease);
+      const day = firstDayOf(lease, first);
+      const last = until && lastDayOf(lease, until);
+      if (last && first === until) {
+        // What a month costs that isn't whole is by the day, and so is this.
+        const month = rentMonthOn(lease, day);
+        const through =
+          day > month.from ? last : (rentFrom(lease, day)?.coversThrough ?? month.until);
+        const sum = rentForDays(cents, day, through, rentDueDay);
+        return row(`${longDate(day)} to ${longDate(last)}`, sum);
+      }
+      const since = from ? `from ${longDate(day)}` : '';
+      const to = last ? `${from ? 'to' : 'until'} ${longDate(last)}` : '';
+      return row(['Each month', since, to].filter(Boolean).join(' '));
+    });
 }
 
 export function termText(draft: Pick<WizardDraft, 'startDate' | 'endDate' | 'endOption'>): string {
@@ -100,6 +141,7 @@ function charges(draft: WizardDraft): LeaseCharge[] {
       when: `${ordinal(draft.rentDueDay)} of each month`,
       amount: amountText(draft.monthlyRent),
     });
+  rows.push(...extraRows(draft, scheduleOf(draft)));
   const moveIn = moveInCharges(draft);
   const start = parseLeaseDate(draft.startDate);
   const day = start ? longDate(start) : '';

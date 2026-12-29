@@ -5,7 +5,9 @@ import {
   parseMoney,
   renewalEnd,
 } from '@/lib/leases/core';
-import type { LeaseTermName } from '@/lib/leases/current';
+import { runsThrough, type LeaseTermName } from '@/lib/leases/current';
+import { toCents, type RentSchedule } from '@/lib/ledger/core';
+import { firstCharged, firstDayOf, leftWith, onPaper } from '@/lib/ledger/extras';
 import { firstDueAfter } from '@/lib/ledger/lease-setup';
 import { agreementOf } from './agreement';
 import { fieldLabel } from './fields';
@@ -88,6 +90,31 @@ export const termOf = (draft: Pick<WizardDraft, 'endOption' | 'options'>): Lease
       ? 'FIXED_THEN_MONTHLY'
       : 'FIXED';
 
+/** A lease by what its draft says so far, to see what it charges. Null until it has a day to begin on. */
+export function scheduleOf(draft: WizardDraft): RentSchedule | null {
+  const { rentDueDay, extras, prorateFirstMonth, prorateLastMonth } = draft;
+  const startDate = parseLeaseDate(draft.startDate);
+  const endDate = parseLeaseDate(draft.endDate);
+  if (!startDate || !(rentDueDay >= 1 && rentDueDay <= 28)) return null;
+  const hasEnd = endDate && endDate >= startDate;
+  return onPaper({
+    ...{ startDate, rentDueDay, extras, prorateFirstMonth, prorateLastMonth },
+    ...(hasEnd ? { endDate, term: termOf(draft) } : { endDate: startDate, term: 'MONTHLY' }),
+    monthlyRentCents: toCents(parseMoney(draft.monthlyRent) ?? '0'),
+  });
+}
+
+/** What is wrong with what is charged with the rent, or taken off it. */
+function extrasProblem(lease: RentSchedule): string | undefined {
+  const { extras } = lease;
+  const [first, last] = [firstCharged(lease), runsThrough(lease, null)];
+  const over = extras.find(({ until }) => until && until < first);
+  if (over) return `${over.name} ends before the first month of rent.`;
+  const late = last && extras.find(({ from }) => from && firstDayOf(lease, from) > last);
+  if (late) return `${late.name} starts after the lease ends.`;
+  if (extras.some(({ id }) => leftWith(lease, id) < 0)) return 'More is taken off than the rent.';
+}
+
 /** The options of a draft whose lease has this term. Month to month goes on without being asked. */
 export function optionsFor(options: string[], term: LeaseTermName): string[] {
   const goesOn = term === 'FIXED_THEN_MONTHLY';
@@ -138,6 +165,9 @@ export function validateRentAndDeposit(draft: WizardDraft): WizardErrors {
     errors.graceDays = 'Enter 0 to 31 days.';
   if (!Number.isInteger(draft.rentDueDay) || draft.rentDueDay < 1 || draft.rentDueDay > 28)
     errors.rentDueDay = 'Enter a rent due day between 1 and 28.';
+  const lease = errors.monthlyRent ? null : scheduleOf(draft);
+  const problem = lease && extrasProblem(lease);
+  if (problem) errors.extras = problem;
   return errors;
 }
 

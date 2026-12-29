@@ -19,6 +19,7 @@ import {
   monthKey,
   owedCharges,
   monthStart,
+  rentParts,
   settle,
   stampOf,
   startOfUtcDay,
@@ -27,6 +28,7 @@ import {
   type LedgerCharge,
   type LedgerPayment,
   type PaidWithName,
+  type RentPart,
   type RentSchedule,
   type Timed,
 } from './core';
@@ -62,6 +64,8 @@ export type StatementRow = {
   /** More time to pay it: the last day on which it isn't late. */
   payBy: Date | null;
   amountCents: Cents;
+  /** What a month's rent is made of, where that is more than the rent. */
+  parts: RentPart[];
   /** What it was before a manager changed it. */
   originalCents: Cents | null;
   /** A manager added it, so it can go again. What a lease charges stays on its ledger. */
@@ -259,6 +263,7 @@ export function buildLeaseStatement(input: {
       dueDate: charge.dueDate,
       payBy: charge.payBy ?? null,
       amountCents,
+      parts: rentParts(lease, charge),
       originalCents: charge.originalCents ?? null,
       byHand,
       paidCents: paidCents + returnedCents,
@@ -331,3 +336,7 @@ export function formatMoney(cents: Cents): string {
   const abs = Math.abs(cents);
   return `${cents < 0 ? '-' : ''}$${Math.floor(abs / 100).toLocaleString('en-US')}.${String(abs % 100).padStart(2, '0')}`;
 }
+
+/** With a real minus where it is taken off something: "−$100.00". */
+export const signedMoney = (cents: Cents, money = formatMoney): string =>
+  cents < 0 ? `−${money(-cents)}` : money(cents);

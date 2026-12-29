@@ -30,8 +30,8 @@ export function ChargeTable({ rows, label }: { rows: LeaseCharge[]; label?: stri
   return (
     <table className={styles.charges} aria-label={label}>
       <tbody>
-        {rows.map((row) => (
-          <tr key={row.label} data-total={row.total || undefined}>
+        {rows.map((row, index) => (
+          <tr key={index} data-total={row.total || undefined}>
             <th scope="row">
               <Dots items={row.label} />
             </th>

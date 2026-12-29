@@ -66,6 +66,25 @@ describe('a sent lease as a document', () => {
     ]);
   });
 
+  it('names what an older lease charges with its rent', () => {
+    const rentExtras = [
+      { id: 'parking', name: 'Parking', amount: '50.00', from: null, until: null },
+      { id: 'special', name: 'Move-in special', amount: '-200.00', from: null, until: '2035-03' },
+    ];
+    const first = (snapshot: object) =>
+      agreementDocument({ ...olderSnapshot, rentExtras, ...snapshot })
+        .summary.charges.slice(0, 4)
+        .map(({ label, when, amount }) => [label, when, amount]);
+    expect(first({})).toEqual([
+      ['Rent', '1st of each month', '$1,690.00'],
+      ['Parking', '1st of each month', '$50.00'],
+      ['Move-in special', 'March 1, 2035 to March 31, 2035', '-$200.00'],
+      ['Move-in fee', 'March 1, 2035', '$50.00'],
+    ]);
+    // Without its dates nobody knows which days those are.
+    expect(first({ endDate: '' })[2]).toEqual(['Move-in special', '1st of each month', '-$200.00']);
+  });
+
   it('reads a damaged copy without failing', () => {
     for (const snapshot of [null, 'text', [], { termsSnapshot: { items: 'none' } }])
       expect(agreementDocument(snapshot).terms).toEqual([]);

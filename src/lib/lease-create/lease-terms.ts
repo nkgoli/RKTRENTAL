@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { Prisma } from '@prisma/client';
 import { dateInput, renewedLeaseId } from '@/lib/leases/core';
+import { readExtras } from '@/lib/ledger/core';
 import { coerceDraft, homeFields, settle } from './draft-model';
 import { namesInOrder } from './format';
 import { contextFromDraft, createTermsSnapshot } from './templates';
@@ -68,6 +69,7 @@ type Columns = Pick<
   | 'lateFee'
   | 'graceDays'
   | 'rentDueDay'
+  | 'rentExtras'
   | 'prorateFirstMonth'
   | 'prorateLastMonth'
   | 'moveInFee'
@@ -95,6 +97,7 @@ export function withColumns(draft: WizardDraft, lease: Columns): WizardDraft {
     lateFee: charged(lease.lateFee) ? amount(lease.lateFee) : draft.lateFee,
     graceDays: lease.graceDays,
     rentDueDay: lease.rentDueDay,
+    extras: readExtras(lease.rentExtras),
     prorateFirstMonth: lease.prorateFirstMonth,
     prorateLastMonth: lease.prorateLastMonth,
     moveInFeeEnabled: charged(lease.moveInFee),

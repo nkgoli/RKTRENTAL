@@ -16,6 +16,7 @@ import {
   lateFeeKey,
   leaseTerms,
   lock,
+  lockLedger,
   missingRent,
   monthKey,
   monthStart,
@@ -230,8 +231,9 @@ type TenantLease = Awaited<ReturnType<typeof findTenantLeases>>[number];
 
 async function openAccount<T extends Omit<TenantLease, 'over'>>(client: Reader, lease: T) {
   const { charges, payments } = await loadLedger(client, lease.organizationId, lease.id);
-  const ledger = { charges: owedCharges(leaseTerms(lease), charges, payments), payments };
-  return { lease, ledger, due: buildAmountDue(ledger.charges, ledger.payments) };
+  const terms = leaseTerms(lease);
+  const ledger = { charges: owedCharges(terms, charges, payments), payments };
+  return { lease, ledger, due: buildAmountDue(ledger.charges, ledger.payments, terms) };
 }
 type Account = Awaited<ReturnType<typeof openAccount<TenantLease>>>;
 
@@ -283,10 +285,9 @@ async function chargeNextRent(
     return before.length > 0 && daysLeft > RENT_DUE_DAYS;
   });
   if (waits) return null;
-  // Serialised per lease (same advisory lock the ledger uses): concurrent page loads in
-  // dev can otherwise both see "no charge yet" and create the upcoming month twice.
+  // Somebody else can be adding it right now, like the hourly round or another page.
   await client.$transaction(async (tx) => {
-    await lock(tx, `lease:${lease.id}`);
+    await lockLedger(tx, organizationId, lease.id);
     const ledger = await loadLedger(tx, organizationId, lease.id);
     if (nextRent({ lease, ledger }, now)?.description !== rent.description) return;
     await tx.charge.create({ data: chargeData(organizationId, rent) });
@@ -372,7 +373,8 @@ function withAutopay(account: Account, planned: PlannedPayment[], now: Date) {
   );
   if (!covered.length) return { ...account, ...asked, covered };
   const payments = [...ledger.payments, ...asPayments(covered)];
-  const left = { ...buildAmountDue(ledger.charges, payments), pendingCents: due.pendingCents };
+  const { pendingCents } = due;
+  const left = { ...buildAmountDue(ledger.charges, payments, leaseTerms(lease)), pendingCents };
   return { ...account, ...inTime(left, now), ledger: { ...ledger, payments }, covered };
 }
 

@@ -840,6 +840,9 @@ button.switch:disabled {
   margin: 0;
   overflow-wrap: anywhere;
 }
+.kv dd > div + div {
+  margin-top: 6px;
+}
 .kv dd small {
   display: block;
   color: var(--design-muted);

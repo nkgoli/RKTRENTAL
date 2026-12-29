@@ -122,6 +122,7 @@ const lease = () => ({
   depositCents: 120_000,
   rentDueDay: 3,
   rentChanges: [] as unknown[],
+  extras: [] as unknown[],
   lateFeeCents: 0,
   graceDays: 0,
   whenSigned: {},
@@ -327,8 +328,13 @@ describe('a tenant’s home', () => {
     ['it hasn’t begun', { term: { ...term, start: day('2026-12-01') } }, 'Starts December 1'],
     [
       'another one follows',
-      { next: { rentCents: 204_000, from: day('2027-01-01') } },
+      { next: { cents: 204_000, from: day('2027-01-01'), until: null } },
       'Ends December 31$2,040 a monthFrom January 1',
+    ],
+    [
+      'something is taken off for a month',
+      { next: { cents: 188_000, from: day('2026-12-01'), until: day('2026-12-31') } },
+      'Ends December 31$1,880 a monthFrom December 1 until December 31',
     ],
   ])('says how the lease goes on when %s', async (_when, over, said) => {
     expect(wordsOf(await seeHome({ ...home(), ...over }))).toContain(
@@ -349,6 +355,7 @@ describe('a tenant’s home', () => {
         id: 'offer',
         rentCents: 204_000,
         nowCents: 198_000,
+        extras: [],
         from: '2027-01-01',
         until: '2027-12-31',
         otherwise: 'Your lease ends Dec 31, 2026.',
@@ -685,6 +692,34 @@ describe('a tenant’s lease', () => {
     const at = (graceDays: number) => seeLease({ ...view, graceDays }).then(wordsOf);
     expect(await at(1)).toContain('Late fee$75After 1 day');
     expect(await at(0)).toContain('Late fee$75After the due day');
+  });
+
+  it('has what is charged with the rent, and until when', async () => {
+    const extra = (name: string, cents: number, over = {}) => ({
+      ...{ id: name, name, cents, from: null, until: null, was: '', halfway: true },
+      ...{ state: 'now', starts: null, ends: null, ...over },
+    });
+    const view = {
+      ...lease(),
+      extras: [
+        extra('Parking', 5_000),
+        extra('Move-in special', -10_000, { ends: '2026-12-31' }),
+        extra('Storage', 2_500, { state: 'coming', starts: '2027-01-01' }),
+      ],
+    };
+    const rent = 'Rent$1,980 a monthDue on the 3rd';
+    const now = 'Monthly chargesParking $50Move-in special −$100Until Dec 31, 2026';
+    const text = `${rent}${now}Storage $25From Jan 1, 2027`;
+    expect(wordsOf(await seeLease(view))).toContain(`${text}Term`);
+    // What they signed is said under all of it.
+    const whenSigned = { extras: 'When signed: Parking $40' };
+    expect(wordsOf(await seeLease({ ...view, whenSigned }))).toContain(
+      `${text}${whenSigned.extras}Term`,
+    );
+    expect(wordsOf(await seeLease({ ...lease(), whenSigned }))).toContain(
+      `${rent}Monthly chargesNone${whenSigned.extras}Term`,
+    );
+    expect(wordsOf(await seeLease(lease()))).toContain(`${rent}Term`);
   });
 
   it('says what they signed where that was another thing', async () => {

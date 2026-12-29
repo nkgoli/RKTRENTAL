@@ -6,6 +6,7 @@ import { SummaryBand } from '@/components/ui/SummaryBand';
 import { workspaceTabHref } from '@/components/workspace/routes';
 import { AddCharge } from '@/components/payments/ChargeDialog';
 import { LeaseSettings } from '@/components/payments/LeaseSettings';
+import { MonthlyCharges } from '@/components/payments/MonthlyCharges';
 import { RecordPayment } from '@/components/payments/RecordPayment';
 import { RentLedgerRows } from '@/components/payments/RentLedger';
 import { toLastPayment, toLedgerRows, toPaymentViews } from '@/components/payments/ledger-view';
@@ -15,8 +16,10 @@ import { requireArea } from '@/lib/auth/access';
 import { db } from '@/lib/db/client';
 import { isSigned } from '@/lib/esign/types';
 import { ensureRentCharges, leaseLedger, periodLabel } from '@/lib/ledger';
+import { extraViews } from '@/lib/ledger/extras';
 import { leaseName, payableLeases } from '@/lib/ledger/received';
 import { formatMoney, spanLabel } from '@/lib/ledger/statement';
+import { rentToday } from '@/lib/ledger/steps';
 import { goesOn, nextStarts, spanOf } from '@/lib/leases/current';
 import { loadLeaseSettings } from '@/lib/leases/load-settings';
 import { earlierStarts, rentStarts } from '@/lib/leases/monthly';
@@ -92,7 +95,9 @@ export default async function LeaseLedgerPage({
   const reminderChoices = choices.filter((c) => c.id === lease.id);
   const period = periodLabel(lease, ledger.rows);
   const charges = lease.charges.map(toLedgerCharge);
-  const uncharged = goesOn(lease) ? rentStarts(rentSchedule(lease), charges, now) : [];
+  const schedule = rentSchedule(lease);
+  const extras = lease.status === 'ACTIVE' ? extraViews(schedule, charges, now) : [];
+  const uncharged = goesOn(lease) ? rentStarts(schedule, charges, now) : [];
   const earlier = earlierStarts(lease, charges, now);
   const recordable =
     query.record === undefined
@@ -240,6 +245,14 @@ export default async function LeaseLedgerPage({
             )}
           </div>
         </section>
+
+        {extras.length > 0 && (
+          <MonthlyCharges
+            leaseId={lease.id}
+            rentCents={rentToday(schedule, now).rentCents}
+            extras={extras}
+          />
+        )}
 
         {settings && <LeaseSettings {...settings} today={now.toISOString().slice(0, 10)} />}
 

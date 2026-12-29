@@ -22,6 +22,9 @@ vi.mock('@/lib/local-day', () => ({ localToday: () => '2026-10-21' }));
 vi.mock('@/app/(manager)/payments/actions', () => ({
   saveChargeAction: mocks.charge,
   endChargeAction: vi.fn(),
+  saveExtraAction: vi.fn(),
+  removeExtraAction: vi.fn(),
+  extraChoicesAction: async () => null,
   savePaymentAction: mocks.payment,
   removePaymentAction: vi.fn(),
 }));
@@ -80,6 +83,7 @@ describe('workspace action dialogs', () => {
     expect(Object.fromEntries(data)).toEqual({
       key: expect.stringMatching(/^[0-9a-f]{24}$/),
       leaseId: 'lease',
+      way: 'once',
       kind: 'OTHER',
       date: '2026-10-21',
       description: 'Pet fee',

@@ -49,7 +49,9 @@ type LeaseRow = {
   endDate: Date;
   term: 'FIXED';
   monthlyRent: string;
+  rentDueDay?: number;
   rentSteps?: { from: string; rent: string; dueDay: number }[];
+  rentExtras?: { id: string; name: string; amount: string; from?: string; until?: string }[];
   deposit: string;
   occupants: string | null;
   noticeGivenAt: Date | null;
@@ -356,6 +358,33 @@ describe('tenant lease documents', () => {
     const snapshot = { monthlyRent: '1850', rentDueDay: 1, deposit: '1850', graceDays: 5 };
     expect((await see('2026-10-14', { snapshot }))?.whenSigned).toEqual({
       rent: 'When signed: $1,850',
+    });
+  });
+
+  it('says what is charged with the rent, now and later', async () => {
+    const [own] = leases;
+    const rentExtras = [
+      { id: 'later', name: 'Storage', amount: '25.00', from: '2026-11' },
+      { id: 'over', name: 'Move-in special', amount: '-100.00', until: '2025-12' },
+      { id: 'parking', name: 'Parking', amount: '50.00' },
+    ];
+    const changed = { ...own, rentDueDay: 1, rentExtras, noticeGivenAt: null, moveOutDate: null };
+    const see = (day: string, signed: { snapshot: unknown } | null = null) =>
+      loadTenantLease(alex, {
+        client: fakeClient([], [changed], signed),
+        files: fileService().service,
+        now: new Date(`${day}T12:00:00Z`),
+      });
+    const view = await see('2026-10-14');
+    // The rent is the rent alone, and what is over is not theirs to pay any more.
+    expect(view).toMatchObject({ monthlyRentCents: 185_000, whenSigned: {} });
+    expect(view!.extras.map(({ name, cents, state }) => [name, cents, state])).toEqual([
+      ['Parking', 5_000, 'now'],
+      ['Storage', 2_500, 'coming'],
+    ]);
+    const signed = { monthlyRent: '1850', rentDueDay: 1, deposit: '1850', graceDays: 5 };
+    expect((await see('2026-10-14', { snapshot: signed }))?.whenSigned).toEqual({
+      extras: 'When signed: none',
     });
   });
 });

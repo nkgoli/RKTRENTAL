@@ -165,6 +165,7 @@ describe('the lease says what the ledger charges', () => {
       graceDays: 6,
       rentDueDay: 1,
       steps: null,
+      extras: [],
       term: 'FIXED',
       state: null,
     };

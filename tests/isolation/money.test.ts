@@ -7,6 +7,7 @@ import { form, keepsLandlordsApart, suite } from './suite';
 const expense = { category: 'UTILITIES', amount: '80', vendor: 'Plain Power' };
 const loan = { monthlyPayment: '900', lender: 'Plain Bank' };
 const payout = { amount: '100', kept: '10', paidWith: 'CASH' };
+const storage = { name: 'Storage', amount: '25', from: 'start', key: 'e'.repeat(24) };
 // Whoever switches online payments off needs a server that knows Stripe. Nothing here asks it anything.
 vi.stubEnv('STRIPE_SECRET_KEY', 'sk_test_none');
 
@@ -108,6 +109,26 @@ keepsLandlordsApart([
       { send: (of) => [of.charge.extra, { was: of.charge.was, reason: 'Agreed' }] },
       { send: (of) => [of.charge.ahead, { was: of.charge.aheadWas, reason: '' }] },
     ],
+    saveExtraAction: [
+      {
+        send: (of) => [null, form({ ...storage, leaseId: of.lease.signed, confirmed: 'yes' })],
+      },
+      // Until somebody has seen it, the answer is what it does to what they owe.
+      {
+        send: (of) => [null, form({ ...storage, leaseId: of.lease.signed })],
+        tells: /"owed":/,
+      },
+      {
+        send: (of) => [
+          of.monthly.id,
+          form({ ...storage, leaseId: of.lease.signed, was: of.monthly.was, confirmed: 'yes' }),
+        ],
+      },
+    ],
+    removeExtraAction: {
+      send: (of) => [of.monthly.id, form({ leaseId: of.lease.signed, was: of.monthly.was })],
+    },
+    extraChoicesAction: { send: (of) => [of.lease.signed], tells: /"months":/ },
     applyLateFeeAction: {
       send: (of) => [form({ leaseId: of.lease.signed, month: of.month.late })],
     },

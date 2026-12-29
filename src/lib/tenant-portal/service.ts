@@ -3,6 +3,7 @@ import { buildLeaseAccessWhere } from '@/lib/auth/policy';
 import type { AuthSession } from '@/lib/auth/session';
 import { db } from '@/lib/db/client';
 import { homeName } from '@/lib/homes/plan';
+import type { Offer } from '@/lib/homes/types';
 import { agreementText, nextLeaseStart } from '@/lib/leases/core';
 import {
   activeLeases,
@@ -27,7 +28,8 @@ import {
 import { startAfter } from '@/lib/leases/next';
 import { offersOn } from '@/lib/leasing/offers';
 import { signedTerms, type WhenSigned } from '@/lib/esign/when-signed';
-import { toCents, type RentChange } from '@/lib/ledger/core';
+import { extrasOn, rentOn, rentTerms, type RentChange, type RentSchedule } from '@/lib/ledger/core';
+import { extraViews, listed, wholeRent, type ExtraView, type Price } from '@/lib/ledger/extras';
 import { comingRent, rentToday } from '@/lib/ledger/steps';
 import { homeLeases, rentSchedule } from '@/lib/ledger/store';
 import { reportedNearby } from '@/lib/maintenance/concerns';
@@ -88,6 +90,9 @@ const ownLease = {
   term: true,
   moveOutDate: true,
   monthlyRent: true,
+  rentDueDay: true,
+  rentSteps: true,
+  rentExtras: true,
   tenants: onLease,
   unit: { select: { leases: activeLeases } },
 } satisfies Prisma.LeaseSelect;
@@ -217,9 +222,10 @@ export type TenantHomeView = {
   term: LeaseSpan;
   /** Since or from when it goes from month to month; null where it ends. */
   monthlyFrom: Date | null;
+  /** What a month costs, with everything that is charged with the rent. */
   rentCents: number;
   /** What they pay later: under this lease, or their next one on the same home once it is signed. */
-  next: { rentCents: number; from: Date } | null;
+  next: Price | null;
   notice: LeaseNotice;
   /** Until the next lease is set up, or they move out. */
   offer: OfferedLease | null;
@@ -261,33 +267,20 @@ export async function loadTenantHome(
   const term = spanOf(lease, now, next);
   const after = leases.find(({ id }) => id === leaseAfter(lease)?.id);
   const rent = rentSchedule(lease);
-  const { rentCents } = rentToday(rent, now);
-  const change = comingRent(rent, now).find((one) => one.rentCents !== null);
+  const whole = wholeRent(rent, now);
   return {
     leaseId: lease.id,
     manager,
     term,
     monthlyFrom: term.monthly ?? (open && goesOn(lease) ? nextLeaseStart(lease.endDate) : null),
-    rentCents,
+    rentCents: whole.cents,
     next:
-      change?.rentCents != null
-        ? { rentCents: change.rentCents, from: change.from }
-        : after
-          ? { rentCents: toCents(after.monthlyRent), from: after.startDate }
-          : null,
+      whole.next ??
+      (after
+        ? { cents: rentOn(rentTerms(after), after.startDate), from: after.startDate, until: null }
+        : null),
     notice: leaseNotice({ ...lease, followed: Boolean(next) }, now),
-    offer: offer
-      ? {
-          id: offer.id,
-          rentCents: offer.rentCents,
-          nowCents: rentCents,
-          from: startAfter(lease, new Date(offer.sent)).toISOString().slice(0, 10),
-          until: offer.until,
-          otherwise: withoutRenewal(lease),
-          answer: offer.answer,
-          answered: offer.answered,
-        }
-      : null,
+    offer: offer ? offeredTo(lease, rent, offer, now) : null,
     pay,
     repairs: {
       open: repairs.flatMap(({ status, ...repair }) =>
@@ -297,6 +290,27 @@ export async function loadTenantHome(
       report: livesThere(lease, tenantId, now),
     },
     files,
+  };
+}
+
+/** What is charged with the rent goes on with the new lease. */
+function offeredTo(
+  lease: Parameters<typeof startAfter>[0] & Parameters<typeof withoutRenewal>[0],
+  rent: RentSchedule,
+  offer: Offer,
+  now: Date,
+): OfferedLease {
+  const starts = startAfter(lease, new Date(offer.sent));
+  return {
+    id: offer.id,
+    rentCents: offer.rentCents,
+    nowCents: rentToday(rent, now).rentCents,
+    extras: extrasOn(rent, starts).map(({ name, cents }) => ({ name, cents })),
+    from: starts.toISOString().slice(0, 10),
+    until: offer.until,
+    otherwise: withoutRenewal(lease),
+    answer: offer.answer,
+    answered: offer.answered,
   };
 }
 
@@ -363,6 +377,8 @@ export type TenantLeaseView = {
   rentDueDay: number;
   /** What is planned to change about the rent. */
   rentChanges: RentChange[];
+  /** What is charged with it, or taken off it. */
+  extras: ExtraView[];
   lateFeeCents: number;
   graceDays: number;
   /** What it said when they signed it, where that was another thing. */
@@ -464,7 +480,7 @@ export async function loadTenantLease(
   ]);
   const me = lease.tenants.find((t) => t.tenantId === tenantId)?.tenant;
   const schedule = rentSchedule(lease);
-  const rent = rentToday(schedule, now);
+  const rent = { ...rentToday(schedule, now), extras: extraViews(schedule, [], now) };
   return {
     leaseId: lease.id,
     tenantName: me?.name ?? 'Tenant',
@@ -477,9 +493,10 @@ export async function loadTenantLease(
     depositCents: cents(lease.deposit),
     rentDueDay: rent.dueDay,
     rentChanges: comingRent(schedule, now),
+    extras: listed(rent.extras),
     lateFeeCents: cents(lease.lateFee),
     graceDays: lease.graceDays,
-    whenSigned: signed ? signedTerms(signed.snapshot, lease, rent) : {},
+    whenSigned: signed ? signedTerms(signed.snapshot, lease, rent, now) : {},
     occupants: parseOccupants(lease.occupants),
     coTenants: lease.tenants.filter((t) => t.tenantId !== tenantId).map((t) => t.tenant.name),
     notice: over ? null : leaseNotice({ ...lease, followed: Boolean(next) }, now),

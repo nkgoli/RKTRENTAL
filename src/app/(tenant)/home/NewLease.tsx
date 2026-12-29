@@ -9,7 +9,7 @@ import { cx } from '@/components/ui/cx';
 import { formatUsd } from '@/lib/ledger/core';
 import type { Contact } from '@/lib/tenant-portal';
 import type { OfferedLease } from '@/lib/tenant-portal/core';
-import { Fact, Facts } from '../_components/Facts';
+import { Fact, Facts, MonthlyCharges } from '../_components/Facts';
 import styles from '../tenant.module.css';
 import { answerOfferAction } from './actions';
 
@@ -18,7 +18,7 @@ const SAID: Record<Answer, string> = { agreed: 'Agreed', declined: 'Declined' };
 
 /** The new lease a tenant was offered, and their answer to it. */
 export function NewLease({
-  offer: { id, rentCents, nowCents, otherwise, answer: given },
+  offer: { id, rentCents, nowCents, extras, otherwise, answer: given },
   manager,
   says,
 }: {
@@ -137,6 +137,7 @@ export function NewLease({
               {formatUsd(rentCents)} a month
               {rentCents !== nowCents && <small>{formatUsd(nowCents)} now</small>}
             </Fact>
+            {extras.length > 0 && <MonthlyCharges extras={extras} />}
             <Fact name="Starts">{says.from}</Fact>
             <Fact name="Ends">{says.until}</Fact>
           </Facts>

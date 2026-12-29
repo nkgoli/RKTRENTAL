@@ -6,13 +6,16 @@ import { redirect } from 'next/navigation';
 import { requireArea } from '@/lib/auth/access';
 import { sendAutopayMails } from '@/lib/autopay/mail';
 import { stopAutopayOf } from '@/lib/autopay/settings';
-import { LeaseServiceError } from '@/lib/leases/error';
+import { leaseProblems, LeaseServiceError } from '@/lib/leases/error';
+import { addExtra, changeExtra, extraChoices, removeExtra } from '@/lib/leases/extras';
 import { setLateFeesFor, setOnlineFor } from '@/lib/leases/settings';
+import { OwedChanges } from '@/lib/leases/terms';
 import { applyLateFee, monthKey, refundPayment, runOwnerPayouts, type Cents } from '@/lib/ledger';
 import { addCharge, ChargeChangeError, changeCharge, endCharge } from '@/lib/ledger/charges';
 import { leasesToMoveTo, movePayment } from '@/lib/ledger/moved';
 import {
   parseChargeInput,
+  parseExtraInput,
   parseNewCharge,
   parseNote,
   parsePaymentInput,
@@ -21,8 +24,10 @@ import {
   parseRefundAmount,
   parseRefundInput,
   parseReturnInput,
+  parseSince,
   PaymentInputError,
   type ChargeProblems,
+  type ExtraProblems,
   type PaymentProblems,
   type PayoutProblems,
   type RefundProblems,
@@ -261,6 +266,62 @@ export async function endChargeAction(
     endCharge(session, String(chargeId), { was, reason: reason.data }),
   );
   return 'problems' in ended ? { message: ended.message } : {};
+}
+
+/** Saved, or another amount would be owed today. That is said first, and then confirmed. */
+export type SaveExtraResult =
+  | { saved: true }
+  | { owed: { before: Cents; after: Cents } }
+  | { problems: ExtraProblems; message?: string };
+
+async function charging(charge: () => Promise<void>): Promise<SaveExtraResult> {
+  try {
+    await charge();
+    return SAVED;
+  } catch (error) {
+    if (!(error instanceof OwedChanges)) return leaseProblems(error);
+    const { before, after } = error;
+    return { owed: { before, after } };
+  }
+}
+
+/** Adds what is charged with the rent of a lease, or taken off it, or keeps what a manager made of one. */
+export async function saveExtraAction(
+  extraId: string | null,
+  data: FormData,
+): Promise<SaveExtraResult> {
+  const { organizationId, name: actorName } = await requireArea('MONEY');
+  const leaseId = text(data, 'leaseId');
+  const parsed = parseExtraInput(data);
+  const since = parseSince(data);
+  if (!leaseId || !parsed.ok || !since.ok) {
+    const noLease: ExtraProblems = leaseId ? {} : { leaseId: 'Choose a lease.' };
+    const [wrong, late] = [parsed, since].map((read) => (read.ok ? {} : read.problems));
+    return { problems: { ...noLease, ...wrong, ...late } };
+  }
+  const options = { actorName, confirmed: text(data, 'confirmed') === 'yes' };
+  return charging(() => {
+    if (extraId === null)
+      return addExtra(organizationId, leaseId, { id: keyOf(data), ...parsed.data }, options);
+    const chosen = { id: String(extraId), was: text(data, 'was'), since: since.data };
+    return changeExtra(organizationId, leaseId, chosen, parsed.data, options);
+  });
+}
+
+/** Takes one off, from a month on or as if it had never been there. */
+export async function removeExtraAction(extraId: string, data: FormData): Promise<SaveExtraResult> {
+  const { organizationId, name: actorName } = await requireArea('MONEY');
+  const since = parseSince(data);
+  if (!since.ok) return { problems: since.problems };
+  const chosen = { id: String(extraId), was: text(data, 'was'), since: since.data };
+  const options = { actorName, confirmed: text(data, 'confirmed') === 'yes' };
+  return charging(() => removeExtra(organizationId, text(data, 'leaseId'), chosen, options));
+}
+
+/** The months that something charged with the rent can begin or end with. */
+export async function extraChoicesAction(leaseId: string) {
+  const { organizationId } = await requireArea('MONEY');
+  return extraChoices(organizationId, String(leaseId));
 }
 
 export async function applyLateFeeAction(data: FormData) {

@@ -6,6 +6,7 @@ import { LeaseServiceError, takeOver } from '@/lib/leases/service';
 import { keepSettings } from '@/lib/leases/settings';
 import { parseLeaseDate, parseMoney, renewedLeaseId } from '@/lib/leases/core';
 import { ensureLeaseSetupCharges } from '@/lib/ledger/lease-setup';
+import { extrasColumn } from '@/lib/ledger/store';
 import { clampStep, coerceDraft, homeFields, savedSteps, settle } from './draft-model';
 import { namesInOrder } from './format';
 import {
@@ -145,6 +146,7 @@ function draftColumns(draft: WizardDraft) {
       ...(lateFee ? { lateFee } : {}),
       ...(within(draft.graceDays, 0, 31) ? { graceDays: draft.graceDays } : {}),
       ...(within(draft.rentDueDay, 1, 28) ? { rentDueDay: draft.rentDueDay } : {}),
+      ...extrasColumn(draft.extras),
       prorateFirstMonth: draft.prorateFirstMonth,
       prorateLastMonth: draft.prorateLastMonth,
       moveInFee: draft.moveInFeeEnabled ? (parseMoney(draft.moveInFee) ?? '0.00') : '0.00',

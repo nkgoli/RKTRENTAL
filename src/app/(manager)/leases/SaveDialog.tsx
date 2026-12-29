@@ -2,14 +2,17 @@
 
 import { useId, type ReactNode, type RefObject } from 'react';
 import { Alert, Button, Dialog } from '@/components/ui';
+import styles from './terms.module.css';
 
 /** A dialog with one form in it, that is saved or left as it was. */
 export function SaveDialog({
   verb = 'Save',
   busy = 'Saving…',
+  waits = false,
   tone = 'primary',
   entry: { form, problems, message, pending },
   save,
+  remove,
   close,
   children,
   ...dialog
@@ -22,6 +25,8 @@ export function SaveDialog({
   /** What its button says, and what it says meanwhile. */
   verb?: string;
   busy?: string;
+  /** Something that belongs to it isn't here yet. */
+  waits?: boolean;
   tone?: 'primary' | 'danger';
   /** What `useEntry` knows of it. */
   entry: {
@@ -31,6 +36,8 @@ export function SaveDialog({
     pending: boolean;
   };
   save: (data: FormData) => void;
+  /** Takes it away, where it is there already. */
+  remove?: () => void;
   close: () => void;
   children?: ReactNode;
 }) {
@@ -42,6 +49,11 @@ export function SaveDialog({
       onClose={() => pending || close()}
       footer={
         <>
+          {remove && (
+            <Button variant="danger" className={styles.remove} disabled={pending} onClick={remove}>
+              Remove
+            </Button>
+          )}
           <Button type="button" disabled={pending} onClick={close}>
             Cancel
           </Button>
@@ -49,7 +61,7 @@ export function SaveDialog({
             type="submit"
             form={id}
             variant={tone}
-            disabled={pending}
+            disabled={pending || waits}
             aria-busy={pending || undefined}
           >
             {pending ? busy : verb}

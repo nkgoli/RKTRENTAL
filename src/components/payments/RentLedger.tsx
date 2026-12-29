@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { cx } from '@/components/ui/cx';
 import { Dialog } from '@/components/ui/Dialog';
 import { Dots } from '@/components/ui/Dots';
+import { partText } from '@/lib/ledger/extras';
 import { formatMoney } from '@/lib/ledger/statement';
 import { wholeDays } from '@/lib/properties/format';
 import {
@@ -189,6 +190,11 @@ export function RentLedgerRows({
                 `Due ${row.dateLabel}`,
                 !isSettled(row) && row.payByLabel && `Pay by ${row.payByLabel}`,
                 paid && `Paid ${paid}`,
+                ...(row.parts?.slice(1).map((part, index) => (
+                  <span key={index} className={styles.part}>
+                    {partText(part)}
+                  </span>
+                )) ?? []),
               ]}
             />
           </small>
@@ -388,6 +394,9 @@ function ChargeDetail({ row, group }: { row: LedgerRowView; group: RentLedgerGro
           <dd>
             {formatMoney(row.amountCents)}
             {row.originalCents !== undefined && <small>Was {formatMoney(row.originalCents)}</small>}
+            {row.parts?.map((part, index) => (
+              <small key={index}>{partText(part)}</small>
+            ))}
           </dd>
         </div>
         {row.status !== 'SETTLED' && (

@@ -31,10 +31,12 @@ import {
   type LedgerPayment,
   type PaidWithName,
   type PayoutPlan,
+  type RentExtra,
   type RentSchedule,
   type RentStatus,
 } from './core';
 import { actsOf } from './acts';
+import { storedExtras } from './extras';
 import { cameIn } from './held-deposit';
 import { assessLateFee, type FeeLease, type LateFeeDecision } from './late-fees';
 import { BY_HAND, sentPayouts, type SentPayout } from './payouts';
@@ -53,7 +55,6 @@ type LeaseRow = Pick<
   | 'monthlyFrom'
   | 'chargedFrom'
   | 'graceDays'
-  | 'rentDueDay'
   | 'status'
   | 'moveOutDate'
 > & {
@@ -61,7 +62,9 @@ type LeaseRow = Pick<
   lateFee: { toString(): string };
   prorateFirstMonth: boolean;
   prorateLastMonth: boolean;
+  rentDueDay: number;
   rentSteps: Prisma.JsonValue;
+  rentExtras: Prisma.JsonValue;
   comingRent: Prisma.JsonValue;
 };
 
@@ -80,6 +83,11 @@ export const leaseTerms = (lease: LeaseRow): LeaseTerms => ({
   chargedFrom: lease.chargedFrom,
   prorateFirstMonth: lease.prorateFirstMonth,
   prorateLastMonth: lease.prorateLastMonth,
+});
+
+/** What is charged with the rent, or taken off it, the way a lease stores it. */
+export const extrasColumn = (extras: readonly RentExtra[]) => ({
+  rentExtras: storedExtras(extras) ?? Prisma.DbNull,
 });
 
 /** The state of a lease's home, whose law limits what can be charged. */
@@ -365,7 +373,7 @@ export async function applyLateFee(
 ): Promise<LateFeeDecision> {
   const { organizationId, leaseId, month, asOf } = input;
   return client.$transaction(async (tx) => {
-    await lock(tx, `lease:${leaseId}`);
+    await lockLedger(tx, organizationId, leaseId);
     const lease = await tx.lease.findFirst({
       where: { id: leaseId, organizationId },
       omit: agreementText,

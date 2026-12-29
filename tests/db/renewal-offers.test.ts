@@ -2,8 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { connect } from '@/lib/db/connect';
 import { renewalDraft } from '@/lib/lease-create/start';
+import { addExtra } from '@/lib/leases/extras';
 import { answerOffer, offersOn, remindOffer, sendOffer, withdrawOffer } from '@/lib/leasing/offers';
 import type { OpenChannel } from '@/lib/mail/channel';
+import { newId } from '@/lib/new-id';
 import type { TransportMessage, TransportResult } from '@/lib/notifications/reminder-transport';
 import { loadTenantHome } from '@/lib/tenant-portal';
 import { createLandlord, d } from './landlord';
@@ -126,6 +128,35 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('renewal offers', () => 
       'New lease offered: $1,465 a month until Feb 28, 2028',
       'Naomi Ito agreed to a new lease: $1,465 a month until Feb 28, 2028',
     ]);
+  });
+
+  check('says what is charged with the new rent, as it is with the one they have', async () => {
+    const h = await ending();
+    const add = (name: string, cents: number, until: string | null) =>
+      addExtra(
+        h.organizationId,
+        h.leaseId,
+        { id: newId(), name, cents, from: null, until },
+        { client, now: NOW },
+      );
+    await add('Parking', 5_000, null);
+    await add('Loyalty', -2_550, null);
+    // Over by the time the new lease begins.
+    await add('Storage', 1_000, '2027-02');
+    const { channel, send } = server({ status: 'ACCEPTED' });
+    await h.send('1465', '2028-02-29', channel);
+    const { body } = send.mock.calls[0][0];
+    expect(body).toContain('Monthly charges: Parking $50, Loyalty −$25.50');
+    expect(body).toContain('$1,465 a month');
+    expect(body).not.toContain('Storage');
+    const { offer } = (await loadTenantHome(h.tenant(h.naomi.id), NOW, client))!;
+    expect(offer).toMatchObject({
+      ...{ rentCents: 146_500, nowCents: 142_000 },
+      extras: [
+        { name: 'Parking', cents: 5_000 },
+        { name: 'Loyalty', cents: -2_550 },
+      ],
+    });
   });
 
   check('says what is wrong with the terms', async () => {
@@ -395,6 +426,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('renewal offers', () => 
     const offer = {
       ...{ id, rentCents: 146500, nowCents: 142000, from: '2027-03-01', until: '2028-02-29' },
       ...{ otherwise: 'Your lease ends Feb 28, 2027.', answer: null, answered: null },
+      extras: [],
     };
     expect(await seen()).toEqual(offer);
     await answerOffer(h.tenant(h.naomi.id), id, 'AGREED', { client, now: LATER });

@@ -9,7 +9,9 @@ import { twelveFrom, type Ahead, type ByMonth, type Returning } from './year';
 export type RunningLease = {
   unitId: string;
   monthlyRent: { toString(): string };
+  rentDueDay: number;
   rentSteps: unknown;
+  rentExtras: unknown;
   startDate: Date;
   endDate: Date;
   term: LeaseTermName;

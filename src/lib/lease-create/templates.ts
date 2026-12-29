@@ -123,7 +123,7 @@ export type ResolvedTerm = TemplateItem & {
 };
 
 /** "Electricity" reads as electricity inside a sentence; TV, HVAC and Wi-Fi keep their capitals. */
-const lower = (text: string) =>
+export const lower = (text: string) =>
   /^[A-Z][^A-Z]*$/.test(text) ? text.charAt(0).toLowerCase() + text.slice(1) : text;
 const positive = (value?: string) => Number(parseMoney(value ?? '') ?? 0) > 0;
 

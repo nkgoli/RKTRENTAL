@@ -139,6 +139,35 @@ A lease can ask for another rent, or have it due on another day, from a month of
 - Late fees go by when a day of rent was asked for: nobody is late for what was added since.
 - Tests with a database: `tests/db/every-term.test.ts`. In a browser: `tests/leases/terms.spec.ts`.
 
+## Monthly charges and discounts
+
+What is charged with the rent of some months, like parking, or taken off it is part of that rent
+(`src/lib/ledger/extras.ts`, `tests/ledger/extras.test.ts`). There is one charge for a month, and it is
+paid, late or charged by the day as a whole. So autopay, reminders and a move-out have no rule of their
+own for it.
+
+- `Lease.rentExtras` has each with its name, its amount (below zero for a discount), and its first and
+  last month: `YYYY-MM`, the one that a month of rent begins in. Without a first one it counts from the
+  start, without a last one until further notice, also on the lease that renews this one.
+- `rentOn` and `priceOf` are the whole rent, which is never below zero. `baseRentOn` is the rent alone:
+  what lists, **Edit terms**, an offer and a renewal have as the rent, and what a late fee goes by.
+  `LeaseTerms.extras` has to be given, so that nobody forgets them.
+- `rentParts` says what a charge is made of, for the ledger and for tenants. A month that a discount
+  takes all of has a charge of $0, so that it counts as settled.
+- `src/lib/leases/extras.ts` adds, changes and removes one, on the lease and on those after it for the
+  same tenants, also on a renewal that is still a draft. One that was charged already can become
+  another from a later month on: then it is two, and the first is over by that month. Rent that was
+  charged follows the way it does for another rent. Where that changes what is owed today, somebody has
+  to confirm it (`OwedChanges`).
+- A lease that everybody signed stays signed, and **When signed** says what it had then. One that is out
+  for signature is voided and can be sent again.
+- A lease that is being written has them under **Monthly charges** beside it
+  (`src/components/lease-editor/MonthlyCharges.tsx`), and its table of charges says what the ledger will
+  charge: one that is for a single month with its days and what those come to (`extraRows` in
+  `src/lib/lease-create/lease-summary.ts`).
+- Tests with a database: `tests/db/rent-extras.test.ts`. The screens:
+  `tests/payments/monthly-charges.{test.tsx,spec.ts}` and `tests/lease-editor/monthly-charges.test.tsx`.
+
 ## Record payment
 
 One form, `src/components/payments/PaymentDialog.tsx`, for money that came in outside the app. It
@@ -166,7 +195,8 @@ ledger (`?record=1`), a tenant (`?record=1`) and the property/unit Payments
 
 **Add charge** and **Edit**, in the **Details** of a row, open one form
 (`src/components/payments/ChargeDialog.tsx`). The rules are in `src/lib/ledger/charges.ts`. Every
-change writes a note to the lease's activity with the name of whoever made it.
+change writes a note to the lease's activity with the name of whoever made it. **Monthly** and
+**Discount** in that form are [part of the rent](#monthly-charges-and-discounts).
 
 - **Added by hand** (`isByHand`): the type, the day, the description and the amount can be changed,
   or the charge removed. Every lease but a draft can be charged, also one that is over.

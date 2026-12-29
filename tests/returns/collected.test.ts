@@ -12,6 +12,7 @@ const schedule = (dates: Pick<RentSchedule, 'startDate' | 'endDate'> & Partial<R
   lateFeeCents: 0,
   graceDays: 5,
   steps: null,
+  extras: [],
   nextStart: null,
   ...dates,
 });

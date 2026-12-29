@@ -113,6 +113,7 @@ const COLUMN: Record<string, Whose | ((row: Row) => Whose)> = {
   'Tenant.emergencyContactRelationship': LEASING,
   'Lease.monthlyRent': RENT,
   'Lease.rentSteps': RENT,
+  'Lease.rentExtras': RENT,
   'Lease.deposit': RENT,
   'Lease.lateFee': RENT,
   'Lease.moveInFee': RENT,

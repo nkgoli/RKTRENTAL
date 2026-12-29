@@ -2,12 +2,15 @@ import { coerceDraft } from '@/lib/lease-create/draft-model';
 import { fieldLabel, splitWording } from '@/lib/lease-create/fields';
 import { amountText, dateText, listText, ordinal } from '@/lib/lease-create/format';
 import {
+  extraRows,
   leaseSummary,
   type LeaseCharge,
   type LeaseFact,
   type LeaseSummary,
 } from '@/lib/lease-create/lease-summary';
 import { SECTIONS, type TemplateItem, type TemplateSection } from '@/lib/lease-create/templates';
+import { readExtras } from '@/lib/ledger/core';
+import { onPaper } from '@/lib/ledger/extras';
 import { unitName } from '@/lib/properties/format';
 
 /**
@@ -51,6 +54,12 @@ function earlierSummary(s: Record<string, unknown>): LeaseSummary {
   const start = dateText(text(s.startDate).slice(0, 10));
   const end = dateText(text(s.endDate).slice(0, 10));
   const grace = Number(s.graceDays) || 0;
+  const rentDueDay = Number(s.rentDueDay) || 1;
+  const [startDate, endDate] = [s.startDate, s.endDate].map((day) => new Date(text(day)));
+  const extras = readExtras(s.rentExtras);
+  const lease = onPaper({
+    ...{ startDate, endDate, term: 'FIXED', monthlyRentCents: 0, rentDueDay, extras },
+  });
   const row = (label: string, when: string, value: unknown): LeaseCharge[] =>
     amount(value) ? [{ label, when, amount: amount(value) }] : [];
   return {
@@ -80,7 +89,8 @@ function earlierSummary(s: Record<string, unknown>): LeaseSummary {
       { label: 'Other occupants', value: text(s.occupants) },
     ],
     charges: [
-      ...row('Rent', `${ordinal(Number(s.rentDueDay) || 1)} of each month`, s.monthlyRent),
+      ...row('Rent', `${ordinal(rentDueDay)} of each month`, s.monthlyRent),
+      ...extraRows({ extras, rentDueDay }, start && end ? lease : null),
       ...row('Move-in fee', start, s.moveInFee),
       ...row('Security deposit', start, s.deposit),
       ...row('Pet deposit', start, s.petDeposit),

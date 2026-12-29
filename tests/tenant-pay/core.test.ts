@@ -98,6 +98,45 @@ describe('amount due from the ledger', () => {
     ]);
   });
 
+  it('says what a month’s rent is made of, where the lease charges something with it', () => {
+    const lease = {
+      ...{ startDate: d('2026-02-01'), monthlyRentCents: 185_000, rentDueDay: 1, steps: null },
+      extras: [
+        { id: 'parking', name: 'Parking', cents: 5_000, from: null, until: null },
+        { id: 'off', name: 'Discount', cents: -10_000, from: '2026-11', until: '2026-11' },
+      ],
+    };
+    const november = charge({ amountCents: 180_000 });
+    const december = charge({
+      ...{ amountCents: 190_000, dueDate: d('2026-12-01') },
+      description: 'rent:lease-1:2026-12',
+    });
+    const due = buildAmountDue([november, charges[1], december], [], lease);
+    expect(due.lines.map(({ label, parts }) => [label, parts])).toEqual([
+      [
+        'November rent',
+        [
+          { name: null, cents: 185_000 },
+          { name: 'Parking', cents: 5_000 },
+          { name: 'Discount', cents: -10_000 },
+        ],
+      ],
+      ['Late fee', undefined],
+      [
+        'December rent',
+        [
+          { name: null, cents: 185_000 },
+          { name: 'Parking', cents: 5_000 },
+        ],
+      ],
+    ]);
+    // Somebody wrote down another amount for it: that is made of nothing in particular.
+    const changed = charge({ amountCents: 170_000, originalCents: 180_000 });
+    expect(buildAmountDue([changed], [], lease).lines[0]).not.toHaveProperty('parts');
+    // Without the lease nobody can say.
+    expect(buildAmountDue([november], []).lines[0]).not.toHaveProperty('parts');
+  });
+
   it('never asks again for what is on its way', () => {
     const sent = (amountCents: number, status: LedgerPayment['status'] = 'PENDING') => {
       const due = buildAmountDue(charges, [payment({ amountCents, status })]);

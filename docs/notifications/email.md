@@ -56,7 +56,7 @@ What the app emails, how to turn it on, and what to do when an email doesn't arr
 All of them are off until a manager turns them on, one by one, under **Reminders → Automatic**. **Preview** shows the email; **History** lists what was sent and why one failed. While some are on, the dashboard says when they can't get out, and which tenant's address was refused until it is corrected or an email arrives.
 
 - Turning one on doesn't bring up the past: rent that was late already, and repairs that changed before, are not emailed about.
-- Money on its way counts as paid. When autopay is going to pay the rent, **Rent due** says how much and on which day, and asks only for what is left. A tenant whom the manager has reminded by email since the rent became late gets no second one.
+- Money on its way counts as paid. When autopay is going to pay the rent, **Rent due** says how much and on which day, and asks only for what is left. A tenant whom the manager has reminded by email since the rent became late gets no second one, unless that one failed or may not have arrived.
 - Rent is announced as late within a week or not at all. Rent that was paid in time and is open again because that payment was refunded is not announced.
 - Where a tenant has more time for a month's rent, both go by that day.
 - No rent is asked for under a lease that still waits for its first signatures, or for after a planned move-out. A lease that was renewed, has no end or has a move-out date is not announced as ending; one that continues month to month says so.

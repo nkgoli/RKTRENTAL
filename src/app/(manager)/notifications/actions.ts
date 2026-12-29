@@ -46,16 +46,16 @@ async function result<T>(work: () => Promise<unknown>): Promise<Result<T>> {
 /** What a reminder about one lease would say, to whom, and over which channels it can go. */
 export async function openReminder(
   leaseId: string,
-): Promise<Result<{ lease: LeaseChoice; channels: Channels; storageKey: string }>> {
+): Promise<Result<{ lease: LeaseChoice; channels: Channels }>> {
   return result(async () => {
-    const { organizationId, subjectId } = await requireReminderActor();
+    const { organizationId } = await requireReminderActor();
     const [choices, channels] = await Promise.all([
       loadReminderChoices(organizationId, {}, id.parse(leaseId)),
       loadReminderChannels(organizationId),
     ]);
     const lease = choices.find((choice) => choice.id === leaseId);
     if (!lease) throw new ReminderError('LEASE_NOT_FOUND', 404);
-    return { lease, channels, storageKey: `payment-reminder:${organizationId}:${subjectId}` };
+    return { lease, channels };
   });
 }
 
@@ -73,12 +73,18 @@ export async function previewReminder(
   });
 }
 
-export async function dispatchReminder(previewId: string, key: string): Promise<Result<Preview>> {
+/** `again`: also to somebody who got one a few hours ago, or may have. */
+export async function dispatchReminder(
+  previewId: string,
+  key: string,
+  again = false,
+): Promise<Result<Preview>> {
   return result(async () =>
     new PaymentReminders().dispatch(
       await requireReminderActor(),
       id.parse(previewId),
       z.string().uuid().parse(key),
+      again === true,
     ),
   );
 }

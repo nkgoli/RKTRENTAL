@@ -1,20 +1,31 @@
-import { dateFormat } from '@/lib/date-format';
 import { formatUsd } from '@/lib/ledger/core';
-import { unitName } from '@/lib/properties/format';
-
-const dateText = dateFormat({ dateStyle: 'long' });
 
 /** What a manager's own payment reminder starts out as. The automatic emails are in `lib/mail`. */
-export function overdueReminderMessage(input: {
+export const overdueReminderMessage = ({
+  name,
+  home,
+  amountCents,
+  pendingCents,
+  from,
+}: {
   name: string;
-  propertyName: string;
-  unitNumber: string;
+  home: string;
   amountCents: number;
+  /** Money that has been sent and isn't there yet. */
   pendingCents: number;
-  asOf: Date;
-}) {
-  return {
-    subject: `Overdue payment reminder for ${input.propertyName}`,
-    body: `Hello ${input.name},\n\n${formatUsd(input.amountCents)} remains overdue for ${input.propertyName}, ${unitName(input.unitNumber)} as of ${dateText(input.asOf)}. This is the shared lease balance, including assessed charges only. Pending payments: ${formatUsd(input.pendingCents)}. Please contact your property manager if you have already paid.\n\nRocketRental`,
-  };
-}
+  /** The landlord. */
+  from: string;
+}) => ({
+  subject: `Payment reminder for ${home}`,
+  body: [
+    `Hello ${name},`,
+    [
+      `${formatUsd(amountCents)} is overdue for ${home}.`,
+      pendingCents > 0 && `A payment of ${formatUsd(pendingCents)} is on its way.`,
+    ]
+      .filter(Boolean)
+      .join(' '),
+    'If you have already paid, please let us know.',
+    from,
+  ].join('\n\n'),
+});

@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { connect } from '@/lib/db/connect';
 import { PaymentReminders, type ReminderActor } from '@/lib/notifications/reminders';
 import type { ReminderTransport } from '@/lib/notifications/reminder-transport';
+import { meeting } from '../db/meeting';
 
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
   'durable payment reminders (PostgreSQL)',
@@ -21,6 +22,25 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
     });
     const service = (transport: ReminderTransport = mock(), client = db) =>
       new PaymentReminders(client, async () => transport, clock);
+    const later = (ms: number, transport: ReminderTransport = mock()) =>
+      new PaymentReminders(
+        db,
+        async () => transport,
+        () => new Date(now.getTime() + ms),
+      );
+    const HOUR = 60 * 60_000;
+    /** One that goes to only these people, ready to be sent. */
+    const reviewed = async (
+      s: PaymentReminders,
+      leaseId: string,
+      tenants: { id: string }[],
+      body = 'Synthetic reviewed body',
+    ) =>
+      (
+        await s.preview(actor, leaseId, 'EMAIL', {
+          recipients: tenants.map(({ id }) => ({ tenantId: id, subject: 'Synthetic', body })),
+        })
+      ).id;
 
     beforeAll(async () => {
       await db.organization.createMany({
@@ -155,8 +175,12 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
       });
       const result = await s.dispatch(actor, preview.id, key());
       expect(result.attempts).toHaveLength(1);
+      // It is the landlord's, and an answer goes to whoever sent it.
       expect(transport.send).toHaveBeenCalledExactlyOnceWith(
-        expect.objectContaining({ ...review.recipients[0], recipient: second.email }),
+        expect.objectContaining({
+          ...{ ...review.recipients[0], recipient: second.email },
+          ...{ senderName: 'Synthetic reminders', replyTo: 'manager@example.invalid' },
+        }),
       );
       const history = await service().history(actor, lease.id);
       expect(history[0].attempts[0]).toMatchObject({
@@ -277,30 +301,194 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
       expect((await preview()).snapshot).toMatchObject({ amountCents: 45000 });
     });
 
-    it('does not let content edits or a different subset bypass same-state duplicate prevention', async () => {
+    it('asks before somebody gets another one, whatever it says, and only about them', async () => {
       const { lease, tenant, second } = await fixture();
       const transport = mock();
       const s = service(transport);
-      const p = await s.preview(actor, lease.id, 'EMAIL', {
-        recipients: [
-          { tenantId: tenant.id, subject: 'Synthetic first', body: 'First reviewed body' },
-        ],
-      });
+      const asked = { code: 'REMINDER_ALREADY_DISPATCHED', status: 409 };
+      const first = await reviewed(s, lease.id, [tenant], 'First');
       const operationKey = key();
       await Promise.all([
-        s.dispatch(actor, p.id, operationKey),
-        s.dispatch(actor, p.id, operationKey),
+        s.dispatch(actor, first, operationKey),
+        s.dispatch(actor, first, operationKey),
       ]);
       expect(transport.send).toHaveBeenCalledTimes(1);
-      const other = await s.preview(actor, lease.id, 'EMAIL', {
-        recipients: [
-          { tenantId: second.id, subject: 'Different edit', body: 'Different reviewed body' },
-        ],
-      });
-      await expect(s.dispatch(actor, other.id, key())).rejects.toMatchObject({
-        code: 'REMINDER_ALREADY_DISPATCHED',
-      });
+
+      const next = await reviewed(s, lease.id, [tenant], 'Second');
+      const nextKey = key();
+      await expect(s.dispatch(actor, next, nextKey)).rejects.toMatchObject(asked);
+      // Whoever lives with them hasn't got one yet.
+      await s.dispatch(actor, await reviewed(s, lease.id, [second], 'Other'), key());
+      const both = await reviewed(s, lease.id, [tenant, second], 'Both');
+      await expect(s.dispatch(actor, both, key())).rejects.toMatchObject(asked);
+      // Another way to reach them is chosen on purpose.
+      const text = await s.preview(actor, lease.id, 'SMS');
+      await s.dispatch(actor, text.id, key());
+      expect(transport.send).toHaveBeenCalledTimes(4);
+
+      // Nothing was reserved while they were asked, so it is the same one that goes out now.
+      const { attempts } = await s.dispatch(actor, next, nextKey, true);
+      expect(attempts).toMatchObject([
+        { recipient: tenant.email, body: 'Second', status: 'MOCK_RECORDED' },
+      ]);
+      expect(transport.send).toHaveBeenCalledTimes(5);
+    });
+
+    it('asks for half a day, also past midnight', async () => {
+      const { lease, tenant } = await fixture();
+      const s = service();
+      await s.dispatch(actor, await reviewed(s, lease.id, [tenant]), key());
+      const soon = later(12 * HOUR - 1000);
+      await expect(
+        soon.dispatch(actor, await reviewed(soon, lease.id, [tenant]), key()),
+      ).rejects.toMatchObject({ code: 'REMINDER_ALREADY_DISPATCHED' });
+      const transport = mock();
+      const then = later(12 * HOUR, transport);
+      await then.dispatch(actor, await reviewed(then, lease.id, [tenant]), key());
       expect(transport.send).toHaveBeenCalledTimes(1);
+    });
+
+    it('sends no more than ten in a day about one lease, however it is asked', async () => {
+      const { lease, tenant, second } = await fixture();
+      const transport = mock();
+      const s = service(transport);
+      const send = async (from = s, tenants = [tenant]) =>
+        from.dispatch(actor, await reviewed(from, lease.id, tenants), key(), true);
+      const failing = service({ name: 'mock', send: async () => ({ status: 'FAILED' as const }) });
+      // Those that never left don't count.
+      for (let i = 0; i < 3; i++) await send(failing);
+      for (let i = 0; i < 9; i++) await send();
+      await send(s, [second]);
+      expect(transport.send).toHaveBeenCalledTimes(10);
+      const enough = { code: 'REMINDER_LIMIT', status: 429 };
+      await expect(send()).rejects.toMatchObject(enough);
+      await expect(send(s, [second])).rejects.toMatchObject(enough);
+      const text = await s.preview(actor, lease.id, 'SMS');
+      await s.dispatch(actor, text.id, key());
+      expect(transport.send).toHaveBeenCalledTimes(12);
+      await expect(send(later(24 * HOUR - 1000, transport))).rejects.toMatchObject(enough);
+      await send(later(24 * HOUR, transport));
+      expect(transport.send).toHaveBeenCalledTimes(13);
+    });
+
+    it('sends one of two that are sent at the same moment', async () => {
+      const { lease, tenant } = await fixture();
+      const clients = [connect(), connect()];
+      const send = vi.fn(async () => ({ status: 'ACCEPTED' as const }));
+      const bothCame = meeting(2);
+      try {
+        const sent = await Promise.allSettled(
+          await Promise.all(
+            clients.map(async (client) => {
+              const id = await reviewed(service({ name: 'test', send }), lease.id, [tenant]);
+              const s = new PaymentReminders(
+                client,
+                async () => {
+                  await bothCame();
+                  return { name: 'test', send };
+                },
+                clock,
+              );
+              return () => s.dispatch(actor, id, key());
+            }),
+          ).then((all) => all.map((dispatch) => dispatch())),
+        );
+        expect(sent.map(({ status }) => status).sort()).toEqual(['fulfilled', 'rejected']);
+        const refused = sent.find((one) => one.status === 'rejected')!;
+        // The first one is through already, or still on its way.
+        expect(['REMINDER_ALREADY_DISPATCHED', 'UNRESOLVED_DISPATCH']).toContain(
+          refused.reason.code,
+        );
+        expect(send).toHaveBeenCalledTimes(1);
+      } finally {
+        await Promise.all(clients.map((client) => client.$disconnect()));
+      }
+    });
+
+    it('waits for one that is still on its way, and gives it up after a minute', async () => {
+      const { lease, tenant, second } = await fixture();
+      const s = service();
+      const id = await reviewed(s, lease.id, [tenant, second]);
+      const { attempts } = await s.dispatch(actor, id, key());
+      // As if the server had stopped while the first one was sent.
+      const [going, waiting] = attempts;
+      await db.paymentReminderAttempt.update({
+        where: { id: going.id },
+        data: { status: 'SENDING', startedAt: now },
+      });
+      await db.paymentReminderAttempt.update({
+        where: { id: waiting.id },
+        data: { status: 'READY', startedAt: null },
+      });
+      const states = async () => {
+        const rows = await db.paymentReminderAttempt.findMany({ where: { previewId: id } });
+        return [going, waiting].map((one) => {
+          const { status, errorCode } = rows.find((row) => row.id === one.id)!;
+          return [status, errorCode];
+        });
+      };
+      const again = async (at: PaymentReminders, to: typeof going, anyway = false) =>
+        at.dispatch(actor, await reviewed(at, lease.id, [{ id: to.tenantId }]), key(), anyway);
+      for (const at of [s, later(60_000)])
+        for (const to of [going, waiting])
+          await expect(again(at, to, true)).rejects.toMatchObject({
+            code: 'UNRESOLVED_DISPATCH',
+            status: 409,
+          });
+      expect(await states()).toEqual([
+        ['SENDING', null],
+        ['READY', null],
+      ]);
+
+      const then = later(60_001);
+      // The one that was on its way may have arrived. The other one never left.
+      await expect(again(then, going)).rejects.toMatchObject({
+        code: 'REMINDER_UNCONFIRMED',
+        status: 409,
+      });
+      expect(await states()).toEqual([
+        ['UNCERTAIN', 'INTERRUPTED_ATTEMPT'],
+        ['CANCELLED', 'INTERRUPTED_ATTEMPT'],
+      ]);
+      expect((await again(then, waiting)).attempts).toMatchObject([{ status: 'MOCK_RECORDED' }]);
+    });
+
+    it('leaves those alone whose turn is still to come', async () => {
+      const { lease, tenant, second } = await fixture();
+      const s = service();
+      const id = await reviewed(s, lease.id, [tenant, second]);
+      const { attempts } = await s.dispatch(actor, id, key());
+      // It has only just begun.
+      await db.paymentReminderAttempt.updateMany({
+        where: { previewId: id },
+        data: { status: 'READY', startedAt: null },
+      });
+      const [begun] = await later(60_000).history(actor, lease.id);
+      expect(begun.attempts.map(({ status }) => status)).toEqual(['READY', 'READY']);
+      // It began five minutes ago, and is at the last but one.
+      await db.paymentReminderPreview.update({
+        where: { id },
+        data: { dispatchedAt: new Date(now.getTime() - 5 * 60_000) },
+      });
+      await db.paymentReminderAttempt.update({
+        where: { id: attempts[0].id },
+        data: { status: 'ACCEPTED', startedAt: new Date(now.getTime() - 10_000) },
+      });
+      await db.paymentReminderAttempt.update({
+        where: { id: attempts[1].id },
+        data: { status: 'READY', startedAt: null },
+      });
+      const [{ attempts: seen }] = await s.history(actor, lease.id);
+      expect(seen.map(({ status }) => status).sort()).toEqual(['ACCEPTED', 'READY']);
+      // Neither does anybody who looks at another lease.
+      const other = await fixture();
+      await db.paymentReminderAttempt.update({
+        where: { id: attempts[0].id },
+        data: { status: 'SENDING', startedAt: new Date(now.getTime() - 5 * 60_000) },
+      });
+      await s.history(actor, other.lease.id);
+      const rows = await db.paymentReminderAttempt.findMany({ where: { previewId: id } });
+      expect(rows.map(({ status }) => status).sort()).toEqual(['READY', 'SENDING']);
     });
 
     it('cannot turn a reviewed sandbox preview into a live send after transport configuration changes', async () => {
@@ -352,6 +540,8 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
       await work(['LEASING']);
       await expect(s.dispatch(helper, preview.id, key())).rejects.toMatchObject(refused);
       expect(transport.send).not.toHaveBeenCalled();
+      // Nothing has been sent yet, only looked at.
+      expect(await s.history(actor, lease.id)).toEqual([]);
       await work(['MONEY']);
       const { attempts } = await s.dispatch(helper, preview.id, key());
       expect(attempts.map(({ status }) => status)).toEqual(['MOCK_RECORDED', 'MOCK_RECORDED']);
@@ -486,10 +676,6 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
       } finally {
         await restartedClient.$disconnect();
       }
-      const duplicate = await s.preview(actor, lease.id, 'EMAIL');
-      await expect(s.dispatch(actor, duplicate.id, key())).rejects.toMatchObject({
-        code: 'REMINDER_ALREADY_DISPATCHED',
-      });
       const another = await fixture();
       const otherPreview = await s.preview(actor, another.lease.id, 'EMAIL');
       await expect(s.dispatch(actor, otherPreview.id, idempotencyKey)).rejects.toMatchObject({
@@ -498,34 +684,35 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
     });
 
     it.each(['FAILED', 'UNCERTAIN'] as const)(
-      'preserves %s attempts and never resends them',
+      'never resends %s attempts by itself, and lets a new one follow',
       async (status) => {
         const { lease } = await fixture();
         const send = vi.fn(async () => ({ status, errorCode: 'SYNTHETIC_FAILURE' }));
-        const s = service({ name: 'test', send });
+        const transport = { name: 'test', send };
+        const s = service(transport);
         const preview = await s.preview(actor, lease.id, 'EMAIL');
         const idempotencyKey = key();
         const result = await s.dispatch(actor, preview.id, idempotencyKey);
         expect(result.attempts.every((a) => a.status === status && !a.deliveredAt)).toBe(true);
-        await s.dispatch(actor, preview.id, idempotencyKey);
+        await s.dispatch(actor, preview.id, idempotencyKey, true);
         expect(send).toHaveBeenCalledTimes(2);
-        if (status === 'UNCERTAIN')
+        const next = await s.preview(actor, lease.id, 'EMAIL');
+        if (status === 'UNCERTAIN') {
           await expect(s.reconcile(actor, result.attempts[0].id)).rejects.toMatchObject({
             code: 'MANUAL_RECONCILIATION_REQUIRED',
           });
-        else expect((await s.reconcile(actor, result.attempts[0].id)).status).toBe('FAILED');
-        if (status === 'UNCERTAIN') {
-          const tomorrow = new PaymentReminders(
-            db,
-            async () => ({ name: 'test', send }),
-            () => new Date('2026-10-22T12:00:00Z'),
-          );
-          const newPreview = await tomorrow.preview(actor, lease.id, 'EMAIL');
-          await expect(tomorrow.dispatch(actor, newPreview.id, key())).rejects.toMatchObject({
-            code: 'UNRESOLVED_DISPATCH',
+          await expect(s.dispatch(actor, next.id, key())).rejects.toMatchObject({
+            code: 'REMINDER_UNCONFIRMED',
+            status: 409,
           });
-          expect(send).toHaveBeenCalledTimes(2);
-        }
+        } else expect((await s.reconcile(actor, result.attempts[0].id)).status).toBe('FAILED');
+        // One that failed is no reason to ask.
+        await s.dispatch(actor, next.id, key(), status === 'UNCERTAIN');
+        expect(send).toHaveBeenCalledTimes(4);
+        const tomorrow = later(24 * HOUR, transport);
+        const another = await tomorrow.preview(actor, lease.id, 'EMAIL');
+        await tomorrow.dispatch(actor, another.id, key());
+        expect(send).toHaveBeenCalledTimes(6);
       },
     );
 

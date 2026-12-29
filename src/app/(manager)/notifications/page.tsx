@@ -54,7 +54,6 @@ export default async function RemindersPage({
         initialTenantId={tenantId}
         fromRentRoll={fromRentRoll}
         historyFirst={query.view === 'history'}
-        storageKey={`payment-reminder:${actor.organizationId}:${actor.subjectId}`}
       />
     </>
   );

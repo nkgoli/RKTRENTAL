@@ -42,4 +42,17 @@ describe('reviewed reminder action boundary', () => {
     ).toEqual({ ok: false, error: 'INVALID_REQUEST' });
     expect(spy).toHaveBeenCalledTimes(1);
   });
+  it('sends another one only for whoever says so', async () => {
+    auth.getSession.mockResolvedValue(actor);
+    const spy = vi
+      .spyOn(PaymentReminders.prototype, 'dispatch')
+      .mockResolvedValue({ id: 'preview' } as never);
+    const key = crypto.randomUUID();
+    await dispatchReminder('preview', key);
+    await dispatchReminder('preview', key, 'yes' as never);
+    await dispatchReminder('preview', key, true);
+    expect(spy.mock.calls).toEqual(
+      [false, false, true].map((again) => [actor, 'preview', key, again]),
+    );
+  });
 });

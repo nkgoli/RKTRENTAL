@@ -1,25 +1,27 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { flushSync } from 'react-dom';
 import {
-  dispatchReminder,
   previewReminder,
   reconcileReminder,
   reminderHistory,
 } from '@/app/(manager)/notifications/actions';
 import { WayTo } from '@/components/shell/WayTo';
+import { Alert, useToast } from '@/components/ui';
 import { useChanged } from '@/components/ui/changed';
 import { Dots } from '@/components/ui/Dots';
-import { useLoaded } from '@/components/ui/early';
 import { Steps } from '@/components/ui/Feedback';
 import { newId } from '@/lib/new-id';
 import { formatDate } from '@/lib/properties/format';
 import {
   errorMessage,
   money,
-  NOT_SENT,
+  reasonOf,
   statusLabels,
+  troublesOf,
   type Channel,
   type Channels,
   type Draft,
@@ -28,14 +30,19 @@ import {
   type ReminderSnapshot,
 } from './model';
 import styles from './Reminders.module.css';
-import {
-  pendingOperations,
-  rememberOperation,
-  forgetOperation,
-  type Pending,
-} from './pending-operation';
+import { sendReminder } from './send';
 
-type Editor = { selected: string[]; messages: Record<string, { subject: string; body: string }> };
+type Message = { subject: string; body: string };
+type Editor = { selected: string[]; messages: Record<string, Message> };
+/** Only what was changed. The rest follows the balance and the contacts. */
+type Edits = { selected?: string[]; messages?: Record<string, Partial<Message>> };
+type Review = Preview & {
+  /** One key goes out once, however often it is tried. */
+  key: string;
+  /** Asked, and it is to go out all the same. */
+  again: boolean;
+  said?: { tone: 'warning' | 'error'; text: string };
+};
 
 /**
  * Preselects the requested tenant while they are still eligible (never a co-tenant in their
@@ -57,6 +64,7 @@ function initialEditor(snapshot: ReminderSnapshot, tenantId?: string): Editor {
 }
 
 const STEPS = ['Balance', 'Message', 'Recipients', 'Confirm'];
+const NO_HISTORY = 'The history could not be loaded. Try again.';
 
 function ChargeSummary({ snapshot }: { snapshot: ReminderSnapshot }) {
   const fees = snapshot.charges
@@ -114,7 +122,6 @@ export function ReminderWorkspace({
   initialTenantId,
   fromRentRoll = false,
   historyFirst = false,
-  storageKey,
   lockedLeaseId,
 }: {
   choices: LeaseChoice[];
@@ -130,8 +137,9 @@ export function ReminderWorkspace({
   /** Opened from a rent-roll row menu, whose Late label may predate the current ledger. */
   fromRentRoll?: boolean;
   historyFirst?: boolean;
-  storageKey: string;
 }) {
+  const router = useRouter();
+  const toast = useToast();
   const overdue = choices.filter((c) => c.EMAIL.amountCents > 0);
   const [leaseId, setLeaseId] = useState(() =>
     lockedLeaseId
@@ -147,55 +155,45 @@ export function ReminderWorkspace({
             : '',
   );
   const [channel, setChannel] = useState<Channel>('EMAIL');
-  const [editors, setEditors] = useState<Record<string, Editor>>({});
-  const [preview, setPreview] = useState<Preview | null>(null);
-  const [pending, setPending] = useState<Pending | null>(null);
+  const [edits, setEdits] = useState<Record<string, Edits>>({});
+  const [preview, setPreview] = useState<Review | null>(null);
   const [busy, setBusy] = useState('');
   const lock = useRef(false);
-  const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+  const [problem, setProblem] = useState('');
   const [history, setHistory] = useState<Preview[]>([]);
   const [historyLoading, setHistoryLoading] = useState(Boolean(leaseId));
   const [historyError, setHistoryError] = useState('');
-  const [sent, setSent] = useState(false);
+  const previewButton = useRef<HTMLButtonElement>(null);
+  const sendButton = useRef<HTMLButtonElement>(null);
   const reviewHeading = useRef<HTMLHeadingElement>(null);
   const historyHeading = useRef<HTMLHeadingElement>(null);
   const lease = choices.find((c) => c.id === leaseId);
   const snapshot = lease?.[channel];
   const editorKey = `${leaseId}:${channel}`;
-  const editor =
-    editors[editorKey] ??
-    (snapshot
-      ? initialEditor(snapshot, leaseId === initialLeaseId ? initialTenantId : undefined)
-      : { selected: [], messages: {} });
+  const first: Editor = snapshot
+    ? initialEditor(snapshot, leaseId === initialLeaseId ? initialTenantId : undefined)
+    : { selected: [], messages: {} };
+  const { selected = first.selected, messages: written = {} } = edits[editorKey] ?? {};
+  const editor: Editor = {
+    selected: selected.filter((id) => first.messages[id]),
+    messages: Object.fromEntries(
+      Object.entries(first.messages).map(([id, message]) => [id, { ...message, ...written[id] }]),
+    ),
+  };
+  const nameOf = (tenantId: string) =>
+    lease?.tenants.find(({ id }) => id === tenantId)?.name ?? 'Tenant';
   const initialMissing = Boolean(initialLeaseId) && !choices.some((c) => c.id === initialLeaseId);
   const channelState = channels[channel];
-  const blocked = Boolean(busy || pending);
+  const blocked = Boolean(busy);
 
+  const reviewed = preview?.id;
   useEffect(() => {
-    if (preview) reviewHeading.current?.focus();
-  }, [preview]);
+    if (reviewed) reviewHeading.current?.focus();
+  }, [reviewed]);
 
   useEffect(() => {
     if (historyFirst && leaseId) historyHeading.current?.focus();
   }, [historyFirst, leaseId]);
-
-  // A send without an answer is kept in the browser, where the server can't see it.
-  const loaded = useLoaded();
-  const [searched, setSearched] = useState<LeaseChoice[]>();
-  if (loaded && searched !== choices) {
-    setSearched(choices);
-    const operation = pendingOperations(storageKey).find((p) =>
-      choices.some((c) => c.id === p.leaseId),
-    );
-    if (operation) {
-      setPending(operation);
-      setLeaseId(operation.leaseId);
-      setNotice(
-        'An earlier send has an unconfirmed response. Check its original operation before starting another reminder.',
-      );
-    }
-  }
 
   useChanged(leaseId, () => {
     setHistory([]);
@@ -212,8 +210,7 @@ export function ReminderWorkspace({
         else setHistoryError(errorMessage(r.error));
       })
       .catch(() => {
-        if (active)
-          setHistoryError('History is unavailable. Try refreshing history before sending.');
+        if (active) setHistoryError(NO_HISTORY);
       })
       .finally(() => {
         if (active) setHistoryLoading(false);
@@ -233,127 +230,113 @@ export function ReminderWorkspace({
         setHistoryError('');
       } else setHistoryError(errorMessage(r.error));
     } catch {
-      setHistoryError('History is unavailable. Try again before sending.');
+      setHistoryError(NO_HISTORY);
     } finally {
       setHistoryLoading(false);
     }
   }, [leaseId]);
 
-  function updateEditor(next: Editor) {
-    setEditors((all) => ({ ...all, [editorKey]: next }));
+  function edit(change: Edits) {
+    setEdits((all) => ({ ...all, [editorKey]: { ...all[editorKey], ...change } }));
     setPreview(null);
-    setSent(false);
-    setError('');
-    setNotice('');
+    setProblem('');
   }
+  const write = (tenantId: string, change: Partial<Message>) =>
+    edit({ messages: { ...written, [tenantId]: { ...written[tenantId], ...change } } });
+
+  /** The button that was pressed was waiting, or is gone: the focus goes on from there. */
+  function goOn(to: RefObject<HTMLElement | null>, change: () => void) {
+    flushSync(() => {
+      setBusy('');
+      change();
+    });
+    to.current?.focus();
+  }
+  const backToEdit = (text = '') =>
+    goOn(previewButton, () => {
+      setPreview(null);
+      setProblem(text);
+    });
 
   /** Discards this lease and channel's edits and any unsent preview; nothing is sent. */
   function cancelDraft() {
-    setEditors((all) => {
-      const next = { ...all };
-      delete next[editorKey];
-      return next;
-    });
-    setPreview(null);
-    setError('');
-    setNotice('');
+    setEdits((all) => ({ ...all, [editorKey]: {} }));
+    backToEdit();
+  }
+
+  /** The messages name the balance: they are loaded anew, except what was written by hand. */
+  function outdated(text = errorMessage('STALE_PREVIEW')) {
+    backToEdit(text);
+    router.refresh();
   }
 
   async function createPreview() {
-    if (lock.current || pending || !snapshot) return;
+    if (lock.current || !snapshot) return;
     lock.current = true;
     setBusy('preview');
-    setError('');
-    setNotice('');
+    setProblem('');
     const draft: Draft = {
       recipients: snapshot.recipients
         .filter((r) => editor.selected.includes(r.tenantId))
         .map((r) => ({ tenantId: r.tenantId, ...editor.messages[r.tenantId] })),
     };
-    try {
-      const r = await previewReminder(leaseId, channel, draft);
-      if (r.ok) {
-        if (
-          r.value.snapshot.transport &&
-          (r.value.snapshot.transport === 'mock') !== (channelState.mode === 'sandbox')
-        ) {
-          setPreview(null);
-          setError(
-            'Delivery configuration changed. Your draft is preserved. Refresh channel availability before previewing again.',
-          );
-          return;
-        }
-        setPreview(r.value);
-        setSent(false);
-      } else {
-        setPreview(null);
-        setError(errorMessage(r.error));
-      }
-    } catch {
-      setError('Preview could not be loaded. Your draft is preserved. Try previewing again.');
-    } finally {
-      lock.current = false;
-      setBusy('');
-    }
+    const answer = await previewReminder(leaseId, channel, draft).catch(() => null);
+    lock.current = false;
+    if (!answer?.ok) return backToEdit(errorMessage(answer?.error));
+    const { transport, amountCents } = answer.value.snapshot;
+    if (transport && (transport === 'mock') !== (channelState.mode === 'sandbox'))
+      return outdated('The setup for emails and texts has changed. Try again.');
+    if (amountCents !== snapshot.amountCents) return outdated();
+    setBusy('');
+    setPreview({ ...answer.value, key: newId(), again: false });
   }
 
-  async function send(original?: Pending) {
-    if (lock.current || (!preview && !original)) return;
+  async function send() {
+    if (lock.current || !preview) return;
     lock.current = true;
-    const operation = original ?? { leaseId, previewId: preview!.id, key: newId() };
-    setPending(operation);
     setBusy('send');
-    setError('');
-    setNotice('');
-    rememberOperation(storageKey, operation);
-    try {
-      const r = await dispatchReminder(operation.previewId, operation.key);
-      if (r.ok) {
-        setHistory((all) => [r.value, ...all.filter((p) => p.id !== r.value.id)]);
-        setSent(true);
-        setPreview(null);
-        if (r.value.attempts?.some((a) => ['READY', 'SENDING', 'UNCERTAIN'].includes(a.status))) {
-          setPending(operation);
-        } else {
-          setPending(null);
-          forgetOperation(storageKey, operation.leaseId);
-        }
-        setNotice(
-          r.value.attempts?.every((a) => a.status === 'MOCK_RECORDED')
-            ? 'Sandbox test recorded. No email or text was delivered. See history below.'
-            : 'Send response recorded. Review each recipient’s status in history; acceptance does not confirm delivery.',
-        );
-      } else {
-        // An error response may follow a committed provider operation. Preserve the original key.
-        setError(errorMessage(r.error));
-        if ((r.error === 'STALE_PREVIEW' || !original) && NOT_SENT.includes(r.error)) {
-          setPending(null);
-          setPreview(null);
-          forgetOperation(storageKey, operation.leaseId);
-        }
-        await refreshHistory();
-      }
-    } catch {
-      setError(
-        'Send response was interrupted. Delivery is unconfirmed. Your draft and original operation are preserved. Check history, then check the original send; do not start another reminder.',
+    const answer = await sendReminder({ previewId: preview.id, key: preview.key }, preview.again);
+    lock.current = false;
+    if ('sent' in answer) return tell(answer.sent);
+    if ('refused' in answer && answer.stale)
+      return outdated(
+        new Date(preview.expiresAt) <= new Date()
+          ? 'The preview has expired. Preview it again.'
+          : undefined,
       );
-    } finally {
-      lock.current = false;
-      setBusy('');
+    if ('asked' in answer)
+      return goOn(sendButton, () =>
+        setPreview({ ...preview, again: true, said: { tone: 'warning', text: answer.asked } }),
+      );
+    const text = 'refused' in answer ? answer.refused : answer.unanswered;
+    goOn(sendButton, () => setPreview({ ...preview, said: { tone: 'error', text } }));
+    await refreshHistory();
+  }
+
+  function tell(sent: Preview) {
+    const attempts = sent.attempts ?? [];
+    const troubles = troublesOf(attempts, nameOf);
+    setHistory((all) => [sent, ...all.filter(({ id }) => id !== sent.id)]);
+    if (troubles.length) {
+      // The others got theirs.
+      edit({ selected: troubles.map(({ tenantId }) => tenantId) });
+      return backToEdit(troubles.map(({ text }) => text).join(' '));
     }
+    const test = attempts.every(({ status }) => status === 'MOCK_RECORDED');
+    toast.success(test ? 'Reminder recorded, not sent' : 'Reminder sent');
+    goOn(historyHeading, () => setPreview(null));
   }
 
   async function checkStatus(attemptId: string) {
     if (lock.current) return;
     lock.current = true;
     setBusy(attemptId);
-    setError('');
     try {
       const r = await reconcileReminder(attemptId);
-      if (!r.ok) setError(errorMessage(r.error));
+      if (!r.ok) toast.error(errorMessage(r.error));
       await refreshHistory();
     } catch {
-      setError('Status could not be checked. Keep the original operation and try again later.');
+      toast.error('The status could not be checked. Try again.');
     } finally {
       lock.current = false;
       setBusy('');
@@ -382,9 +365,7 @@ export function ReminderWorkspace({
                 else url.searchParams.delete('leaseId');
                 window.history.replaceState(null, '', url);
                 setPreview(null);
-                setError('');
-                setNotice('');
-                setSent(false);
+                setProblem('');
               }}
             >
               <option value="">
@@ -416,42 +397,6 @@ export function ReminderWorkspace({
             </p>
           )}
           {!overdue.length && <p className={styles.good}>No overdue balances in this scope.</p>}
-        </section>
-      )}
-
-      {error && (
-        <div className={styles.alert} role="alert">
-          {error}{' '}
-          <WayTo page="/integrations">
-            <Link href="/integrations#payment-reminders">Email and text setup</Link>
-          </WayTo>
-        </div>
-      )}
-      {notice && (
-        <div className={styles.info} role="status">
-          {notice}
-        </div>
-      )}
-      {pending && (
-        <section className={`card ${styles.recovery}`} aria-label="Original send recovery">
-          <h3>Check the original send</h3>
-          <p>Your original send is kept to prevent duplicates.</p>
-          <div className={styles.actions}>
-            <button
-              className="btn btn-primary"
-              disabled={Boolean(busy)}
-              onClick={() => send(pending)}
-            >
-              {busy === 'send' ? 'Checking…' : 'Check original send'}
-            </button>
-            <button
-              className="btn btn-secondary"
-              disabled={historyLoading || Boolean(busy)}
-              onClick={refreshHistory}
-            >
-              Refresh history
-            </button>
-          </div>
         </section>
       )}
 
@@ -508,9 +453,7 @@ export function ReminderWorkspace({
                           onChange={() => {
                             setChannel(c);
                             setPreview(null);
-                            setError('');
-                            setNotice('');
-                            setSent(false);
+                            setProblem('');
                           }}
                         />
                         {c === 'EMAIL' ? 'Email' : 'Text message (SMS)'}
@@ -548,8 +491,7 @@ export function ReminderWorkspace({
                           type="checkbox"
                           checked={editor.selected.includes(r.tenantId)}
                           onChange={(e) =>
-                            updateEditor({
-                              ...editor,
+                            edit({
                               selected: e.target.checked
                                 ? [...editor.selected, r.tenantId]
                                 : editor.selected.filter((id) => id !== r.tenantId),
@@ -557,9 +499,7 @@ export function ReminderWorkspace({
                           }
                         />
                         <span>
-                          <strong>
-                            {lease.tenants.find((t) => t.id === r.tenantId)?.name ?? 'Tenant'}
-                          </strong>
+                          <strong>{nameOf(r.tenantId)}</strong>
                           <small>{r.recipient}</small>
                         </span>
                       </label>
@@ -569,7 +509,7 @@ export function ReminderWorkspace({
                     <ul className={styles.excluded}>
                       {snapshot.excluded.map((e) => (
                         <li key={e.tenantId}>
-                          {lease.tenants.find((t) => t.id === e.tenantId)?.name ?? 'Tenant'}:{' '}
+                          {nameOf(e.tenantId)}:{' '}
                           {e.reason === 'OPTED_OUT'
                             ? 'opted out · ask the tenant to review their preferences; do not override consent'
                             : 'missing or invalid contact · update tenant details (SMS needs a +country code)'}
@@ -585,10 +525,7 @@ export function ReminderWorkspace({
                     .filter((r) => editor.selected.includes(r.tenantId))
                     .map((r) => (
                       <div key={r.tenantId} className={styles.messageEditor}>
-                        <h3>
-                          Message for{' '}
-                          {lease.tenants.find((t) => t.id === r.tenantId)?.name ?? r.recipient}
-                        </h3>
+                        <h3>Message for {nameOf(r.tenantId)}</h3>
                         {channel === 'EMAIL' && (
                           <label className={styles.field}>
                             Subject
@@ -597,18 +534,7 @@ export function ReminderWorkspace({
                               maxLength={200}
                               value={editor.messages[r.tenantId].subject}
                               disabled={blocked}
-                              onChange={(e) =>
-                                updateEditor({
-                                  ...editor,
-                                  messages: {
-                                    ...editor.messages,
-                                    [r.tenantId]: {
-                                      ...editor.messages[r.tenantId],
-                                      subject: e.target.value,
-                                    },
-                                  },
-                                })
-                              }
+                              onChange={(e) => write(r.tenantId, { subject: e.target.value })}
                             />
                           </label>
                         )}
@@ -620,18 +546,7 @@ export function ReminderWorkspace({
                             rows={7}
                             value={editor.messages[r.tenantId].body}
                             disabled={blocked}
-                            onChange={(e) =>
-                              updateEditor({
-                                ...editor,
-                                messages: {
-                                  ...editor.messages,
-                                  [r.tenantId]: {
-                                    ...editor.messages[r.tenantId],
-                                    body: e.target.value,
-                                  },
-                                },
-                              })
-                            }
+                            onChange={(e) => write(r.tenantId, { body: e.target.value })}
                           />
                           <small>
                             {editor.messages[r.tenantId].body.length}/2,000 characters
@@ -640,13 +555,14 @@ export function ReminderWorkspace({
                         </label>
                       </div>
                     ))}
+                  {problem && <Alert tone="error">{problem}</Alert>}
                   <div className={styles.actions}>
                     <button
+                      ref={previewButton}
                       className="btn btn-primary"
                       onClick={createPreview}
                       disabled={
                         blocked ||
-                        sent ||
                         !editor.selected.length ||
                         channelState.mode === 'unavailable' ||
                         editor.selected.some(
@@ -692,9 +608,6 @@ export function ReminderWorkspace({
                         <dd>{money(preview.snapshot.amountCents)}</dd>
                       </div>
                     </dl>
-                    <p className={styles.muted}>
-                      Preview expires {new Date(preview.expiresAt).toLocaleString()}
-                    </p>
                     {preview.snapshot.recipients.map((r) => (
                       <article className={styles.messagePreview} key={r.tenantId}>
                         <p>
@@ -710,27 +623,28 @@ export function ReminderWorkspace({
                       <summary>Charges in the quoted balance</summary>
                       <ChargeSummary snapshot={preview.snapshot} />
                     </details>
-                    <div
-                      className={`alert ${channelState.mode === 'sandbox' ? 'warning' : ''} ${styles.channelNote}`}
-                    >
-                      {channelState.mode === 'sandbox'
-                        ? 'Sandbox · no recipient will be contacted.'
-                        : 'A sent message may be impossible to recall.'}
-                    </div>
+                    {preview.said && <Alert tone={preview.said.tone}>{preview.said.text}</Alert>}
                     <div className={`${styles.actions} ${styles.confirmActions}`}>
-                      <button className="btn btn-primary" disabled={blocked} onClick={() => send()}>
+                      <button
+                        ref={sendButton}
+                        className="btn btn-primary"
+                        disabled={blocked}
+                        onClick={send}
+                      >
                         {busy === 'send'
-                          ? 'Submitting…'
-                          : channelState.mode === 'sandbox'
-                            ? 'Record sandbox test · not delivered'
-                            : `Send ${preview.channel === 'EMAIL' ? 'email' : 'text'} reminder`}
+                          ? 'Sending…'
+                          : preview.said?.tone === 'error'
+                            ? 'Try again'
+                            : preview.again
+                              ? 'Send again'
+                              : channelState.mode === 'sandbox'
+                                ? 'Record sandbox test · not delivered'
+                                : `Send ${preview.channel === 'EMAIL' ? 'email' : 'text'} reminder`}
                       </button>
                       <button
                         className="btn btn-secondary"
                         disabled={blocked}
-                        onClick={() => {
-                          setPreview(null);
-                        }}
+                        onClick={() => backToEdit()}
                       >
                         Back to edit
                       </button>
@@ -810,40 +724,29 @@ export function ReminderWorkspace({
                                 : ''
                           }
                         >
-                          {statusLabels[a.status] ??
-                            'Unrecognized status · check with administrator'}
+                          {statusLabels[a.status]}
                         </strong>
                         <p>{a.recipient}</p>
-                        <small>
-                          Updated{' '}
-                          <time dateTime={a.updatedAt}>
-                            {new Date(a.updatedAt).toLocaleString()}
-                          </time>
-                        </small>
-                        {a.provider === 'mock' && (
-                          <p className={styles.muted}>Sandbox record only · no delivery.</p>
-                        )}
-                        {a.errorCode && (
-                          <p className={styles.warning}>
-                            {a.errorCode === 'SMS_OPTED_OUT'
-                              ? 'Recipient opted out. SMS reminders are now disabled.'
-                              : `Provider result: ${a.errorCode}. Check with your administrator.`}
-                          </p>
+                        {reasonOf(a.errorCode) && (
+                          <p className={styles.warning}>{reasonOf(a.errorCode)}</p>
                         )}
                         <details>
                           <summary>View recorded message</summary>
                           {p.channel === 'EMAIL' && <h3>{a.subject}</h3>}
                           <p className={styles.messageBody}>{a.body}</p>
                         </details>
-                        {['READY', 'SENDING', 'UNCERTAIN', 'ACCEPTED'].includes(a.status) && (
-                          <button
-                            className="btn btn-secondary btn-sm"
-                            disabled={Boolean(busy)}
-                            onClick={() => checkStatus(a.id)}
-                          >
-                            {busy === a.id ? 'Checking…' : 'Check provider status'}
-                          </button>
-                        )}
+                        {/* Only a text can be asked about later. */}
+                        {a.provider === 'twilio' &&
+                          a.providerId &&
+                          ['UNCERTAIN', 'ACCEPTED'].includes(a.status) && (
+                            <button
+                              className="btn btn-secondary btn-sm"
+                              disabled={blocked}
+                              onClick={() => checkStatus(a.id)}
+                            >
+                              {busy === a.id ? 'Checking…' : 'Check status'}
+                            </button>
+                          )}
                       </article>
                     ))}
                   </li>

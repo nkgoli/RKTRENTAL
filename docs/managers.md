@@ -356,11 +356,14 @@ your login back for a week, in case it was somebody else who knew your password.
   Without online payments, those tenants are told to ask you how to pay, their
   autopay waits, and what is on its way still arrives. A renewal keeps both.
 - **Reminders** (`/notifications`) — **Overdue rent** writes to the tenants of
-  one lease after you have seen the text. **Automatic** turns on emails that
-  go out by themselves: rent due, rent late, repair updates and a lease that
-  is ending. Each has a preview, and **History** shows what was sent. A tenant's
-  page has a switch for reminders of rent by email and, once texts are set up,
-  one by text. Turn that on only for somebody who agreed to get them.
+  one lease after you have seen the text. It is signed with your company's name,
+  and an answer goes to whoever sent it. It asks before somebody gets a second
+  one within 12 hours, or after one that may have arrived; one that failed can
+  be sent again at once. **Automatic** turns on emails that go out by
+  themselves: rent due, rent late, repair updates and a lease that is ending.
+  Each has a preview, and **History** shows what was sent. A tenant's page has a
+  switch for reminders of rent by email and, once texts are set up, one by text.
+  Turn that on only for somebody who agreed to get them.
 - **Repairs** (`/maintenance`) — all repairs by how urgent they are and how far
   along: New -> Assigned -> In progress -> Done, with photos and comments.
   Tenants see status updates on their repairs page. For a repair a tenant

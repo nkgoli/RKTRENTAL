@@ -152,7 +152,6 @@ model PaymentReminderPreview {
   expiresAt      DateTime
   dispatchedAt   DateTime?
   idempotencyKey String?
-  dedupeKey      String?      @unique
   attempts       PaymentReminderAttempt[]
 
   @@unique([id, organizationId])

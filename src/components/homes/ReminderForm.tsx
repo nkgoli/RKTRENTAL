@@ -1,30 +1,24 @@
 'use client';
 
 import { useEffect, useId, useRef, useState, useTransition } from 'react';
-import {
-  dispatchReminder,
-  openReminder,
-  previewReminder,
-} from '@/app/(manager)/notifications/actions';
+import { openReminder, previewReminder } from '@/app/(manager)/notifications/actions';
 import { newId } from '@/lib/new-id';
 import look from '../look/look.module.css';
 import {
   errorMessage,
-  NOT_SENT,
+  troublesOf,
+  type Attempt,
   type Channel,
   type Channels,
   type LeaseChoice,
 } from '../notifications/model';
-import {
-  forgetOperation,
-  pendingOperations,
-  rememberOperation,
-} from '../notifications/pending-operation';
+import { sendReminder, type Operation } from '../notifications/send';
 import { Alert, Field, Input, Textarea, useToast } from '../ui';
 import { cx } from '../ui/cx';
 import styles from './homes.module.css';
 
-type Opened = { lease: LeaseChoice; channels: Channels; storageKey: string };
+type Opened = { lease: LeaseChoice; channels: Channels };
+type Said = { tone: 'warning' | 'error'; text: string };
 const CHANNELS: { channel: Channel; name: string }[] = [
   { channel: 'EMAIL', name: 'Email' },
   { channel: 'SMS', name: 'Text' },
@@ -44,51 +38,76 @@ export function ReminderForm({
   const id = useId();
   const [opened, setOpened] = useState<Opened | null>(null);
   const [chosen, setChosen] = useState<Channel>('EMAIL');
-  const [problem, setProblem] = useState('');
-  /** Nothing can be sent before the earlier one is looked at. */
-  const [stuck, setStuck] = useState(false);
+  const [said, setSaid] = useState<Said | null>(null);
+  /** It couldn't be opened, so there is nothing to send. */
+  const [shut, setShut] = useState(false);
+  /** Asked, and it is to go out all the same. */
+  const [again, setAgain] = useState(false);
+  /** Who is still to get it, once others did. */
+  const [left, setLeft] = useState<string[] | null>(null);
+  /** Sent, and nobody knows what became of it. */
+  const [unknown, setUnknown] = useState<(Operation & { about: string }) | null>(null);
   const [pending, start] = useTransition();
   const busy = useRef(false);
   useEffect(() => {
     let shown = true;
     openReminder(lease)
+      .catch(() => null)
       .then((answer) => {
         if (!shown) return;
-        if (!answer.ok) {
-          setProblem(errorMessage(answer.error));
-          return setStuck(true);
-        }
-        setOpened(answer.value);
-        if (pendingOperations(answer.value.storageKey).some(({ leaseId }) => leaseId === lease)) {
-          setProblem('An earlier reminder has not been confirmed.');
-          setStuck(true);
-        }
-      })
-      .catch(() => {
-        if (!shown) return;
-        setProblem('The reminder could not be opened. Try again.');
-        setStuck(true);
+        if (answer?.ok) return setOpened(answer.value);
+        setSaid({ tone: 'error', text: errorMessage(answer?.error) });
+        setShut(true);
       });
     return () => {
       shown = false;
     };
   }, [lease]);
 
+  const to = (channel: Channel) =>
+    opened?.lease[channel].recipients.filter(({ tenantId }) => !left || left.includes(tenantId)) ??
+    [];
   const usable = CHANNELS.filter(
-    ({ channel }) =>
-      opened?.channels[channel].mode !== 'unavailable' && opened?.lease[channel].recipients.length,
+    ({ channel }) => opened?.channels[channel].mode !== 'unavailable' && to(channel).length,
   );
   const channel = usable.find((one) => one.channel === chosen)?.channel ?? usable[0]?.channel;
-  const people = channel ? opened!.lease[channel].recipients : [];
+  const people = channel ? to(channel) : [];
   const nameOf = (tenantId: string) =>
     opened?.lease.tenants.find((tenant) => tenant.id === tenantId)?.name ?? 'Tenant';
-  const nobody = opened && !stuck && !channel;
+  const nobody = opened && !shut && !channel;
+  const history = `/notifications?leaseId=${lease}&view=history`;
+
+  /** The letter names the balance, so it is written anew once that has changed. */
+  async function reopen() {
+    const answer = await openReminder(lease).catch(() => null);
+    if (answer?.ok) setOpened(answer.value);
+    else setShut(true);
+    setSaid({ tone: 'error', text: errorMessage(answer?.ok ? 'STALE_PREVIEW' : answer?.error) });
+  }
+
+  function tell(attempts: Attempt[]) {
+    const troubles = troublesOf(attempts, nameOf);
+    if (troubles.length) {
+      const failed = troubles.some(({ unsure }) => !unsure);
+      setLeft(troubles.map(({ tenantId }) => tenantId));
+      setAgain(troubles.some(({ unsure }) => unsure));
+      return setSaid({
+        tone: failed ? 'error' : 'warning',
+        text: troubles.map(({ text }) => text).join(' '),
+      });
+    }
+    const test = attempts.every(({ status }) => status === 'MOCK_RECORDED');
+    toast.success(test ? 'Reminder recorded, not sent' : 'Reminder sent', {
+      label: 'View',
+      href: history,
+    });
+    done();
+  }
 
   const send = (data: FormData) =>
     start(async () => {
       if (busy.current || !channel || !opened) return;
       busy.current = true;
-      setProblem('');
       const draft = {
         recipients: people.map(({ tenantId, subject }) => ({
           tenantId,
@@ -96,33 +115,26 @@ export function ReminderForm({
           body: String(data.get(`body-${tenantId}`) ?? ''),
         })),
       };
-      const operation = { leaseId: lease, previewId: '', key: newId() };
+      const about = JSON.stringify([channel, draft]);
       try {
-        const preview = await previewReminder(lease, channel, draft);
-        if (!preview.ok) return setProblem(errorMessage(preview.error));
-        operation.previewId = preview.value.id;
-        rememberOperation(opened.storageKey, operation);
-        const sent = await dispatchReminder(operation.previewId, operation.key);
-        if (!sent.ok) {
-          if (NOT_SENT.includes(sent.error)) forgetOperation(opened.storageKey, lease);
-          else setStuck(true);
-          return setProblem(errorMessage(sent.error));
+        let operation = unknown?.about === about ? unknown : null;
+        if (!operation) {
+          const preview = await previewReminder(lease, channel, draft).catch(() => null);
+          if (!preview?.ok) return setSaid({ tone: 'error', text: errorMessage(preview?.error) });
+          const { id: previewId, snapshot } = preview.value;
+          if (snapshot.amountCents !== opened.lease[channel].amountCents) return await reopen();
+          operation = { previewId, key: newId(), about };
         }
-        const attempts = sent.value.attempts ?? [];
-        if (!attempts.some(({ status }) => ['READY', 'SENDING', 'UNCERTAIN'].includes(status)))
-          forgetOperation(opened.storageKey, lease);
-        if (attempts.length && attempts.every(({ status }) => status === 'FAILED'))
-          return setProblem('The reminder could not be delivered.');
-        const test = attempts.length && attempts.every(({ status }) => status === 'MOCK_RECORDED');
-        toast.success(test ? 'Reminder recorded, not sent' : 'Reminder sent', {
-          label: 'View',
-          href: `/notifications?leaseId=${lease}&view=history`,
-        });
-        done();
-      } catch {
-        // It may have gone out: the next one waits until that is known.
-        setStuck(Boolean(operation.previewId));
-        setProblem('The answer never came. Check the reminder before you send another one.');
+        const answer = await sendReminder(operation, again);
+        setUnknown('unanswered' in answer ? operation : null);
+        if ('sent' in answer) return tell(answer.sent.attempts ?? []);
+        if ('refused' in answer && answer.stale) return await reopen();
+        if ('asked' in answer) {
+          setAgain(true);
+          return setSaid({ tone: 'warning', text: answer.asked });
+        }
+        const text = 'refused' in answer ? answer.refused : answer.unanswered;
+        setSaid({ tone: 'error', text });
       } finally {
         busy.current = false;
       }
@@ -131,13 +143,13 @@ export function ReminderForm({
   return (
     <form
       className={look.form}
-      aria-busy={!opened && !problem}
+      aria-busy={!opened && !said}
       onSubmit={(event) => {
         event.preventDefault();
         send(new FormData(event.currentTarget));
       }}
     >
-      {problem && <Alert tone="error">{problem}</Alert>}
+      {said && !nobody && <Alert tone={said.tone}>{said.text}</Alert>}
       {nobody && (
         <Alert tone="warning">
           {opened.lease.EMAIL.amountCents > 0
@@ -145,7 +157,7 @@ export function ReminderForm({
             : errorMessage('NOT_OVERDUE')}
         </Alert>
       )}
-      {channel && !stuck && (
+      {channel && !shut && (
         <>
           {usable.length > 1 && (
             <div className={cx(look.seg, look.wide)} role="radiogroup" aria-label="Send by">
@@ -155,7 +167,11 @@ export function ReminderForm({
                     type="radio"
                     name={id}
                     checked={one.channel === channel}
-                    onChange={() => setChosen(one.channel)}
+                    onChange={() => {
+                      setChosen(one.channel);
+                      setAgain(false);
+                      setSaid(null);
+                    }}
                   />
                   {one.name}
                 </label>
@@ -177,7 +193,11 @@ export function ReminderForm({
             </Field>
           )}
           {people.map(({ tenantId, recipient, body }) => (
-            <Field key={`${channel}${tenantId}`} label={`To ${nameOf(tenantId)}`} hint={recipient}>
+            <Field
+              key={`${channel}${tenantId}${body}`}
+              label={`To ${nameOf(tenantId)}`}
+              hint={recipient}
+            >
               <Textarea
                 name={`body-${tenantId}`}
                 className={styles.letter}
@@ -189,22 +209,29 @@ export function ReminderForm({
           ))}
         </>
       )}
-      {!opened && !problem && <div className={cx(look.wait, styles.letter)} />}
+      {!opened && !said && <div className={cx(look.wait, styles.letter)} />}
       <div className={look.end}>
-        {(stuck || nobody) && (
-          <a
-            className={cx('btn btn-ghost', look.away)}
-            href={`/notifications?leaseId=${lease}&view=history`}
-          >
+        {(shut || nobody || again) && (
+          <a className={cx('btn btn-ghost', look.away)} href={history}>
             Reminders
           </a>
         )}
-        <button type="button" className="btn btn-secondary" onClick={cancel}>
-          {stuck || nobody ? 'Back' : 'Cancel'}
+        <button
+          type="button"
+          className="btn btn-secondary"
+          onClick={left || nobody ? done : cancel}
+        >
+          {shut || nobody ? 'Back' : 'Cancel'}
         </button>
-        {!stuck && !nobody && (
+        {!shut && !nobody && (
           <button type="submit" className="btn btn-primary" disabled={!channel || pending}>
-            {pending ? 'Sending…' : 'Send'}
+            {pending
+              ? 'Sending…'
+              : said?.tone === 'error'
+                ? 'Try again'
+                : again
+                  ? 'Send again'
+                  : 'Send'}
           </button>
         )}
       </div>

@@ -10,7 +10,7 @@ import {
 import { agreementText } from '@/lib/leases/core';
 import { goesOn, nextStarts, spanOf } from '@/lib/leases/current';
 import { buildTimeline, type Timeline } from './timeline';
-import { reminderContent } from '@/lib/notifications/reminder-content';
+import { reminderAbout, reminderContent } from '@/lib/notifications/reminder-content';
 import { unitName } from '@/lib/properties/format';
 
 /** Timeline for a property (one row per unit) or, with a unit in scope, for that unit alone. */
@@ -63,8 +63,7 @@ export async function loadReminderLeases(organizationId: string, scope: ScopeFil
     where,
     omit: agreementText,
     include: {
-      unit: { include: { property: true } },
-      tenants: { include: { tenant: { include: { user: true } } } },
+      ...reminderAbout,
       charges: { where: { leaseId: behind }, orderBy: { id: 'asc' } },
       payments: {
         where: { OR: [{ leaseId: behind }, { status: 'PENDING' }] },

@@ -1,6 +1,6 @@
 # Overdue payment reminders
 
-This service adds email/SMS reminders that a manager reviews and sends, alongside the [emails that go out by themselves](email.md#emails-that-go-out-by-themselves). It uses the existing ledger allocation and RENT_LATE message library. It does not change authentication, signing, PDF or payment settlement behavior. Deploy the additive migration and regenerate Prisma before using it:
+This service adds email/SMS reminders that a manager reviews and sends, alongside the [emails that go out by themselves](email.md#emails-that-go-out-by-themselves). It uses the existing ledger allocation and RENT_LATE message library. It does not change authentication, signing, PDF or payment settlement behavior. Deploy the migrations and regenerate Prisma before using it:
 
 ```powershell
 npm.cmd ci
@@ -16,21 +16,27 @@ The manager workspace uses authenticated server actions and `PaymentReminders.pr
 
 Reviewed snapshots have `reviewVersion: 1` and a server-selected `transport` name. The fingerprint binds the exact stored content, contacts, selection, channel, transport, scope and current ledger state. Dispatch reconstructs eligibility and compares the complete audit snapshot before reservation and again before claiming each selected attempt. A transport change invalidates the preview, so a reviewed sandbox test cannot turn into a live send. The UI also rejects a preview whose sandbox/live mode differs from the displayed availability. JSONB object key ordering does not affect validation. Attempts and persistent history use the exact reviewed messages. Existing default HTTP previews remain supported.
 
-Same-state/day duplicate protection remains scoped to the lease and channel; editing content or choosing a different subset cannot bypass it. Send to all intended recipients in one reviewed operation. Preserve the same operation/key after an interrupted response. The browser stores only that operation's opaque IDs and key in session storage for recovery, not draft content or contact data. Drafts stay on the page after errors, including session expiry; changing content or recipients requires a fresh preview. Sending is disabled during submission, and review receives keyboard focus once mounted.
+Nobody gets a second one by accident. When one of the chosen people got one in the last 12 hours, or may have, nothing goes out and the page asks first; **Send again** then sends the same preview. Nobody is asked about somebody who didn't get one, so an email that failed can be sent again at once, and so can one to the other tenant of the lease. When the answer to a send never arrives, **Try again** repeats the same operation with the same key, which can't go out twice. Nothing is stored in the browser. When only some of several people got theirs, the others stay chosen.
+
+Drafts stay on the page after errors, including session expiry; changing content or recipients requires a fresh preview. When the balance changed meanwhile, the page loads it again, and with it every part of the messages that nobody edited. Sending is disabled during submission, and review receives keyboard focus once mounted.
+
+A late home's panel in **Homes** has a small form for the same reminder. It uses the same actions and answers (`src/components/notifications/send.ts`).
+
+The suggested message names the amount and the home and is signed with the landlord's name. An email shows that name as its sender, and an answer goes to whoever sent it.
 
 ## HTTP contract
 
 All manager endpoints require a current authenticated `MANAGER` session. Owner, tenant and admin roles are rejected. Organization and manager come from the verified session; property, unit, tenants and contact addresses come from the selected lease in that organization. The HTTP routes below retain their identifier-only request contract; edited previews use the authenticated manager actions described above. Requests cannot supply contact addresses, amounts or organization IDs. JSON bodies reject unknown fields; cookie mutation requests with a foreign Origin are rejected. Responses contain personal contact information and must be displayed only in the authenticated manager workspace; do not cache them.
 
-| Endpoint                                       | Request                                                           | Successful response                                                                                  |
-| ---------------------------------------------- | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `POST /api/payment-reminders/preview`          | `{ "leaseId": "…", "channel": "EMAIL" }` or `SMS`                 | Persisted preview with `id`, `createdAt`, `expiresAt`, `snapshot`, scope and fingerprint             |
-| `POST /api/payment-reminders/dispatch`         | `{ "previewId": "…", "idempotencyKey": "<UUID>" }`                | Persisted operation plus `attempts`; inspect each status, never label the whole response “delivered” |
-| `GET /api/payment-reminders/history?leaseId=…` | Lease ID                                                          | Latest 100 dispatched operations, newest first, including content and per-recipient attempts         |
-| `POST /api/payment-reminders/reconcile`        | `{ "attemptId": "…" }`                                            | Current attempt after a provider lookup, or a safe error requiring operator investigation            |
-| `PATCH /api/payment-reminders/preferences`     | `{ "emailRemindersEnabled": true, "smsRemindersEnabled": false }` | Updated flags for the authenticated tenant only                                                      |
+| Endpoint                                       | Request                                                                                       | Successful response                                                                                  |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `POST /api/payment-reminders/preview`          | `{ "leaseId": "…", "channel": "EMAIL" }` or `SMS`                                             | Persisted preview with `id`, `createdAt`, `expiresAt`, `snapshot`, scope and fingerprint             |
+| `POST /api/payment-reminders/dispatch`         | `{ "previewId": "…", "idempotencyKey": "<UUID>" }`, and `"again": true` once somebody said so | Persisted operation plus `attempts`; inspect each status, never label the whole response “delivered” |
+| `GET /api/payment-reminders/history?leaseId=…` | Lease ID                                                                                      | Latest 100 dispatched operations, newest first, including content and per-recipient attempts         |
+| `POST /api/payment-reminders/reconcile`        | `{ "attemptId": "…" }`                                                                        | Current attempt after a provider lookup, or a safe error requiring operator investigation            |
+| `PATCH /api/payment-reminders/preferences`     | `{ "emailRemindersEnabled": true, "smsRemindersEnabled": false }`                             | Updated flags for the authenticated tenant only                                                      |
 
-Show the preview's as-of date, overdue amount, pending amount, charge breakdown, every recipient, exact subject/body, excluded contacts/reasons, and expiry before enabling Send. Balances are the **shared lease balance**; do not sum the amount once per cotenant. A preview expires after 10 minutes. Only its creating manager can dispatch it; other managers in the same organization can view dispatched history. Create a UUID before Send and retain it through network retries. Retry the same preview/key, then refresh history; a successful HTTP response does not prove delivery.
+Show the preview's as-of date, overdue amount, pending amount, charge breakdown, every recipient, exact subject/body and excluded contacts/reasons before enabling Send. Balances are the **shared lease balance**; do not sum the amount once per cotenant. A preview expires after 10 minutes. Only its creating manager can dispatch it; other managers in the same organization can view dispatched history. Create a UUID before Send and retain it through network retries. Retry the same preview/key, then refresh history; a successful HTTP response does not prove delivery.
 
 `snapshot` contains `kind: RENT_LATE`, `leaseId`, `propertyId`, `unitId`, `channel`, UTC `asOf`, integer `amountCents` and `pendingCents`, `charges: [{id, kind, dueDate, outstandingCents}]`, `recipients: [{tenantId, recipient, subject, body}]`, and `excluded: [{tenantId, reason}]`. Snapshot and rendered content are persisted; the dispatch API never accepts client edits to them. Timestamps are ISO strings in JSON. IDs are opaque.
 
@@ -40,26 +46,33 @@ Email uses the tenant email, falling back to its linked user's email, and requir
 
 ## Status and recovery
 
-| Status          | Meaning                                                                                  |
-| --------------- | ---------------------------------------------------------------------------------------- |
-| `READY`         | Dispatch reserved durably; no transport call claimed yet                                 |
-| `SENDING`       | Attempt claimed and stored before external I/O; outcome pending                          |
-| `MOCK_RECORDED` | Sandbox audit row only; no provider or delivery                                          |
-| `ACCEPTED`      | SMTP relay accepted or Twilio queued/sent the message; delivery unconfirmed              |
-| `DELIVERED`     | Authenticated Twilio delivery callback or provider reconciliation confirmed delivery     |
-| `FAILED`        | Provider explicitly rejected or reported failed/undelivered                              |
-| `UNCERTAIN`     | Timeout, unexpected transport failure, or interrupted sender; delivery may have occurred |
-| `CANCELLED`     | Balance, contact, preference, authorization, expiry or transport changed before claiming |
+| Status          | Meaning                                                                                                                         |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `READY`         | Dispatch reserved durably; no transport call claimed yet                                                                        |
+| `SENDING`       | Attempt claimed and stored before external I/O; outcome pending                                                                 |
+| `MOCK_RECORDED` | Sandbox audit row only; no provider or delivery                                                                                 |
+| `ACCEPTED`      | SMTP relay accepted or Twilio queued/sent the message; delivery unconfirmed                                                     |
+| `DELIVERED`     | Authenticated Twilio delivery callback or provider reconciliation confirmed delivery                                            |
+| `FAILED`        | Provider explicitly rejected or reported failed/undelivered                                                                     |
+| `UNCERTAIN`     | Timeout, unexpected transport failure, or interrupted sender; delivery may have occurred                                        |
+| `CANCELLED`     | Balance, contact, preference, authorization, expiry or transport changed before claiming, or the sender stopped before its turn |
 
-The database persists organization/property/unit/lease/manager/channel scope, rendered snapshot, dispatch time/key, recipient attempts, provider name/ID, claim/acceptance/delivery/update timestamps and safe error codes. Unique organization/idempotency and preview/recipient keys, plus a same-state/UTC-day dedupe key, prevent concurrent/repeated dispatch. Serializable reservation retries never enclose external I/O. An atomic READY → SENDING claim permits one sender across processes. Retrying the same key may resume an unclaimed READY attempt after a crash; it revalidates state and expiry first. SENDING older than 60 seconds becomes UNCERTAIN when history or the same operation is read. Neither uncertain nor failed/accepted attempts are automatically resent.
+The database persists organization/property/unit/lease/manager/channel scope, rendered snapshot, dispatch time/key, recipient attempts, provider name/ID, claim/acceptance/delivery/update timestamps and safe error codes. Unique organization/idempotency and preview/recipient keys prevent repeated dispatch, and an advisory lock per lease and channel lets one operation after the other decide whether it may go out. Serializable reservation retries never enclose external I/O. An atomic READY → SENDING claim permits one sender across processes. Retrying the same key may resume an unclaimed READY attempt after a crash; it revalidates state and expiry first. SENDING older than 60 seconds becomes UNCERTAIN, and READY becomes CANCELLED once its operation has rested for 60 seconds: when history or the same operation is read, or before another one goes out. Neither uncertain nor failed/accepted attempts are automatically resent.
 
-`STALE_PREVIEW` (409) means refresh and review a new preview. Changes to the ledger (even equal totals), recipients, preferences or lease eligibility invalidate the fingerprint. `REMINDER_ALREADY_DISPATCHED` means that state has already been dispatched today. `IDEMPOTENCY_KEY_REUSED` and `PREVIEW_ALREADY_DISPATCHED` require preserving the original operation/key. An unresolved READY/SENDING/UNCERTAIN attempt blocks another dispatch for that lease/channel even on a later day (`UNRESOLVED_DISPATCH`). Investigate first. Definite failures can be retried by an explicitly reviewed new preview when the state/day changes; there is no background retry job.
+`STALE_PREVIEW` (409) means refresh and review a new preview. Changes to the ledger (even equal totals), recipients, preferences or lease eligibility invalidate the fingerprint. `IDEMPOTENCY_KEY_REUSED` and `PREVIEW_ALREADY_DISPATCHED` require preserving the original operation/key. There is no background retry job.
+
+What was sent before decides whether another one goes out (`src/lib/notifications/reminder-pace.ts`). It counts per lease and channel, and nothing is reserved when it is refused, so the same preview and key can be sent afterwards:
+
+- `REMINDER_ALREADY_DISPATCHED` (409): one of the chosen people got one in the last 12 hours. Ask the manager, then send it with `again`.
+- `REMINDER_UNCONFIRMED` (409): the last one to somebody chosen may have arrived. The same.
+- `UNRESOLVED_DISPATCH` (409): one is still on its way, whoever it is for. Try again in a minute.
+- `REMINDER_LIMIT` (429): ten in 24 hours. Those that failed or were cancelled don't count.
 
 Other errors: 401 `AUTH_REQUIRED`; 403 `MANAGER_REQUIRED`/`INVALID_ORIGIN`; 404 lease/preview/attempt not found (also used for foreign organization IDs); 400 invalid/unknown fields or malformed JSON; 415 non-JSON mutation; 422 `NOT_OVERDUE`/`NO_ELIGIBLE_RECIPIENTS`; 503 unconfigured or unavailable service. No secrets or raw provider exception bodies are returned. A browser/network failure after Send is an unknown outcome: keep the key and consult history.
 
-Twilio reconcile performs a read-only Message lookup by the stored SID. A signed callback can recover a missing SID after a send timeout through the attempt ID in its callback URL. SMTP acceptance remains ACCEPTED permanently because generic SMTP has no authenticated delivery-status lookup here. For uncertain SMTP, inspect the relay logs using stable Message-ID `<reminder-ATTEMPT_ID@FROM_DOMAIN>`. `MANUAL_RECONCILIATION_REQUIRED` means preserve the unresolved state until an authorized operator obtains conclusive provider evidence; this API offers no blind “force resend” or claim of confirmed email delivery. Provider account/credential changes may require the original credentials for reconciliation.
+Twilio reconcile performs a read-only Message lookup by the stored SID. A signed callback can recover a missing SID after a send timeout through the attempt ID in its callback URL. SMTP acceptance remains ACCEPTED permanently because generic SMTP has no authenticated delivery-status lookup here. For uncertain SMTP, inspect the relay logs using stable Message-ID `<reminder-ATTEMPT_ID@FROM_DOMAIN>`. `MANUAL_RECONCILIATION_REQUIRED` means that nobody can be asked about this one, as with every email; the page offers **Check status** for texts only. Provider account/credential changes may require the original credentials for reconciliation.
 
-External transmission cannot be atomic with ledger updates. State is rechecked in a serializable transaction immediately before claiming each recipient. Changes committed after that claim cannot recall an in-flight message. A database failure after provider acceptance leaves an uncertain operation; never repeat it with a new key.
+External transmission cannot be atomic with ledger updates. State is rechecked in a serializable transaction immediately before claiming each recipient. Changes committed after that claim cannot recall an in-flight message. A database failure after provider acceptance leaves an uncertain operation; the page asks before another one follows.
 
 ## External configuration
 

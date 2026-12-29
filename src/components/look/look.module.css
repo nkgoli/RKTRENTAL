@@ -541,9 +541,12 @@
   gap: 8px;
   margin-top: 4px;
 }
-/* A button at the other end of the row. */
+/* A button at the other end of the row. Its words begin where the fields do. */
 .end > .away {
   margin-right: auto;
+}
+.end > .away:global(.btn-ghost) {
+  margin-left: calc(-1 * var(--btn-edge));
 }
 /* Its menu opens over the form, where there is room for it. */
 .end .menu {

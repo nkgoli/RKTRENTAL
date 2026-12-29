@@ -338,25 +338,6 @@
   margin-top: 2px;
   color: var(--design-muted);
 }
-.alert,
-.info {
-  padding: 16px;
-  border: 1px solid var(--design-danger);
-  border-radius: var(--rr-card-radius);
-  background: var(--rr-bad-bg);
-  color: var(--design-text);
-  font-size: 13px;
-  line-height: 1.55;
-  overflow-wrap: anywhere;
-}
-.info {
-  border-color: var(--design-primary);
-  background: var(--rr-primary-tint);
-}
-.alert p,
-.info p {
-  margin: 4px 0 8px;
-}
 .good {
   color: var(--rr-ok);
 }
@@ -426,8 +407,7 @@
   gap: 8px;
   font-size: 13px;
 }
-.historyMeta time,
-.attempt small {
+.historyMeta time {
   color: var(--design-muted);
   font-size: 12px;
 }
@@ -456,9 +436,6 @@
 }
 .attempt button {
   justify-self: start;
-}
-.recovery p {
-  max-width: 70ch;
 }
 @media (max-width: 1000px) {
   /* Phones stack review, compose and confirm, then history. */

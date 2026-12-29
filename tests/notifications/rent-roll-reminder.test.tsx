@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { ReminderWorkspace } from '@/components/notifications/ReminderWorkspace';
 import type { Channels, LeaseChoice, ReminderSnapshot } from '@/components/notifications/model';
+import { ToastProvider } from '@/components/ui';
 
 // Opening /notifications from a rent-roll row menu: synthetic choices only; the server actions are
 // mocked, so nothing is previewed or sent by rendering.
@@ -13,6 +14,7 @@ const actions = vi.hoisted(() => ({
   reconcileReminder: vi.fn(),
 }));
 vi.mock('@/app/(manager)/notifications/actions', () => actions);
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 const message = (tenantId: string, recipient: string) => ({
   tenantId,
@@ -72,20 +74,20 @@ const channels: Channels = {
 };
 const mount = (leaseId: string, tenantId?: string) =>
   render(
-    <ReminderWorkspace
-      choices={[shared, coTenantOnly, paid]}
-      channels={channels}
-      initialLeaseId={leaseId}
-      initialTenantId={tenantId}
-      fromRentRoll
-      storageKey="synthetic-rent-roll-reminder"
-    />,
+    <ToastProvider>
+      <ReminderWorkspace
+        choices={[shared, coTenantOnly, paid]}
+        channels={channels}
+        initialLeaseId={leaseId}
+        initialTenantId={tenantId}
+        fromRentRoll
+      />
+    </ToastProvider>,
   );
 const recipient = (name: string) => screen.getByRole('checkbox', { name: new RegExp(name) });
 
 beforeEach(() => {
   vi.clearAllMocks();
-  sessionStorage.clear();
   actions.reminderHistory.mockResolvedValue({ ok: true, value: [] });
 });
 afterEach(cleanup);

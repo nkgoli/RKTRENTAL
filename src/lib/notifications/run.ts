@@ -289,7 +289,7 @@ async function leaseNotices(
       ? await client.paymentReminderAttempt.findMany({
           where: {
             organizationId,
-            status: { notIn: ['FAILED', 'CANCELLED'] },
+            status: { notIn: ['FAILED', 'CANCELLED', 'UNCERTAIN'] },
             preview: { channel: 'EMAIL', leaseId: { in: late.map(({ lease }) => lease.id) } },
           },
           select: { recipient: true, createdAt: true, preview: { select: { leaseId: true } } },

@@ -3,9 +3,13 @@ import { reminderContent, type ReminderLease } from '@/lib/notifications/reminde
 
 const d = (day: string) => new Date(`${day}T00:00:00.000Z`);
 const now = new Date('2026-10-21T12:00:00.000Z');
+const home = {
+  ...{ number: '4B', isImplicit: false, propertyId: 'P1' },
+  property: { name: 'Maple Court', organization: { name: 'Harbor Homes' } },
+};
 
 /** Rent for October and November, with more time to pay it or not. */
-const content = (october: string | null, november: string | null = null) => {
+const content = (october: string | null, november: string | null = null, over: object = {}) => {
   const rent = (month: string, payBy: string | null) => ({
     ...{ id: month, leaseId: 'L1', kind: 'RENT', amount: '1000.00', originalAmount: null },
     ...{ dueDate: d(`${month}-01`), payBy: payBy && d(payBy), description: `rent:L1:${month}` },
@@ -13,7 +17,7 @@ const content = (october: string | null, november: string | null = null) => {
   const lease = {
     ...{ id: 'L1', unitId: 'U1', status: 'ACTIVE', term: 'FIXED', graceDays: 3, rentSteps: null },
     ...{ startDate: d('2026-10-01'), endDate: d('2027-09-30'), moveOutDate: null },
-    unit: { number: '4B', propertyId: 'P1', property: { name: 'Maple Court' } },
+    unit: home,
     tenants: [
       {
         tenantId: 'T1',
@@ -25,9 +29,37 @@ const content = (october: string | null, november: string | null = null) => {
     ],
     charges: [rent('2026-10', october), rent('2026-11', november)],
     payments: [],
+    ...over,
   };
   return reminderContent(lease as unknown as ReminderLease, 'EMAIL', now);
 };
+
+describe('the letter a reminder starts out as', () => {
+  const letter = (over: object = {}) => content(null, null, over).snapshot.recipients[0];
+
+  it('says what is overdue, and is signed by the landlord', () => {
+    const { subject, body } = letter();
+    expect(subject).toBe('Payment reminder for Maple Court 4B');
+    expect(body.split('\n\n')).toEqual([
+      'Hello Dana Ortiz,',
+      '$1,000 is overdue for Maple Court 4B.',
+      'If you have already paid, please let us know.',
+      'Harbor Homes',
+    ]);
+  });
+
+  it('names money that is on its way, and a house without a number', () => {
+    const sent = { id: 'P1', status: 'PENDING', amount: '250.50', createdAt: d('2026-10-20') };
+    const { subject, body } = letter({
+      payments: [sent],
+      unit: { ...home, number: '1', isImplicit: true },
+    });
+    expect(subject).toBe('Payment reminder for Maple Court');
+    expect(body).toContain(
+      '\n\n$1,000 is overdue for Maple Court. A payment of $250.50 is on its way.\n\n',
+    );
+  });
+});
 
 describe('a reminder by text', () => {
   /** Rent of October, for a tenant with this number, or whose login has it. */
@@ -35,7 +67,7 @@ describe('a reminder by text', () => {
     const lease = {
       ...{ id: 'L1', unitId: 'U1', status: 'ACTIVE', term: 'FIXED', graceDays: 3, rentSteps: null },
       ...{ startDate: d('2026-10-01'), endDate: d('2027-09-30'), moveOutDate: null },
-      unit: { number: '4B', propertyId: 'P1', property: { name: 'Maple Court' } },
+      unit: home,
       tenants: [
         {
           tenantId: 'T1',

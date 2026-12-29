@@ -4,6 +4,7 @@ import { POST as preview } from '@/app/api/payment-reminders/preview/route';
 import { POST as dispatch } from '@/app/api/payment-reminders/dispatch/route';
 import { POST as webhook } from '@/app/api/webhooks/notifications/twilio/route';
 import { PATCH as preferences } from '@/app/api/payment-reminders/preferences/route';
+import { ReminderError } from '@/lib/notifications/reminder-transport';
 import { PaymentReminders } from '@/lib/notifications/reminders';
 
 const mocks = vi.hoisted(() => ({
@@ -68,6 +69,29 @@ describe('reminder API boundaries', () => {
       expect.objectContaining({ organizationId: 'org' }),
       'lease',
       'EMAIL',
+    );
+  });
+  it('says when somebody got one lately, and sends another one when told to', async () => {
+    mocks.session.mockResolvedValue({ role: 'MANAGER', organizationId: 'org' });
+    const spy = vi.spyOn(PaymentReminders.prototype, 'dispatch');
+    const operation = { previewId: 'preview', idempotencyKey: crypto.randomUUID() };
+    spy.mockRejectedValueOnce(new ReminderError('REMINDER_ALREADY_DISPATCHED'));
+    const asked = await dispatch(request(operation));
+    expect([asked.status, await asked.json()]).toEqual([
+      409,
+      { error: 'REMINDER_ALREADY_DISPATCHED' },
+    ]);
+    spy.mockRejectedValueOnce(new ReminderError('REMINDER_LIMIT', 429));
+    expect((await dispatch(request(operation))).status).toBe(429);
+    spy.mockResolvedValue({ id: 'preview' } as never);
+    expect((await dispatch(request({ ...operation, again: 'yes' }))).status).toBe(400);
+    expect((await dispatch(request({ ...operation, again: true }))).status).toBe(200);
+    expect(spy.mock.calls.map(([, ...asked]) => asked)).toEqual(
+      [undefined, undefined, true].map((again) => [
+        operation.previewId,
+        operation.idempotencyKey,
+        again,
+      ]),
     );
   });
   it('changes only the authenticated tenant preferences and rejects an injected tenant ID', async () => {

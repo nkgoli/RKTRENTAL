@@ -108,7 +108,7 @@ for (const viewport of [
       ).toBe(0);
     });
 
-    test('review, edit and channel choice, then an explicit sandbox send with history and duplicate protection', async ({
+    test('review, edit and channel choice, then an explicit sandbox send with history, and a question before the next', async ({
       page,
     }) => {
       await signIn(page);
@@ -144,12 +144,12 @@ for (const viewport of [
       });
 
       await review.getByRole('button', { name: 'Record sandbox test · not delivered' }).click();
-      await expect(
-        page.getByText('Sandbox test recorded. No email or text was delivered. See history below.'),
-      ).toBeVisible();
+      const told = page.getByRole('status').filter({ hasText: 'Reminder recorded, not sent' });
+      await expect(told).toBeVisible();
       const history = page.getByRole('region', { name: 'Reminder history' });
-      await expect(history.getByText('Sandbox · not delivered')).toBeVisible();
-      await expect(history.getByText('Sandbox record only · no delivery.')).toBeVisible();
+      await expect(history.getByRole('heading', { name: 'Reminder history' })).toBeFocused();
+      await expect(history.getByText('Recorded, not sent')).toHaveCount(1);
+      await expect(review).toHaveCount(0);
       await page.screenshot({
         path: `${shots}reminder-${viewport.width}-sandbox-history.png`,
         fullPage: true,
@@ -161,18 +161,36 @@ for (const viewport of [
         ['avery@example.invalid', 'MOCK_RECORDED', 'mock'],
       ]);
 
-      // Opening the same row again and confirming is refused as a duplicate.
+      // Whoever opens the same row again is asked before Avery gets another one.
       await openLateRoll(page);
       await remindFromRow(page, leases.shared, tenants.avery);
-      await expect(
-        page.getByRole('region', { name: 'Reminder history' }).getByText('Sandbox · not delivered'),
-      ).toBeVisible();
+      await expect(history.getByText('Recorded, not sent')).toHaveCount(1);
       await page.getByRole('button', { name: 'Preview reminder' }).click();
       await page.getByRole('button', { name: 'Record sandbox test · not delivered' }).click();
-      await expect(page.getByRole('alert').first()).toContainText(
-        'A reminder for this balance and channel was already submitted today.',
-      );
+      await expect(review.getByText('The last reminder is less than 12 hours old.')).toBeVisible();
+      await expect(review.getByRole('button', { name: 'Send again' })).toBeFocused();
       expect(await dispatchedReminders(leases.shared)).toHaveLength(1);
+      await page.screenshot({
+        path: `${shots}reminder-${viewport.width}-again.png`,
+        fullPage: true,
+        animations: 'disabled',
+      });
+      await review.getByRole('button', { name: 'Send again' }).click();
+      await expect(told).toBeVisible();
+      await expect(history.getByText('Recorded, not sent')).toHaveCount(2);
+
+      // Nobody asks about Blair, who hasn't got one.
+      await recipient(page, tenants.avery.name).uncheck();
+      await recipient(page, tenants.blair.name).check();
+      await page.getByRole('button', { name: 'Preview reminder' }).click();
+      await page.getByRole('button', { name: 'Record sandbox test · not delivered' }).click();
+      await expect(history.getByText('Recorded, not sent')).toHaveCount(3);
+      const all = await dispatchedReminders(leases.shared);
+      expect(all.flatMap(({ attempts }) => attempts.map((a) => a.recipient)).sort()).toEqual([
+        'avery@example.invalid',
+        'avery@example.invalid',
+        'blair@example.invalid',
+      ]);
     });
 
     test('a row paid after the rent roll rendered cannot be reminded', async ({ page }) => {

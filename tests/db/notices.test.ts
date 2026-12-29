@@ -249,7 +249,11 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('emails that go out by t
     const [alex, sam] = [await h.tenant('Alex'), await h.tenant('Sam')];
     const { id, unitId } = await h.lease([alex, sam]);
     await h.run(at('2027-01-01'));
-    const remind = async (recipient: string, status: 'ACCEPTED' | 'FAILED', createdAt: Date) => {
+    const remind = async (
+      recipient: string,
+      status: 'ACCEPTED' | 'FAILED' | 'UNCERTAIN',
+      createdAt: Date,
+    ) => {
       const preview = await database.paymentReminderPreview.create({
         data: {
           organizationId: h.organizationId,
@@ -278,8 +282,10 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('emails that go out by t
       });
     };
     await remind(alex.email!, 'ACCEPTED', at('2027-01-08'));
-    // One that failed did not reach Sam, and one about December says nothing about January.
+    // One that failed did not reach Sam, nobody knows whether another one did, and one about
+    // December says nothing about January.
     await remind(sam.email!, 'FAILED', at('2027-01-08'));
+    await remind(sam.email!, 'UNCERTAIN', at('2027-01-08'));
     await remind(sam.email!, 'ACCEPTED', at('2027-01-03'));
     await h.run(at('2027-01-09'));
     expect((await h.sent()).map(({ recipient }) => recipient)).toEqual([sam.email]);

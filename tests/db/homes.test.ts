@@ -1,4 +1,5 @@
-import type { PrismaClient } from '@prisma/client';
+import { randomUUID } from 'node:crypto';
+import type { PrismaClient, ReminderAttemptStatus } from '@prisma/client';
 import { afterAll, describe, expect, it } from 'vitest';
 import { connect } from '@/lib/db/connect';
 import { allHomes } from '@/lib/homes/look';
@@ -300,6 +301,45 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('homes (PostgreSQL)', ()
         data: { status: 'DECLINED' },
       });
       expect(await see(unitId, d('2027-01-04'))).toMatchObject({ applicants: 0, leftOver: null });
+    }));
+
+  it('knows when somebody was last reminded, and not of one that may not have arrived', () =>
+    test(async ({ lease, post, see, organizationId, client }) => {
+      const { id: leaseId, unitId } = await lease(from('2026-12-01', '2027-11-30'));
+      await post();
+      const { id: managerId } = await client.user.create({
+        data: {
+          organizationId,
+          role: 'MANAGER',
+          name: 'Morgan',
+          email: `${randomUUID()}@example.test`,
+        },
+      });
+      const { propertyId } = await client.unit.findUniqueOrThrow({ where: { id: unitId } });
+      const remind = (day: string, ...statuses: ReminderAttemptStatus[]) =>
+        client.paymentReminderPreview.create({
+          data: {
+            ...{ organizationId, managerId, leaseId, propertyId, unitId, channel: 'EMAIL' },
+            ...{ fingerprint: randomUUID(), snapshot: {}, expiresAt: d(day), dispatchedAt: d(day) },
+            attempts: {
+              create: statuses.map((status) => ({
+                ...{ tenantId: 'tenant', recipient: `${randomUUID()}@example.test`, status },
+                ...{ subject: 'Rent', body: 'Rent', provider: 'smtp' },
+              })),
+            },
+          },
+        });
+      const reminded = async () => (await see(unitId)).reminded;
+      for (const status of ['READY', 'SENDING', 'FAILED', 'UNCERTAIN', 'CANCELLED'] as const)
+        await remind('2026-12-20', status);
+      expect(await reminded()).toBeNull();
+      await remind('2026-12-10', 'MOCK_RECORDED');
+      expect(await reminded()).toBe('2026-12-10');
+      // One of two got it.
+      await remind('2026-12-11', 'FAILED', 'ACCEPTED');
+      expect(await reminded()).toBe('2026-12-11');
+      await remind('2026-12-12', 'DELIVERED');
+      expect(await reminded()).toBe('2026-12-12');
     }));
 
   it('has the open repairs, papers and photos of each home', () =>

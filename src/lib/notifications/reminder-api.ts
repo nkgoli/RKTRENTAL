@@ -8,7 +8,12 @@ export const reminders = new PaymentReminders();
 const id = z.string().min(1).max(100);
 export const previewInput = z.object({ leaseId: id, channel: z.enum(['EMAIL', 'SMS']) }).strict();
 export const dispatchInput = z
-  .object({ previewId: id, idempotencyKey: z.string().min(16).max(100) })
+  .object({
+    previewId: id,
+    idempotencyKey: z.string().min(16).max(100),
+    /** Also to somebody who got one a few hours ago, or may have. */
+    again: z.boolean().optional(),
+  })
   .strict();
 export const reconcileInput = z.object({ attemptId: id }).strict();
 

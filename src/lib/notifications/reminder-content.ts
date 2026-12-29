@@ -10,18 +10,19 @@ import {
   toCents,
 } from '@/lib/ledger/core';
 import type { Prisma } from '@prisma/client';
+import { homeName } from '@/lib/homes/plan';
 import { textTo } from '@/lib/phone';
 import { overdueReminderMessage } from './messages';
 import { z } from '@/lib/zod';
 
+/** What a reminder says about a lease, and to whom, besides its charges and payments. */
+export const reminderAbout = {
+  unit: { include: { property: { include: { organization: { select: { name: true } } } } } },
+  tenants: { include: { tenant: { include: { user: true } } } },
+} as const satisfies Prisma.LeaseInclude;
 export type ReminderLease = Prisma.LeaseGetPayload<{
   omit: typeof agreementText;
-  include: {
-    unit: { include: { property: true } };
-    tenants: { include: { tenant: { include: { user: true } } } };
-    charges: true;
-    payments: true;
-  };
+  include: typeof reminderAbout & { charges: true; payments: true };
 }>;
 export type Channel = 'EMAIL' | 'SMS';
 export function validEmail(value: string) {
@@ -172,11 +173,10 @@ export function reminderContent(lease: ReminderLease, channel: Channel, now: Dat
       recipient,
       ...overdueReminderMessage({
         name: tenant.name,
-        propertyName: lease.unit.property.name,
-        unitNumber: lease.unit.number,
+        home: homeName(lease.unit),
         amountCents,
         pendingCents: balance.pendingCents,
-        asOf: today,
+        from: lease.unit.property.organization.name,
       }),
     });
   }

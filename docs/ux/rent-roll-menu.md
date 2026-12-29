@@ -71,9 +71,10 @@ roll's property or unit scope. Following it never previews or sends anything.
   nothing.
 - **Existing protections.** Unchanged: channel and content are reviewed in a preview, and only
   the explicit confirm button sends. The server rechecks the balance, contacts, preferences and
-  transport at preview and at send (`STALE_PREVIEW`, `NOT_OVERDUE`). It refuses a second send
-  for the same balance and channel (`REMINDER_ALREADY_DISPATCHED`) and keeps unresolved or
-  uncertain sends for recovery. Sandbox attempts are recorded as "Sandbox · not delivered".
+  transport at preview and at send (`STALE_PREVIEW`, `NOT_OVERDUE`). It asks before somebody
+  gets a second one within 12 hours, or after one that may have arrived
+  (`REMINDER_ALREADY_DISPATCHED`, `REMINDER_UNCONFIRMED`). Sandbox attempts are recorded as
+  "Recorded, not sent".
 - **Return.** The breadcrumb reads "Rent roll" and returns to the late rent roll in the same
   scope.
 
@@ -88,7 +89,7 @@ afterwards. They run in sandbox mode, so nothing is delivered.
 - `tests/payments/rent-roll-reminder.spec.ts`, at 1440px and 390px:
   - two rows open the review for their own lease and tenant, without creating a preview
   - edit, SMS/email switch and preview, then an explicit sandbox send, with history and a
-    refused duplicate
+    question before the next one
   - paid after the rent roll rendered, and paid between preview and confirmation
   - a tenant with no contact, and an unavailable SMS channel
   - reaching the action with the keyboard

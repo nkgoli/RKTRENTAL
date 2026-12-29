@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { db } from '@/lib/db/client';
 import { loadPaymentsMonth, loadReminderLeases } from '@/lib/workspace/timeline-data';
 import { rentKey } from '@/lib/ledger/core';
-import { reminderContent } from '@/lib/notifications/reminder-content';
+import { reminderAbout, reminderContent } from '@/lib/notifications/reminder-content';
 
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('reminder overview ledger scoping', () => {
   const org = `reminder-overview-${randomUUID()}`;
@@ -183,8 +183,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('reminder overview ledge
     const whole = await db.lease.findMany({
       where: row,
       include: {
-        unit: { include: { property: true } },
-        tenants: { include: { tenant: { include: { user: true } } } },
+        ...reminderAbout,
         charges: { orderBy: { id: 'asc' } },
         payments: { orderBy: { id: 'asc' } },
       },

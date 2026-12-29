@@ -5,7 +5,7 @@ import { agreementText } from '@/lib/leases/core';
 import { may } from '@/lib/auth/areas';
 import type { AuthSession } from '@/lib/auth/session';
 import {
-  hash,
+  reminderAbout,
   reminderContent,
   reminderReviewInput,
   applyReminderReview,
@@ -13,6 +13,7 @@ import {
   type Channel,
   type ReminderReview,
 } from './reminder-content';
+import { A_DAY, heldBackBy } from './reminder-pace';
 import {
   boundedSend,
   ReminderError,
@@ -28,6 +29,9 @@ type TransportFactory = (
   channel: Channel,
   client: PrismaClient,
 ) => Promise<ReminderTransport>;
+
+/** A sender that hasn't said anything for this long is gone: every send is given up sooner. */
+const GONE_MS = 60_000;
 
 const taken = (error: unknown) =>
   error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
@@ -51,17 +55,19 @@ async function authorize(actor: ReminderActor, client: PrismaClient) {
     throw new ReminderError('MANAGER_REQUIRED', 403);
 }
 
-async function loadLease(tx: Tx, organizationId: string, leaseId: string) {
-  const lease = await tx.lease.findFirst({
-    where: { id: leaseId, organizationId, status: { not: 'DRAFT' } },
+const findLease = (tx: Tx, organizationId: string, id: string) =>
+  tx.lease.findFirst({
+    where: { id, organizationId, status: { not: 'DRAFT' } },
     omit: agreementText,
     include: {
-      unit: { include: { property: true } },
-      tenants: { include: { tenant: { include: { user: true } } } },
+      ...reminderAbout,
       charges: { orderBy: { id: 'asc' } },
       payments: { orderBy: { id: 'asc' } },
     },
   });
+
+async function loadLease(tx: Tx, organizationId: string, leaseId: string) {
+  const lease = await findLease(tx, organizationId, leaseId);
   if (!lease) throw new ReminderError('LEASE_NOT_FOUND', 404);
   return lease;
 }
@@ -109,7 +115,8 @@ export class PaymentReminders {
     });
   }
 
-  async dispatch(actor: ReminderActor, previewId: string, key: string) {
+  /** `again`: also to somebody who got one a few hours ago, or may have. */
+  async dispatch(actor: ReminderActor, previewId: string, key: string, again = false) {
     await authorize(actor, this.client);
     if (!/^[A-Za-z0-9_-]{16,100}$/.test(key))
       throw new ReminderError('INVALID_IDEMPOTENCY_KEY', 400);
@@ -126,6 +133,12 @@ export class PaymentReminders {
       if (!ready) return this.operation(actor.organizationId, preview.id);
     }
     const transport = await this.factory(actor.organizationId, preview.channel, this.client);
+    const about = {
+      organizationId: actor.organizationId,
+      leaseId: preview.leaseId,
+      channel: preview.channel,
+    };
+    if (!preview.dispatchedAt) await this.settle(about);
     const operation = preview.dispatchedAt
       ? preview
       : await transaction(this.client, async (tx) => {
@@ -157,29 +170,24 @@ export class PaymentReminders {
             ('transport' in reviewed.snapshot && reviewed.snapshot.transport !== transport.name)
           )
             throw new ReminderError('STALE_PREVIEW');
-          // Edits and recipient subsets must not bypass the underlying lease/channel dedupe.
-          const dedupeKey = hash([
-            actor.organizationId,
-            lease.id,
-            preview.channel,
-            fresh.fingerprint,
-          ]);
-          const duplicate = await tx.paymentReminderPreview.findUnique({ where: { dedupeKey } });
-          if (duplicate) throw new ReminderError('REMINDER_ALREADY_DISPATCHED');
-          const unresolved = await tx.paymentReminderAttempt.findFirst({
-            where: {
-              organizationId: actor.organizationId,
-              preview: { leaseId: lease.id, channel: preview.channel },
-              status: { in: ['READY', 'SENDING', 'UNCERTAIN'] },
-            },
-          });
-          if (unresolved) throw new ReminderError('UNRESOLVED_DISPATCH');
+          // Nothing is reserved yet, so the same preview can be sent once the answer is "again".
+          const held = heldBackBy(
+            await tx.paymentReminderPreview.findMany({
+              where: { ...about, dispatchedAt: { gt: new Date(now.getTime() - A_DAY) } },
+              select: {
+                dispatchedAt: true,
+                attempts: { select: { recipient: true, status: true } },
+              },
+            }),
+            reviewed.snapshot.recipients.map(({ recipient }) => recipient),
+            { now, again },
+          );
+          if (held) throw new ReminderError(held, held === 'REMINDER_LIMIT' ? 429 : 409);
           return tx.paymentReminderPreview.update({
             where: { id: preview.id },
             data: {
               dispatchedAt: now,
               idempotencyKey: key,
-              dedupeKey,
               attempts: {
                 create: reviewed.snapshot.recipients.map((r) => ({
                   ...r,
@@ -192,24 +200,15 @@ export class PaymentReminders {
     const attempts = await this.client.paymentReminderAttempt.findMany({
       where: { previewId: operation.id, organizationId: actor.organizationId },
     });
+    const { email: replyTo, organization } = await this.client.user.findFirstOrThrow({
+      where: { id: actor.subjectId, organizationId: actor.organizationId },
+      select: { email: true, organization: { select: { name: true } } },
+    });
     for (const attempt of attempts) {
       // CAS + durable SENDING before I/O gives one sender, including concurrent requests/processes.
       const claimed = await transaction(this.client, async (tx) => {
         const now = this.clock();
-        const lease = await tx.lease.findFirst({
-          where: {
-            id: preview.leaseId,
-            organizationId: actor.organizationId,
-            status: { not: 'DRAFT' },
-          },
-          omit: agreementText,
-          include: {
-            unit: { include: { property: true } },
-            tenants: { include: { tenant: { include: { user: true } } } },
-            charges: { orderBy: { id: 'asc' } },
-            payments: { orderBy: { id: 'asc' } },
-          },
-        });
+        const lease = await findLease(tx, actor.organizationId, preview.leaseId);
         const allowed = await keepsBooks(actor, tx);
         const reviewed = lease
           ? restoreReminderReview(reminderContent(lease, preview.channel, now), operation.snapshot)
@@ -240,7 +239,11 @@ export class PaymentReminders {
         return result.count === 1 && !stale;
       });
       if (!claimed) continue;
-      const result = await boundedSend(transport, attempt);
+      const result = await boundedSend(transport, {
+        ...attempt,
+        senderName: organization.name,
+        replyTo,
+      });
       await this.applyResult(attempt.id, result);
       if (result.errorCode === 'SMS_OPTED_OUT')
         await this.client.tenant.updateMany({
@@ -251,17 +254,31 @@ export class PaymentReminders {
     return this.operation(actor.organizationId, operation.id);
   }
 
-  private async operation(organizationId: string, id: string) {
-    // Crash recovery is observation only; an orphaned sender is never automatically retried.
+  /**
+   * What was cut off halfway never goes out by itself. One that was on its way may have arrived, and
+   * those that would have been next were not sent.
+   */
+  private async settle(preview: Prisma.PaymentReminderPreviewWhereInput) {
+    const gone = new Date(this.clock().getTime() - GONE_MS);
     await this.client.paymentReminderAttempt.updateMany({
-      where: {
-        organizationId,
-        previewId: id,
-        status: 'SENDING',
-        startedAt: { lt: new Date(this.clock().getTime() - 60_000) },
-      },
+      where: { preview, status: 'SENDING', startedAt: { lt: gone } },
       data: { status: 'UNCERTAIN', errorCode: 'INTERRUPTED_ATTEMPT' },
     });
+    await this.client.paymentReminderAttempt.updateMany({
+      where: {
+        status: 'READY',
+        preview: {
+          ...preview,
+          dispatchedAt: { lt: gone },
+          attempts: { none: { startedAt: { gte: gone } } },
+        },
+      },
+      data: { status: 'CANCELLED', errorCode: 'INTERRUPTED_ATTEMPT' },
+    });
+  }
+
+  private async operation(organizationId: string, id: string) {
+    await this.settle({ id, organizationId });
     return this.client.paymentReminderPreview.findFirstOrThrow({
       where: { id, organizationId },
       include: { attempts: { orderBy: { createdAt: 'asc' } } },
@@ -271,12 +288,14 @@ export class PaymentReminders {
   async history(actor: ReminderActor, leaseId: string) {
     await authorize(actor, this.client);
     await loadLease(this.client, actor.organizationId, leaseId);
-    const previews = await this.client.paymentReminderPreview.findMany({
-      where: { organizationId: actor.organizationId, leaseId, dispatchedAt: { not: null } },
+    const theirs = { organizationId: actor.organizationId, leaseId };
+    await this.settle(theirs);
+    return this.client.paymentReminderPreview.findMany({
+      where: { ...theirs, dispatchedAt: { not: null } },
+      include: { attempts: { orderBy: { createdAt: 'asc' } } },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: 100,
     });
-    return Promise.all(previews.map((p) => this.operation(actor.organizationId, p.id)));
   }
 
   async reconcile(actor: ReminderActor, attemptId: string) {

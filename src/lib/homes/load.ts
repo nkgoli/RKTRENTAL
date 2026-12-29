@@ -40,6 +40,7 @@ import {
   runsThrough,
 } from '@/lib/leases/current';
 import { openParts, openSince } from '@/lib/listings/offered';
+import { ARRIVED } from '@/lib/notifications/reminder-pace';
 import { OUT } from '@/lib/screening/policy';
 import { floorPlan, tileNumbers } from './plan';
 import { homesFor } from './seen';
@@ -326,7 +327,7 @@ async function readHomes(
       where: {
         ...onLease,
         dispatchedAt: { gte: monthStart(addMonths(month, -1)) },
-        attempts: { some: { status: { notIn: ['FAILED', 'CANCELLED'] } } },
+        attempts: { some: { status: { in: ARRIVED } } },
       },
       _max: { dispatchedAt: true },
     }),

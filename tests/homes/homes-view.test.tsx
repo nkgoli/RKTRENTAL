@@ -720,7 +720,7 @@ describe('a reminder', () => {
   const channels = { EMAIL: { mode: 'live' }, SMS: { mode: 'unavailable' } };
   const opened = (over: object = {}) => ({
     ok: true,
-    value: { lease: choice, channels, storageKey: 'k', ...over },
+    value: { lease: choice, channels, ...over },
   });
   const body = () => screen.findByRole('textbox', { name: /To Dana Das/ });
 
@@ -734,8 +734,14 @@ describe('a reminder', () => {
     // With one way to send it there is nothing to choose.
     expect(screen.queryByRole('radiogroup')).toBeNull();
     await userEvent.type(await body(), ' Thank you!');
-    mocks.preview.mockResolvedValue({ ok: true, value: { id: 'p1' } });
-    mocks.dispatch.mockResolvedValue({ ok: true, value: { attempts: [{ status: 'SENT' }] } });
+    mocks.preview.mockResolvedValue({
+      ok: true,
+      value: { id: 'p1', snapshot: { amountCents: 99_750 } },
+    });
+    mocks.dispatch.mockResolvedValue({
+      ok: true,
+      value: { attempts: [{ tenantId: 'dana', status: 'ACCEPTED' }] },
+    });
     mocks.load.mockResolvedValue(today(homesOf(building([{ ...late, reminded: all.today }]))));
     await pressButton('Send');
     // Said once as news, and then where the button was.
@@ -749,27 +755,9 @@ describe('a reminder', () => {
         },
       ],
     });
-    expect(mocks.dispatch).toHaveBeenCalledExactlyOnceWith('p1', expect.any(String));
+    expect(mocks.dispatch).toHaveBeenCalledExactlyOnceWith('p1', expect.any(String), false);
     // Nobody is reminded twice on a day.
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Send reminder' })).toBeNull());
-  });
-
-  it('is not sent a second time when nobody knows how the first one went', async () => {
-    mocks.open.mockResolvedValue(opened());
-    show('/properties?home=2b&form=reminder');
-    await body();
-    mocks.preview.mockResolvedValue({ ok: true, value: { id: 'p1' } });
-    mocks.dispatch.mockRejectedValue(new Error('offline'));
-    await pressButton('Send');
-    await screen.findByText(/^The answer never came\./);
-    expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
-    await pressButton('Back');
-    await pressButton('Send reminder');
-    await screen.findByText('An earlier reminder has not been confirmed.');
-    expect(screen.getByRole('link', { name: 'Reminders' }).getAttribute('href')).toBe(
-      '/notifications?leaseId=l-2b&view=history',
-    );
-    expect(mocks.dispatch).toHaveBeenCalledOnce();
   });
 
   it('says so when nobody can be reached', async () => {

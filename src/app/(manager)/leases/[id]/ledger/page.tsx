@@ -256,7 +256,6 @@ export default async function LeaseLedgerPage({
               choices={reminderChoices}
               channels={channels}
               lockedLeaseId={lease.id}
-              storageKey={`payment-reminder:${session.organizationId}:${session.subjectId}`}
             />
           ) : (
             <p className={styles.muted}>Reminders are available once the lease is active.</p>

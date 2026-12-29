@@ -27,6 +27,10 @@ const PROBLEMS: Record<string, string> = {
   SMTP_UNREACHABLE: 'The mail server can’t be reached.',
 };
 
+/** Why an email failed, where that is known. */
+export const whyFailed = (errorCode?: string | null): string | undefined =>
+  PROBLEMS[errorCode ?? ''];
+
 /** The address is at fault: another try, or the next email, has nothing to do with it. */
 export const ADDRESS_FAULTS = ['INVALID_ADDRESS', 'SMTP_RECIPIENT', 'SMTP_REJECTED'];
 /** The mail server, or how it is set up, is at fault: the next email would fail as well. */
@@ -40,7 +44,7 @@ export function mailStatus(row: {
 }): MailStatus {
   // One still on its way after its request ended was never confirmed.
   const state = STATES[row.status] ?? 'unsure';
-  const problem = state === 'failed' ? PROBLEMS[row.errorCode ?? ''] : undefined;
+  const problem = state === 'failed' ? whyFailed(row.errorCode) : undefined;
   return { state, at: row.sentAt.toISOString(), id: row.id, ...(problem ? { problem } : {}) };
 }
 

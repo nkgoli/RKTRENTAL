@@ -188,7 +188,11 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - Leasing calls somebody who was invited what they call themselves in the application they have saved, like their own page does. It kept the name they were invited by.
 - **Your details** changes the email and the password you sign in with, for everybody on the team. Both ask for the password you have, and sign your other devices out. The email of the manager who was there first could be changed by nobody, and another password took **Forgot password?**.
 - A new email is confirmed with a code that is sent there. The one you had is told about it, and can take your login back for a week, in case it was somebody else who knew your password.
-- New migrations `20261228180000_undo_endings`, `20261229000000_rent_steps`, `20261230000000_people_on_a_lease`, `20261231000000_payouts_by_hand`, `20261231120000_refunds_by_hand`, `20270101000000_charges_by_hand`, `20270101120000_files_by_hand`, `20270102000000_payments_by_lease`, `20270103000000_repairs_by_hand`, `20270104000000_people_by_hand`, `20270105000000_applications_by_hand` and `20270106000000_own_email`.
+- A reminder about late rent can always be followed by another one. If somebody got one in the last 12 hours, or may have, it asks first, and only about them. Before, one whose outcome nobody knew stopped every other for that lease for good, and one that had failed, or had gone to only one of two tenants, stopped the next until the following day.
+- A reminder says who didn’t get it and why, and stays open for them. One that failed for one of two tenants said **Reminder sent**, and Homes and Today counted one as sent when nobody knew whether it had arrived.
+- When the balance changes while a reminder is being written, it is written anew before it goes out. In a home’s panel the old amount went out.
+- The suggested reminder is shorter and signed with your company’s name, and an answer goes to whoever sent it. It was signed **RocketRental**, and had neither a name of yours as its sender nor an address to answer to.
+- New migrations `20261228180000_undo_endings`, `20261229000000_rent_steps`, `20261230000000_people_on_a_lease`, `20261231000000_payouts_by_hand`, `20261231120000_refunds_by_hand`, `20270101000000_charges_by_hand`, `20270101120000_files_by_hand`, `20270102000000_payments_by_lease`, `20270103000000_repairs_by_hand`, `20270104000000_people_by_hand`, `20270105000000_applications_by_hand`, `20270106000000_own_email` and `20270107000000_reminders_again`.
 
 ### Tenants who have a lease already
 

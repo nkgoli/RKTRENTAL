@@ -82,6 +82,10 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('Find (PostgreSQL)', () 
       const template = await client.leaseTemplate.create({
         data: { organizationId, name: 'Texas lease', defaultFees: [] },
       });
+      // No longer one to start from, so it doesn't come up.
+      await client.leaseTemplate.create({
+        data: { organizationId, name: 'Old lease', defaultFees: [], archivedAt: now },
+      });
       const stranger = await createLandlord(client, now);
       await stranger.tenant('Alma Rivera');
 

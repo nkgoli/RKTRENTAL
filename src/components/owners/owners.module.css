@@ -8,6 +8,16 @@
 .remove {
   margin-right: auto;
 }
+.login {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  justify-items: start;
+  gap: 6px 12px;
+}
+.login > :first-child {
+  grid-column: 1 / -1;
+}
 
 /* Picking one: every row is a button. */
 .link {

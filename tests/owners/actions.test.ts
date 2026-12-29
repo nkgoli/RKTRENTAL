@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   save: vi.fn(),
   remove: vi.fn(),
   invite: vi.fn(),
+  turnOff: vi.fn(),
   channel: vi.fn(),
   setOwner: vi.fn(),
   find: vi.fn(),
@@ -22,6 +23,7 @@ vi.mock('@/lib/owners/service', async (original) => ({
   saveOwner: mocks.save,
   removeOwner: mocks.remove,
   inviteOwner: mocks.invite,
+  turnOffOwnerLogin: mocks.turnOff,
 }));
 
 import {
@@ -29,6 +31,7 @@ import {
   inviteOwnerAction,
   removeOwnerAction,
   saveOwnerAction,
+  turnOffOwnerLoginAction,
 } from '@/app/(manager)/owners/actions';
 import { AccountError, EmailTakenError } from '@/lib/auth/accounts';
 import { MailPaceError } from '@/lib/mail/pace';
@@ -57,10 +60,14 @@ describe('owner actions', () => {
       () => saveOwnerAction(null, form()),
       () => inviteOwnerAction('olive'),
       () => removeOwnerAction('olive'),
+      () => turnOffOwnerLoginAction('olive'),
       () => chooseOwnerAction('maple', 'olive'),
     ])
       await expect(run()).rejects.toThrow('NEXT_REDIRECT');
-    for (const write of [mocks.save, mocks.remove, mocks.invite, mocks.setOwner])
+    for (const write of [
+      ...[mocks.save, mocks.remove, mocks.invite],
+      ...[mocks.turnOff, mocks.setOwner],
+    ])
       expect(write).not.toHaveBeenCalled();
   });
 
@@ -116,6 +123,18 @@ describe('owner actions', () => {
     const reason = 'They own a property or were sent a lease.';
     mocks.remove.mockRejectedValueOnce(new AccountError(reason));
     expect(await removeOwnerAction('olive')).toEqual({ message: reason });
+    mocks.remove.mockRejectedValueOnce(new Error('connection lost'));
+    await expect(removeOwnerAction('olive')).rejects.toThrow('connection lost');
+  });
+
+  it('turn a login off, or say why not', async () => {
+    expect(await turnOffOwnerLoginAction('olive')).toEqual({});
+    expect(mocks.turnOff).toHaveBeenCalledExactlyOnceWith('org', 'olive');
+    mocks.turnOff.mockRejectedValueOnce(new AccountError('Owner not found.'));
+    expect(await turnOffOwnerLoginAction('nobody')).toEqual({ message: 'Owner not found.' });
+    mocks.turnOff.mockRejectedValueOnce(new Error('connection lost'));
+    await expect(turnOffOwnerLoginAction('olive')).rejects.toThrow('connection lost');
+    expect(mocks.remove).not.toHaveBeenCalled();
   });
 
   it('answer with who signs once an owner is chosen', async () => {

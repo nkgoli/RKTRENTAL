@@ -5,9 +5,14 @@ import { createPortal } from 'react-dom';
 import {
   removeOwnerAction,
   saveOwnerAction,
+  turnOffOwnerLoginAction,
   type OwnerProblems,
 } from '@/app/(manager)/owners/actions';
+import { Question } from '@/components/look/Question';
+import { endingOf } from '@/components/mail/ending';
+import { LoginBadge } from '@/components/mail/LoginBadge';
 import { Alert, Button, ConfirmDialog, Dialog, Field, Input } from '@/components/ui';
+import type { Login } from '@/lib/auth/accounts';
 import type { SavedOwner } from '@/lib/owners/service';
 import styles from './owners.module.css';
 
@@ -16,8 +21,9 @@ export type KnownOwner = {
   name: string;
   email: string;
   phone: string | null;
-  /** They sign in already, so a new email is a new login. */
-  active: boolean;
+  login: Pick<Login, 'state' | 'expired'>;
+  /** A lease waits for their signature. */
+  signing: boolean;
   removable: boolean;
 };
 
@@ -32,12 +38,13 @@ export function OwnerDialog({
   owner,
   onClose,
   onSaved,
-  onRemoved,
+  onEnded,
 }: {
   owner?: KnownOwner;
   onClose: () => void;
   onSaved: (owner: SavedOwner) => void;
-  onRemoved?: () => void;
+  /** They were removed, or their login was turned off. Says which. */
+  onEnded?: (words: string) => void;
 }) {
   const formId = useId();
   const form = useRef<HTMLFormElement>(null);
@@ -45,13 +52,16 @@ export function OwnerDialog({
   const [problems, setProblems] = useState<OwnerProblems>({});
   const [message, setMessage] = useState('');
   const [removing, setRemoving] = useState(false);
+  const [closing, setClosing] = useState(false);
   const [pending, start] = useTransition();
   const inBrowser = useSyncExternalStore(
     never,
     () => true,
     () => false,
   );
-  const moved = owner?.active && email.trim().toLowerCase() !== owner.email.trim().toLowerCase();
+  // They sign in already, so a new email is a new login.
+  const active = owner?.login.state === 'active';
+  const moved = active && email.trim().toLowerCase() !== owner.email.trim().toLowerCase();
 
   useEffect(() => {
     form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
@@ -75,7 +85,7 @@ export function OwnerDialog({
       setMessage('');
       try {
         const { message: refused } = await removeOwnerAction(owner!.id);
-        if (!refused) return onRemoved?.();
+        if (!refused) return onEnded?.('Owner removed');
         setMessage(refused);
       } catch {
         setMessage('The owner could not be removed. Try again.');
@@ -84,6 +94,7 @@ export function OwnerDialog({
     });
 
   if (!inBrowser) return null;
+  const { says, ...ending } = endingOf(active, owner?.name ?? '');
   return createPortal(
     <>
       <Dialog
@@ -144,6 +155,15 @@ export function OwnerDialog({
               {owner.email} stops working. {owner.name} chooses a new password.
             </p>
           )}
+          {owner && owner.login.state !== 'none' && (
+            <div className={styles.login}>
+              <span className="field-label">Login</span>
+              <LoginBadge login={owner.login} />
+              <Button size="sm" disabled={pending} onClick={() => setClosing(true)}>
+                {ending.label}
+              </Button>
+            </div>
+          )}
         </form>
       </Dialog>
       {owner && (
@@ -151,11 +171,28 @@ export function OwnerDialog({
           open={removing}
           onClose={() => setRemoving(false)}
           title={`Remove ${owner.name}?`}
-          description={owner.active ? `${owner.email} stops working.` : undefined}
+          description={active ? `${owner.email} stops working.` : undefined}
           confirmLabel={pending ? 'Removing…' : 'Remove'}
           pending={pending}
           onConfirm={remove}
         />
+      )}
+      {owner && closing && (
+        <Question
+          ending={{
+            ...ending,
+            confirm: active ? 'Turn off' : 'Withdraw',
+            pending: active ? 'Turning off…' : 'Withdrawing…',
+            failed: 'That did not work. Try again.',
+          }}
+          run={() => turnOffOwnerLoginAction(owner.id)}
+          close={() => setClosing(false)}
+          done={(words) => onEnded?.(words)}
+        >
+          {owner.signing
+            ? `${says} The link to the lease they still have to sign stops working too.`
+            : says}
+        </Question>
       )}
     </>,
     document.body,

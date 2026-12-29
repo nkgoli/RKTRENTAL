@@ -6,7 +6,13 @@ import { hashPassword } from '@/lib/auth/password';
 import { hydrateCurrentSession } from '@/lib/auth/server-session';
 import { connect } from '@/lib/db/connect';
 import type { OpenChannel } from '@/lib/mail/channel';
-import { inviteOwner, listOwnerRows, removeOwner, saveOwner } from '@/lib/owners/service';
+import {
+  inviteOwner,
+  listOwnerRows,
+  removeOwner,
+  saveOwner,
+  turnOffOwnerLogin,
+} from '@/lib/owners/service';
 import { propertiesDb } from '@/lib/properties/data';
 import { turnOffLogin } from '@/lib/tenants/login';
 import { rolledBack } from './rolled-back';
@@ -68,6 +74,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('owners in PostgreSQL', 
       save: (ownerId: string | null, name: string, email: string, phone: string | null = null) =>
         saveOwner(organizationId, ownerId, { name, email, phone }, client),
       remove: (ownerId: string) => removeOwner(organizationId, ownerId, client),
+      turnOff: (ownerId: string) => turnOffOwnerLogin(organizationId, ownerId, client),
       invite: (ownerId: string, now?: number) =>
         inviteOwner(sender, ownerId, channel, { client, now }),
       rows: (now?: number) => listOwnerRows(organizationId, { client, now }),
@@ -95,6 +102,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('owners in PostgreSQL', 
       manager: false,
       properties: [],
       login: { state: 'none', mail: null, expired: false },
+      signing: false,
       removable: true,
     });
     // Adding somebody sends them nothing.
@@ -205,9 +213,83 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('owners in PostgreSQL', 
     expect((await o.row(owner.id)).login.state).toBe('none');
     // Nothing to wait for: this address was never sent anything.
     await o.invite(owner.id);
-    // Back to an address that was: its old link stays dead, so they need a new one.
+    // Back to an address that was: its old link stays dead, so nothing invites them any more.
     await o.save(owner.id, 'Olive', o.at('new'));
-    expect((await o.row(owner.id)).login).toMatchObject({ state: 'invited', expired: true });
+    expect((await o.row(owner.id)).login).toEqual({ state: 'none', mail: null, expired: false });
+  });
+
+  check('lose their login by hand, and come back with the next invite', async () => {
+    const o = await office();
+    const olive = await o.save(null, 'Olive', o.at('olive'), '512 555 0100');
+    const maple = await o.property('Maple Court', olive.id);
+    await o.invite(olive.id);
+    const token = await o.link(o.at('olive'));
+    const identity = await acceptInvite(token, 'the first long secret', { client });
+    const account = () =>
+      client.user.findUniqueOrThrow({
+        where: { id: olive.id },
+        include: { tenant: { select: { id: true } } },
+      });
+    const session = { ...identity!, issuedAt: 1, expiresAt: 2 };
+    expect(hydrateCurrentSession(session, await account())).toMatchObject({ subjectId: olive.id });
+
+    await o.turnOff(olive.id);
+    expect(hydrateCurrentSession(session, await account())).toBeNull();
+    expect(await account()).toMatchObject({ passwordHash: null, email: o.at('olive') });
+    // Not a word of an invite: the one they had was used long ago.
+    expect(await o.row(olive.id)).toEqual({
+      ...{ id: olive.id, name: 'Olive', email: o.at('olive'), phone: '512 555 0100' },
+      manager: false,
+      properties: [{ id: maple.id, name: 'Maple Court', units: 0 }],
+      login: { state: 'none', mail: null, expired: false },
+      signing: false,
+      removable: false,
+    });
+
+    const now = Date.now() + HOUR;
+    await o.invite(olive.id, now);
+    expect((await o.row(olive.id)).login).toMatchObject({ state: 'invited', expired: false });
+    const again = await o.link(o.at('olive'));
+    const back = await acceptInvite(again, 'the second long secret', { client, now });
+    expect(back).toMatchObject({ subjectId: olive.id, role: 'OWNER' });
+  });
+
+  check('have an invite withdrawn before they used it', async () => {
+    const o = await office();
+    const olive = await o.save(null, 'Olive', o.at('olive'));
+    await o.invite(olive.id);
+    const token = await o.link(o.at('olive'));
+    expect(await readInvite(token, { client })).toMatchObject({ used: false });
+    await o.turnOff(olive.id);
+    expect(await readInvite(token, { client })).toBeNull();
+    expect(await acceptInvite(token, 'long enough secret', { client })).toBeNull();
+    expect((await o.row(olive.id)).login).toEqual({ state: 'none', mail: null, expired: false });
+    // One that didn’t get through afterwards is worth a word.
+    await client.emailDelivery.create({
+      data: {
+        organizationId: o.organizationId,
+        ...{ eventKey: 'failed', kind: 'ACCOUNT_INVITE', recipient: o.at('olive') },
+        ...{ subject: 'Your login', body: '', status: 'FAILED', provider: 'mock' },
+      },
+    });
+    expect((await o.row(olive.id)).login).toMatchObject({
+      state: 'none',
+      mail: { state: 'failed' },
+    });
+  });
+
+  check('are signed out by the managers of their own landlord only', async () => {
+    const o = await office();
+    const elsewhere = await office();
+    const olive = await elsewhere.user('olive', 'OWNER', 'scrypt$hash');
+    const tess = await o.user('tess', 'TENANT', 'scrypt$hash');
+    for (const id of [olive.id, tess.id, o.manager.id, 'nobody'])
+      await expect(o.turnOff(id)).rejects.toMatchObject({ message: 'Owner not found.' });
+    expect((await elsewhere.row(olive.id)).login.state).toBe('active');
+    for (const id of [tess.id, o.manager.id])
+      expect(await client.user.findUniqueOrThrow({ where: { id } })).toMatchObject({
+        passwordHash: 'scrypt$hash',
+      });
   });
 
   check('never share an email with somebody else', async () => {
@@ -300,18 +382,38 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('owners in PostgreSQL', 
       expectedName: 'Amir',
       expectedEmail: o.at('amir'),
     };
-    await client.leaseAgreement.create({
+    const send = (version: number) =>
+      client.leaseAgreement.create({
+        data: {
+          organizationId: o.organizationId,
+          leaseId: lease.id,
+          version,
+          snapshotHash: 'a'.repeat(64),
+          snapshot: { parties: [party] },
+          parties: { create: party },
+        },
+      });
+    const { id: first } = await send(1);
+    expect(await o.row(amir.id)).toMatchObject({ removable: false, signing: true });
+    expect(await o.row(ben.id)).toMatchObject({ removable: true, signing: false });
+    await expect(o.remove(amir.id)).rejects.toThrow(reason);
+    // Nothing waits for them in a version that another one took the place of, nor once they signed.
+    await client.leaseAgreement.update({
+      where: { id: first },
+      data: { supersededAt: new Date() },
+    });
+    expect(await o.row(amir.id)).toMatchObject({ removable: false, signing: false });
+    const { id: second } = await send(2);
+    expect((await o.row(amir.id)).signing).toBe(true);
+    await client.leaseAgreementParty.updateMany({
+      where: { agreementId: second },
       data: {
-        organizationId: o.organizationId,
-        leaseId: lease.id,
-        version: 1,
-        snapshotHash: 'a'.repeat(64),
-        snapshot: { parties: [party] },
-        parties: { create: party },
+        ...{ signedAt: new Date(), fullName: 'Amir', email: o.at('amir'), phone: '512 555 0100' },
+        ...{ consent: true, consentVersion: '1', sessionIssuedAt: 1, authenticationVersion: 1 },
+        ...{ authenticatedSubjectId: amir.id, authenticatedEmail: o.at('amir') },
       },
     });
-    expect((await o.row(amir.id)).removable).toBe(false);
-    await expect(o.remove(amir.id)).rejects.toThrow(reason);
+    expect(await o.row(amir.id)).toMatchObject({ removable: false, signing: false });
     await o.remove(ben.id);
     expect((await o.rows()).map(({ name }) => name)).toEqual(['Amir']);
   });

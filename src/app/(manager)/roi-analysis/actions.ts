@@ -18,3 +18,6 @@ export async function loadActualReturnsAction(request: unknown) {
 export async function saveRoiAnalysisAction(request: unknown) {
   return analysisService(await requireArea('MONEY'), db).save(request);
 }
+export async function deleteRoiAnalysisAction(request: unknown) {
+  return analysisService(await requireArea('MONEY'), db).remove(request);
+}

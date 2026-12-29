@@ -140,7 +140,8 @@ describe('a tenant’s login', () => {
   });
 
   it('is withdrawn before anybody has used it', async () => {
-    show({ ...invited, signing: true });
+    // Nobody signs in with it yet, so no autopay stops with it.
+    show({ ...invited, signing: true }, 'live', true);
     expect(buttons()).toEqual(['Send again', 'Withdraw invite']);
     expect(await asked('Withdraw invite')).toEqual([
       'Withdraw Alex’s invite?',

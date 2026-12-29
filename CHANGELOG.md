@@ -205,7 +205,11 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - The rooms of a condition report can be put in the order you walk through them. One that was added stayed at the end.
 - The date of a condition report can be changed, for when somebody got the keys on another day than the lease says. It was always the lease’s.
 - **Signed on paper** writes down who of the tenants signed the printed condition report, and when. Tenants with a login are emailed about it and can still add what is missing. Without a login their side stayed **Not confirmed**.
-- New migrations `20261228180000_undo_endings`, `20261229000000_rent_steps`, `20261230000000_people_on_a_lease`, `20261231000000_payouts_by_hand`, `20261231120000_refunds_by_hand`, `20270101000000_charges_by_hand`, `20270101120000_files_by_hand`, `20270102000000_payments_by_lease`, `20270103000000_repairs_by_hand`, `20270104000000_people_by_hand`, `20270105000000_applications_by_hand`, `20270106000000_own_email`, `20270107000000_reminders_again`, `20270108000000_offers_withdrawn`, `20270109000000_deposits_by_hand` and `20270110000000_condition_by_hand`.
+- **Archive**, under **⋯** on a lease template, puts away one you no longer use. It waits under **Archived**, no new lease starts from it, and **Restore** brings it back. The leases written from it keep their wording. One with leases could neither be deleted nor taken off the list.
+- A question about a listing can be marked as **Not answered** again whenever you like. There was an **Undo** for a few seconds only.
+- **Delete analysis**, under **⋯** on an ROI analysis, starts it again from the property’s details. What was saved could only be saved over. The **Save** menu closes once you picked something, too.
+- **Turn off login** and **Withdraw invite** are there for owners too, under **Edit**. Their login only ended with another email.
+- New migrations `20261228180000_undo_endings`, `20261229000000_rent_steps`, `20261230000000_people_on_a_lease`, `20261231000000_payouts_by_hand`, `20261231120000_refunds_by_hand`, `20270101000000_charges_by_hand`, `20270101120000_files_by_hand`, `20270102000000_payments_by_lease`, `20270103000000_repairs_by_hand`, `20270104000000_people_by_hand`, `20270105000000_applications_by_hand`, `20270106000000_own_email`, `20270107000000_reminders_again`, `20270108000000_offers_withdrawn`, `20270109000000_deposits_by_hand`, `20270110000000_condition_by_hand` and `20270111000000_templates_archived`.
 
 ### Tenants who have a lease already
 

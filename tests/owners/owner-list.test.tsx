@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   save: vi.fn(),
   remove: vi.fn(),
   invite: vi.fn(),
+  turnOff: vi.fn(),
   refresh: vi.fn(),
   replace: vi.fn(),
 }));
@@ -14,6 +15,7 @@ vi.mock('@/app/(manager)/owners/actions', () => ({
   saveOwnerAction: mocks.save,
   removeOwnerAction: mocks.remove,
   inviteOwnerAction: mocks.invite,
+  turnOffOwnerLoginAction: mocks.turnOff,
 }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ refresh: mocks.refresh, replace: mocks.replace }),
@@ -34,6 +36,7 @@ const owner = (name: string, over: Partial<OwnerRow> = {}): OwnerRow => ({
   manager: false,
   properties: [],
   login: { state: 'none', mail: null, expired: false },
+  signing: false,
   removable: true,
   ...over,
 });
@@ -199,6 +202,70 @@ describe('the owners', () => {
     expect(await screen.findByText('Owner removed')).toBeTruthy();
     expect(mocks.remove).toHaveBeenCalledWith('olive');
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  describe('and their login', () => {
+    const active = { state: 'active', mail: null, expired: false } as const;
+    const invited = { state: 'invited', mail, expired: false } as const;
+    const dialog = (name: string) => within(screen.getByRole('dialog', { name }));
+
+    it('is turned off after one more question', async () => {
+      show([owner('Olive', { login: active, removable: false })]);
+      await press('Edit Olive');
+      expect(dialog('Edit owner').getByText('Active')).toBeTruthy();
+      await press('Turn off login');
+      const question = dialog('Turn off Olive’s login?');
+      expect(question.getByText('Olive is signed out and can’t sign in any more.')).toBeTruthy();
+      expect(mocks.turnOff).not.toHaveBeenCalled();
+      await userEvent.click(question.getByRole('button', { name: 'Cancel' }));
+      expect(screen.queryByRole('dialog', { name: /^Turn off/ })).toBeNull();
+      expect(screen.getByRole('dialog', { name: 'Edit owner' })).toBeTruthy();
+
+      mocks.turnOff.mockResolvedValueOnce({ message: 'Owner not found.' });
+      await press('Turn off login');
+      const turnOff = () =>
+        userEvent.click(
+          dialog('Turn off Olive’s login?').getByRole('button', { name: 'Turn off' }),
+        );
+      await turnOff();
+      expect((await screen.findByRole('alert')).textContent).toContain('Owner not found.');
+      expect(mocks.refresh).not.toHaveBeenCalled();
+      mocks.turnOff.mockResolvedValueOnce({});
+      await turnOff();
+      expect(await screen.findByText('Login turned off')).toBeTruthy();
+      expect(mocks.turnOff.mock.calls).toEqual([['olive'], ['olive']]);
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(mocks.refresh).toHaveBeenCalledOnce();
+      // Nothing else about them was saved.
+      expect(mocks.save).not.toHaveBeenCalled();
+    });
+
+    it('is an invite that can be withdrawn until they sign in', async () => {
+      show([owner('Olive', { login: invited, signing: true })]);
+      await press('Edit Olive');
+      expect(dialog('Edit owner').getByText('Invited')).toBeTruthy();
+      await press('Withdraw invite');
+      const question = dialog('Withdraw Olive’s invite?');
+      expect(
+        question.getByText(
+          'The link in the email stops working. The link to the lease they still have to sign stops working too.',
+        ),
+      ).toBeTruthy();
+      mocks.turnOff.mockResolvedValueOnce({});
+      await userEvent.click(question.getByRole('button', { name: 'Withdraw' }));
+      expect(await screen.findByText('Invite withdrawn')).toBeTruthy();
+      expect(mocks.turnOff).toHaveBeenCalledExactlyOnceWith('olive');
+    });
+
+    it('isn’t there to turn off for somebody new, or who was never invited', async () => {
+      show([owner('Olive')]);
+      await press('Edit Olive');
+      expect(screen.queryByText('No login', { selector: 'dialog *' })).toBeNull();
+      expect(screen.queryByRole('button', { name: /Turn off|Withdraw/ })).toBeNull();
+      cleanup();
+      show([], { adding: true });
+      expect(screen.queryByRole('button', { name: /Turn off|Withdraw/ })).toBeNull();
+    });
   });
 
   it('can be searched once there are many', async () => {

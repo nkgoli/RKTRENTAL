@@ -38,14 +38,19 @@ export type AnalysisResult<T> = { ok: true; data: T } | AnalysisFailure;
 const fail = (code: AnalysisFailure['code']): AnalysisFailure => ({ ok: false, code });
 const money = (v: Prisma.Decimal | null): number | undefined =>
   v === null ? undefined : Number(v.toString());
-const SaveSchema = z
+/** The analysis somebody has open. */
+const OpenSchema = z
   .object({
     propertyId: IdSchema,
     expectedRevision: z.number().int().min(0).max(2147483646),
-    status: z.enum(['DRAFT', 'READY']),
-    payload: PayloadSchema,
+    /** When it was saved first: one that was deleted and saved anew counts from the start again. */
+    createdAt: z.iso.datetime().optional(),
   })
   .strict();
+const SaveSchema = OpenSchema.extend({
+  status: z.enum(['DRAFT', 'READY']),
+  payload: PayloadSchema,
+});
 export type SaveAnalysisRequest = z.infer<typeof SaveSchema>;
 
 /** Trusted server session only. Never accept organizationId/role from a client body. */
@@ -323,7 +328,34 @@ export function analysisService(session: Manager, db: PrismaClient) {
     const row = await db.roiAnalysisState.findUnique({
       where: { organizationId_propertyId: { organizationId, propertyId } },
     });
-    return row ? decode(row) : { ok: true, data: null };
+    if (!row) return { ok: true, data: null };
+    const saved = decode(row);
+    // One that can't be read any more can still be deleted.
+    return saved.ok ? saved : { ...saved, currentRevision: row.revision };
+  }
+  /** The one somebody has open, as long as nobody saved over it or deleted it. */
+  const opened = ({ propertyId, expectedRevision, createdAt }: z.infer<typeof OpenSchema>) => ({
+    ...{ organizationId, propertyId, revision: expectedRevision },
+    ...(createdAt && { createdAt }),
+  });
+  /** Deletes what was saved. The property and its own details stay as they are. */
+  async function remove(request: unknown): Promise<AnalysisResult<null>> {
+    if (!allowed) return fail('FORBIDDEN');
+    const parsed = OpenSchema.safeParse(request);
+    if (!parsed.success) return { ...fail('INVALID'), issues: issues(parsed.error) };
+    const { propertyId } = parsed.data;
+    if (!(await authorized(propertyId))) return fail('NOT_FOUND');
+    const { count } = await db.roiAnalysisState.deleteMany({ where: opened(parsed.data) });
+    const current = count
+      ? null
+      : await db.roiAnalysisState.findUnique({
+          where: { organizationId_propertyId: { organizationId, propertyId } },
+          select: { revision: true },
+        });
+    // Gone is gone, whoever did it.
+    return current
+      ? { ...fail('CONFLICT'), currentRevision: current.revision }
+      : { ok: true, data: null };
   }
   async function save(request: unknown): Promise<AnalysisResult<SavedAnalysis>> {
     if (!allowed) return fail('FORBIDDEN');
@@ -362,7 +394,7 @@ export function analysisService(session: Manager, db: PrismaClient) {
           );
         }
         const updated = await tx.roiAnalysisState.updateMany({
-          where: { organizationId, propertyId, revision: expectedRevision },
+          where: opened(parsed.data),
           data: { ...data, revision: { increment: 1 } },
         });
         if (!updated.count) {
@@ -389,7 +421,7 @@ export function analysisService(session: Manager, db: PrismaClient) {
       throw error;
     }
   }
-  return { selection, loadDraft, loadSaved, save };
+  return { selection, loadDraft, loadSaved, save, remove };
 }
 export type PropertySelectionResult = Awaited<
   ReturnType<ReturnType<typeof analysisService>['selection']>

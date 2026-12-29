@@ -20,6 +20,7 @@ import { saveLeaseDraft } from '@/lib/lease-create/drafts';
 import { startingFees } from '@/lib/lease-create/fees';
 import { newLeaseDraft } from '@/lib/lease-create/start';
 import {
+  archiveTemplate,
   createTemplate,
   publishTemplate,
   saveTemplateDraft,
@@ -255,6 +256,13 @@ export async function completeLandlord(
     client,
   );
   await saveTemplateDraft(organizationId, editing, { ...(await wording(editing)), by }, client);
+  const { id: putAway } = await createTemplate(
+    organizationId,
+    { kind: 'content', content: { ...smallLease(), name: `Old lease ${word}`, state: 'TX' } },
+    by,
+    client,
+  );
+  await archiveTemplate(organizationId, putAway, true, client);
   await client.property.update({
     where: { id: court },
     data: { defaultLeaseTemplateId: template },
@@ -1123,7 +1131,7 @@ export async function completeLandlord(
     lease: {
       ...{ signed, neighbor, draft, sent, elsewhere, ending, over, begun, byHand, gone, settled },
     },
-    template: { published: template, editing },
+    template: { published: template, editing, archived: putAway },
     payment: { card, check, bank, bounced },
     refund,
     payout,

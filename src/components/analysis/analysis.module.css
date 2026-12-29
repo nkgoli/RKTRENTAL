@@ -44,7 +44,7 @@
 }
 /* Buttons default to the app's outlined one; .primary is the main one. Shared `.btn` and
    `.chip` buttons keep their own look. */
-.workspace button:where(:not(:global(.btn), :global(.chip), [role='tab'])) {
+.workspace button:where(:not(:global(.btn), :global(.chip), :global(.icon-btn), [role='tab'])) {
   border: 1px solid var(--rr-ring);
   background: var(--design-surface);
   border-radius: var(--rr-control-radius);
@@ -55,10 +55,14 @@
   cursor: pointer;
   color: var(--design-primary);
 }
-.workspace button:where(:not(:global(.btn), :global(.chip), [role='tab'])):hover:not(:disabled) {
+.workspace
+  button:where(:not(:global(.btn), :global(.chip), :global(.icon-btn), [role='tab'])):hover:not(
+    :disabled
+  ) {
   background: var(--rr-primary-tint);
 }
-.workspace button:where(:not(:global(.btn), :global(.chip), [role='tab'])):disabled {
+.workspace
+  button:where(:not(:global(.btn), :global(.chip), :global(.icon-btn), [role='tab'])):disabled {
   background: var(--design-background);
   border-color: var(--rr-border);
   color: var(--design-muted);
@@ -374,7 +378,7 @@
   color: var(--design-primary);
 }
 @media (max-width: 480px) {
-  .workspace button:where(:not(:global(.btn), :global(.chip), [role='tab'])) {
+  .workspace button:where(:not(:global(.btn), :global(.chip), :global(.icon-btn), [role='tab'])) {
     min-height: 44px;
   }
   .fields {

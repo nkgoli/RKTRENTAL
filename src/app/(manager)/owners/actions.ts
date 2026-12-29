@@ -6,7 +6,13 @@ import { inviteResult } from '@/lib/auth/invite-result';
 import { db } from '@/lib/db/client';
 import type { LandlordSigner } from '@/lib/esign/signers';
 import type { InviteResult } from '@/lib/mail/status';
-import { inviteOwner, removeOwner, saveOwner, type SavedOwner } from '@/lib/owners/service';
+import {
+  inviteOwner,
+  removeOwner,
+  saveOwner,
+  turnOffOwnerLogin,
+  type SavedOwner,
+} from '@/lib/owners/service';
 import { parseOwnerInput } from '@/lib/owners/validation';
 import { propertiesDb } from '@/lib/properties/data';
 
@@ -34,15 +40,26 @@ export async function inviteOwnerAction(ownerId: string): Promise<InviteResult> 
   return inviteResult(session, (channel) => inviteOwner(session, String(ownerId), channel));
 }
 
-export async function removeOwnerAction(ownerId: string): Promise<{ message?: string }> {
-  const { organizationId } = await requireManagerRole();
+/** Tells why it can't be done, if it can't. */
+async function done(run: () => Promise<void>): Promise<{ message?: string }> {
   try {
-    await removeOwner(organizationId, String(ownerId));
+    await run();
     return {};
   } catch (error) {
     if (error instanceof AccountError) return { message: error.message };
     throw error;
   }
+}
+
+export async function removeOwnerAction(ownerId: string): Promise<{ message?: string }> {
+  const { organizationId } = await requireManagerRole();
+  return done(() => removeOwner(organizationId, String(ownerId)));
+}
+
+/** Turns off an owner's login, or takes back the invite to one. */
+export async function turnOffOwnerLoginAction(ownerId: string): Promise<{ message?: string }> {
+  const { organizationId } = await requireManagerRole();
+  return done(() => turnOffOwnerLogin(organizationId, String(ownerId)));
 }
 
 export type OwnerChoice = {

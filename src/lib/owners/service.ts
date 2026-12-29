@@ -4,6 +4,7 @@ import {
   EmailTakenError,
   invitesTo,
   loginOf,
+  openToSign,
   sendInvite,
   signsInWith,
   type Login,
@@ -25,6 +26,8 @@ export type OwnerRow = {
   manager: boolean;
   properties: { id: string; name: string; units: number }[];
   login: Login;
+  /** A lease waits for their signature. */
+  signing: boolean;
   /** Nothing is theirs and no lease was ever theirs to sign, so they can be taken off the list. */
   removable: boolean;
 };
@@ -54,13 +57,24 @@ export async function listOwnerRows(
     },
   });
   const waiting = users.filter(({ role, passwordHash }) => role === 'OWNER' && !passwordHash);
-  const invites = waiting.length
-    ? await invitesTo(
-        client,
-        organizationId,
-        waiting.map(({ email }) => email),
-      )
-    : [];
+  const [invites, unsigned] = await Promise.all([
+    waiting.length
+      ? invitesTo(
+          client,
+          organizationId,
+          waiting.map(({ email }) => email),
+        )
+      : [],
+    client.leaseAgreementParty.findMany({
+      where: {
+        userId: { in: users.map(({ id }) => id) },
+        signedAt: null,
+        agreement: openToSign(organizationId),
+      },
+      select: { userId: true },
+    }),
+  ]);
+  const signing = new Set(unsigned.map(({ userId }) => userId));
   // By name whatever the case, which a database sorts by its own rules.
   users.sort((a, b) => a.name.localeCompare(b.name) || a.email.localeCompare(b.email));
   return users.map((user) => ({
@@ -75,6 +89,7 @@ export async function listOwnerRows(
       units: _count.units,
     })),
     login: loginOf(user, invites, now),
+    signing: signing.has(user.id),
     removable:
       user.role === 'OWNER' && Object.values(user._count).every((references) => references === 0),
   }));
@@ -111,6 +126,22 @@ export async function saveOwner(
         })
       : tx.user.create({ data: { organizationId, role: 'OWNER', name, email, phone }, select });
   });
+}
+
+/**
+ * Turns off an owner's login, or takes back the invite to one: they are signed out, and no link they
+ * were sent works any more. They stay an owner, and the next invite lets them in again.
+ */
+export async function turnOffOwnerLogin(
+  organizationId: string,
+  ownerId: string,
+  client: PrismaClient = db,
+): Promise<void> {
+  const { count } = await client.user.updateMany({
+    where: { id: ownerId, organizationId, role: 'OWNER' },
+    data: { passwordHash: null },
+  });
+  if (!count) throw new AccountError('Owner not found.');
 }
 
 /** Takes somebody off the list who was added by mistake. Owners with a history stay. */

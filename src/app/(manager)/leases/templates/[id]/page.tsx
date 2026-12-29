@@ -14,7 +14,10 @@ export default async function LeaseTemplateEditPage({
   const { id } = await params;
   if (id === 'new') redirect('/leases/templates?new=1');
   // Lists first: it moves an untouched stock lease to its current wording.
-  const { properties } = await listTemplates(session.organizationId);
+  const { properties, archived } = await listTemplates(session.organizationId);
+  // Whoever wants to write on one that was put away brings it back first.
+  if (archived.some((one) => one.id === id))
+    redirect(`/leases/templates?template=${encodeURIComponent(id)}`);
   const template = await templateForEditing(session.organizationId, id);
   if (!template) notFound();
   return <TemplateEditor key={template.id} template={template} properties={properties} />;

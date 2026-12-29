@@ -57,6 +57,7 @@ export function useDeeds(
     else if (what === 'Offer') toast.success(`Offer saved${problems.length ? ', not sent' : ''}`);
     for (const problem of problems) toast.error(problem);
   };
+  const reopen = ({ id }: Question) => run(id, () => answerQuestionAction(id, false), reload);
   return {
     doing,
     choose: ({ id, chosen }: Applicant) => run(id, () => chooseAction(id, !chosen), reload),
@@ -103,18 +104,20 @@ export function useDeeds(
         },
       ),
     /** Somebody has their answer. */
-    settle: ({ id }: Question) =>
+    settle: (question: Question) =>
       run(
-        id,
-        () => answerQuestionAction(id, true),
+        question.id,
+        () => answerQuestionAction(question.id, true),
         () => {
           toast.success('Marked as answered', {
             label: 'Undo',
-            onClick: () => run(id, () => answerQuestionAction(id, false), reload),
+            onClick: () => reopen(question),
           });
           return reload();
         },
       ),
+    /** Or not after all. */
+    reopen,
     forget: ({ id }: Question) =>
       run(
         id,

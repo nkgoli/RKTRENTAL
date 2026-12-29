@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -356,7 +356,7 @@ describe('questions about a home', () => {
       ...['Grace Lee', 'Dec 23 · grace@example.com', 'Two cars?\nAnd a dog?'],
       ...['Reply', 'Invite', 'Answered', 'Remove'],
       ...['Owen Lee', 'Dec 23 · owen@example.com', 'Is there parking?'],
-      ...['Reply', 'Invite', 'Remove'],
+      ...['Reply', 'Invite', 'Not answered', 'Remove'],
     ]);
     expect(within(box).getByRole('link', { name: 'Call Grace Lee' }).getAttribute('href')).toBe(
       'tel:5125550188',
@@ -375,6 +375,34 @@ describe('questions about a home', () => {
     // It wasn't after all.
     await userEvent.click(await screen.findByRole('button', { name: 'Undo' }));
     await waitFor(() => expect(mocks.settle).toHaveBeenLastCalledWith('grace', false));
+  });
+
+  it('are marked as answered by hand, and as open again', async () => {
+    show(toFill('1a', { questions: [grace] }));
+    const toggle = (name: string) =>
+      within(section('Questions')).getByRole<HTMLButtonElement>('button', { name });
+    const next = (answered: boolean) =>
+      mocks.load.mockResolvedValue(
+        leasing([toFill('1a', { questions: [{ ...grace, answered }] })]),
+      );
+    const answer = Promise.withResolvers<{ saved: true }>();
+    mocks.settle.mockReturnValueOnce(answer.promise);
+    next(true);
+    toggle('Answered').focus();
+    await userEvent.keyboard('{Enter}');
+    expect(toggle('Answered').getAttribute('aria-busy')).toBe('true');
+    // Once more while it is on its way.
+    await userEvent.keyboard('{Enter}');
+    await act(async () => answer.resolve({ saved: true }));
+    await waitFor(() => expect(toggle('Not answered')).toBe(document.activeElement));
+    expect(mocks.settle.mock.calls).toEqual([['grace', true]]);
+    await waitFor(() => expect(toggle('Not answered').getAttribute('aria-busy')).toBe('false'));
+
+    mocks.settle.mockResolvedValueOnce({ saved: true });
+    next(false);
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(toggle('Answered')).toBe(document.activeElement));
+    expect(mocks.settle.mock.lastCall).toEqual(['grace', false]);
   });
 
   it('that were answered stay so when somebody writes once more', async () => {

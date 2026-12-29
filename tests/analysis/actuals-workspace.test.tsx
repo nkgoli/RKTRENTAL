@@ -19,6 +19,7 @@ vi.mock('@/app/(manager)/roi-analysis/actions', () => ({
   loadRoiDraftAction: vi.fn(),
   loadSavedRoiAnalysisAction: vi.fn(),
   saveRoiAnalysisAction: vi.fn(),
+  deleteRoiAnalysisAction: vi.fn(),
 }));
 
 const properties = ['a', 'b'].map((id) => ({

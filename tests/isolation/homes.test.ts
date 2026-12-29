@@ -184,6 +184,7 @@ keepsLandlordsApart([
     ],
     inviteOwnerAction: { send: (of) => [of.user.newOwner] },
     removeOwnerAction: { send: (of) => [of.user.newOwner] },
+    turnOffOwnerLoginAction: { send: (of) => [of.user.owner] },
     chooseOwnerAction: { send: (of) => [of.property.court, of.user.otherOwner] },
   }),
   suite('team', () => import('@/app/(manager)/team/actions'), [], {

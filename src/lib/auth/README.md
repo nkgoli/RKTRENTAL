@@ -34,7 +34,7 @@ An emailed link opens the account of a tenant, an owner or somebody on the team,
 - `turnOffLogin` (`src/lib/tenants/login.ts`) takes a tenant's login or invite away and stops their autopay. The account stays without a tenant and without a password, because what they signed names it. That signs them out at once and ends every link. The next invite opens the same account again, and `signsInWith` frees its email when somebody who isn't a tenant needs it.
 - When two tenants become one (`src/lib/tenants/merge.ts`), the account with a password goes on, that of the chosen one first (`mergedLogin`). The other is deleted, or kept without a password where it signed something.
 - Helpers and further managers are invited when they are added to the team (`inviteMember`). A helper without areas is let in nowhere.
-- Owners are accounts from the start, because a lease is signed with one. `src/lib/owners/service.ts` adds, changes, invites and removes them. A changed name or phone leaves their sessions and links alone; a new email takes their password away.
+- Owners are accounts from the start, because a lease is signed with one. `src/lib/owners/service.ts` adds, changes, invites and removes them. A changed name or phone leaves their sessions and links alone; a new email takes their password away, and so does `turnOffOwnerLogin`. The next invite opens the same account again.
 
 The link is an HMAC token with a purpose of its own, `account-invite`: it can't reset a password, and a reset link can't open an account. It lasts seven days and is bound to the account's `updatedAt` and to its having no password. Choosing a password, a changed email or any other change to the account ends it. Two people using the same link at once can't both succeed.
 

@@ -66,12 +66,13 @@ export function loginOf(
   // Nobody is invited by an email that never left.
   const arrived = mails.find(({ status }) => status !== 'FAILED');
   if (!user || !arrived) return { state: 'none', mail, expired: false };
+  // Nor by one from before their account was changed or their login turned off: that ends its link.
+  if (arrived.sentAt < user.updatedAt)
+    return { state: 'none', mail: mails[0] === arrived ? null : mail, expired: false };
   return {
     state: 'invited',
     mail,
-    // A changed account ends the links sent before.
-    expired:
-      arrived.sentAt.getTime() + INVITE_TOKEN_TTL_MS <= now || arrived.sentAt < user.updatedAt,
+    expired: arrived.sentAt.getTime() + INVITE_TOKEN_TTL_MS <= now,
   };
 }
 
@@ -86,6 +87,13 @@ export type TenantLogin = Login & {
   signing: boolean;
 };
 
+/** An agreement that was sent and that somebody still has to sign. */
+export const openToSign = (organizationId: string) =>
+  ({
+    ...{ organizationId, supersededAt: null, signedAt: null },
+    lease: { status: { in: ['DRAFT', 'ACTIVE'] } },
+  }) satisfies Prisma.LeaseAgreementWhereInput;
+
 /** Whether a lease that names somebody waits for signatures. With another login it is sent again. */
 export const awaitsSignature = async (
   organizationId: string,
@@ -93,12 +101,7 @@ export const awaitsSignature = async (
   client: PrismaClient = db,
 ): Promise<boolean> =>
   (await client.leaseAgreement.count({
-    where: {
-      organizationId,
-      ...{ supersededAt: null, signedAt: null },
-      lease: { status: { in: ['DRAFT', 'ACTIVE'] } },
-      parties: { some: signer },
-    },
+    where: { ...openToSign(organizationId), parties: { some: signer } },
   })) > 0;
 
 export async function tenantLogin(

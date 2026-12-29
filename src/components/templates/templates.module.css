@@ -3,6 +3,9 @@
 .main > div > .beside {
   width: auto;
 }
+.yours {
+  --rr-side: 0px;
+}
 .yours h2,
 .states h2 {
   margin: 0;
@@ -19,7 +22,7 @@
   padding: 0;
   list-style: none;
 }
-.yours ul {
+.yours > ul {
   margin-top: 8px;
 }
 .row {
@@ -158,6 +161,12 @@
   .row {
     grid-template-columns: minmax(0, 1fr) auto 72px;
     column-gap: 16px;
+  }
+}
+@media (min-width: 641px) and (max-width: 1100px) {
+  /* Room for "Restore". */
+  .away > .row {
+    grid-template-columns: minmax(0, 1fr) auto auto;
   }
 }
 @media (max-width: 900px) {

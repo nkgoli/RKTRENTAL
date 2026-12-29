@@ -7,9 +7,13 @@ import { WhatIfStatus } from '@/components/analysis/RoiWhatIf';
 import { allFields, applyValues, valuesFrom } from '@/components/analysis/fields';
 import { browser } from '@/components/analysis/browser';
 import { PayloadSchema, calculatePayload, issues } from '@/lib/analysis';
+import { ToastProvider } from '@/components/ui';
+import { browserParts } from '../lease-editor/fixture';
+import { pressButton } from '../press';
 import { payload } from './fixture';
 import { cashPayload } from './cash-fixture';
 import {
+  deleteRoiAnalysisAction,
   loadRoiDraftAction,
   loadSavedRoiAnalysisAction,
   saveRoiAnalysisAction,
@@ -21,6 +25,7 @@ vi.mock('@/app/(manager)/roi-analysis/actions', () => ({
   loadRoiDraftAction: vi.fn(),
   loadSavedRoiAnalysisAction: vi.fn(),
   saveRoiAnalysisAction: vi.fn(),
+  deleteRoiAnalysisAction: vi.fn(),
 }));
 const properties = ['a', 'b'].map((id) => ({
   id,
@@ -465,6 +470,21 @@ describe('ROI summary workspace', () => {
     fireEvent.click(toolbarButton('Save draft'));
     await screen.findByText(/Could not save/);
     expect(scenarioName().value).toBe('Offline case');
+  });
+  it('closes the menu that something was picked from', async () => {
+    await open();
+    for (const [entry, name] of [
+      ['Save draft', 'Save analysis'],
+      ['Recalculate', 'More actions'],
+      ['Save ready', 'Save analysis'],
+    ]) {
+      const menu = screen.getByLabelText(name, { selector: 'summary' });
+      fireEvent.click(toolbarButton(entry));
+      expect(menu.closest('details')!.open).toBe(false);
+      expect(document.activeElement).toBe(menu);
+      await waitFor(() => expect(menu.textContent).not.toBe('Saving...'));
+    }
+    expect(saveRoiAnalysisAction).toHaveBeenCalledTimes(2);
   });
   it('opens a property address in a loading state, never the chooser, and announces the load', async () => {
     let resolve!: (v: Awaited<ReturnType<typeof loadRoiDraftAction>>) => void;
@@ -1730,5 +1750,220 @@ describe('What if: one shared, scoped simulation across views', () => {
     expect(screen.getByRole('tab', { name: 'Compare' }).getAttribute('aria-selected')).toBe('true');
     expect(screen.getByRole('region', { name: 'Saved cases comparison' })).toBeTruthy();
     await waitFor(() => expect(window.location.search).toBe('?property=a&view=compare'));
+  });
+});
+
+describe('deleting a saved analysis', () => {
+  const CREATED = '2026-01-01T00:00:00Z';
+  const kept = (revision = 3) => {
+    const stored = make();
+    stored.scenarios = [{ id: 'one', name: 'Saved case', overrides: {} }];
+    return {
+      ok: true as const,
+      data: {
+        ...{ propertyId: 'a', payload: stored, status: 'READY' as const, revision, missing: [] },
+        ...{ createdAt: CREATED, updatedAt: CREATED },
+      },
+    };
+  };
+  /** Opens an analysis that was saved, until it is deleted. */
+  async function saved() {
+    let there = true;
+    vi.mocked(loadSavedRoiAnalysisAction).mockImplementation(async (id) =>
+      there && id === 'a' ? kept() : { ok: true, data: null },
+    );
+    vi.mocked(deleteRoiAnalysisAction).mockImplementation(async () => {
+      there = false;
+      return { ok: true, data: null };
+    });
+    browserParts();
+    render(
+      <ToastProvider>
+        <RoiWorkspace selection={{ ok: true, data: properties }} />
+      </ToastProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Property a/ }));
+    await screen.findByLabelText('Save analysis');
+  }
+  const question = () => screen.getByRole('dialog', { name: 'Delete this analysis?' });
+  const badge = () => screen.getByRole('heading', { level: 1 }).nextElementSibling?.textContent;
+  const entries = () =>
+    [...screen.getByRole('group', { name: 'More actions' }).querySelectorAll('button')].map(
+      ({ textContent }) => textContent,
+    );
+
+  it('asks first, and then starts again from the property', async () => {
+    await saved();
+    expect(badge()).toBe('Saved · ready');
+    fireEvent.click(screen.getByRole('tab', { name: 'Compare' }));
+    showCase('Saved case');
+    fireEvent.click(toolbarButton('Delete analysis'));
+    expect(question().textContent).toContain(
+      'Its cases, benchmarks and tax estimate go with it. The property stays as it is.',
+    );
+    await pressButton('Cancel', question());
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(deleteRoiAnalysisAction).not.toHaveBeenCalled();
+    expect(scenarioName().value).toBe('Saved case');
+
+    fireEvent.click(toolbarButton('Delete analysis'));
+    const push = vi.spyOn(window.history, 'pushState');
+    await pressButton('Delete', question());
+    expect(await screen.findByText('Analysis deleted')).toBeTruthy();
+    expect(vi.mocked(deleteRoiAnalysisAction).mock.calls).toEqual([
+      [{ propertyId: 'a', expectedRevision: 3, createdAt: CREATED }],
+    ]);
+    await screen.findByLabelText('Save analysis');
+    // Back still leads to the page before this one.
+    expect(push).not.toHaveBeenCalled();
+    push.mockRestore();
+    expect(badge()).toBe('Not saved');
+    // Where they were, without what was deleted.
+    expect(screen.getByRole('tab', { name: 'Compare' }).getAttribute('aria-selected')).toBe('true');
+    expect(scenarioName()).toBeNull();
+    expect(entries()).toEqual(['Recalculate', 'Reload saved analysis', 'Change property']);
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('More actions');
+    // The next one is saved as a new one.
+    fireEvent.click(toolbarButton('Save draft'));
+    await screen.findByText('Saved draft - revision 1');
+    expect(vi.mocked(saveRoiAnalysisAction).mock.calls[0][0]).toMatchObject({
+      expectedRevision: 0,
+      createdAt: undefined,
+    });
+    expect(entries()).toContain('Delete analysis');
+  });
+
+  it('isn’t offered before anything was saved', async () => {
+    await open();
+    expect(entries()).toEqual(['Recalculate', 'Reload saved analysis', 'Change property']);
+  });
+
+  it('takes changes nobody saved and a what-if with it', async () => {
+    await saved();
+    addScenario('Another case');
+    openWhatIf();
+    fireEvent.click(toolbarButton('Delete analysis'));
+    expect(question().textContent).toContain(
+      'Its cases, benchmarks and tax estimate go with it, and so do your unsaved changes. The property stays as it is.',
+    );
+    await pressButton('Delete', question());
+    await screen.findByText('Analysis deleted');
+    await screen.findByLabelText('Save analysis');
+    // They said so already: nobody asks whether to keep them.
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(badge()).toBe('Not saved');
+    expect(whatIfTrigger().getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('doesn’t happen when somebody else saved it meanwhile', async () => {
+    await saved();
+    const refuse = (code: 'CONFLICT' | 'NOT_FOUND') =>
+      vi.mocked(deleteRoiAnalysisAction).mockResolvedValueOnce({ ok: false, code });
+    refuse('CONFLICT');
+    fireEvent.click(toolbarButton('Delete analysis'));
+    await pressButton('Delete', question());
+    expect((await within(question()).findByRole('alert')).textContent).toContain(
+      'This analysis was changed elsewhere. Reload it first.',
+    );
+    refuse('NOT_FOUND');
+    await pressButton('Delete', question());
+    await within(question()).findByText(/unavailable or archived/);
+    vi.mocked(deleteRoiAnalysisAction).mockRejectedValueOnce(Error('offline'));
+    await pressButton('Delete', question());
+    await within(question()).findByText('Could not delete the analysis. Try again.');
+    await pressButton('Cancel', question());
+    expect(badge()).toBe('Saved · ready');
+    expect(loadSavedRoiAnalysisAction).toHaveBeenCalledOnce();
+  });
+
+  it('never touches the property somebody went to meanwhile', async () => {
+    await saved();
+    const answer = Promise.withResolvers<{ ok: true; data: null }>();
+    vi.mocked(deleteRoiAnalysisAction).mockReturnValueOnce(answer.promise);
+    fireEvent.click(toolbarButton('Delete analysis'));
+    await pressButton('Delete', question());
+    // The browser's own Back and Forward work while the question is open.
+    window.history.pushState(null, '', '/roi-analysis?property=b');
+    fireEvent(window, new PopStateEvent('popstate'));
+    await screen.findByRole('heading', { name: 'Property b', level: 1 });
+    await screen.findByLabelText('Save analysis');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await act(async () => answer.resolve({ ok: true, data: null }));
+    expect(screen.getByRole('heading', { name: 'Property b', level: 1 })).toBeTruthy();
+    expect(vi.mocked(loadSavedRoiAnalysisAction).mock.calls).toEqual([['a'], ['b']]);
+    expect(await screen.findByText('Analysis deleted')).toBeTruthy();
+  });
+
+  it('leaves whoever has it open with what they wrote', async () => {
+    await saved();
+    addScenario('Mine');
+    vi.mocked(saveRoiAnalysisAction).mockResolvedValueOnce({
+      ok: false,
+      code: 'CONFLICT',
+      currentRevision: 0,
+    });
+    fireEvent.click(toolbarButton('Save draft'));
+    await screen.findByText(
+      'This analysis was deleted elsewhere. Save again to keep your version.',
+    );
+    const names = () =>
+      [0, 1].map(
+        (index) =>
+          (document.getElementById(`scenarios.${index}.name`) as HTMLInputElement | null)?.value,
+      );
+    expect(names()).toContain('Mine');
+    expect(badge()).toBe('Unsaved changes');
+    fireEvent.click(toolbarButton('Save draft'));
+    await screen.findByText('Saved draft - revision 1');
+    const [first, second] = vi
+      .mocked(saveRoiAnalysisAction)
+      .mock.calls.map(([request]) => request as { expectedRevision: number; createdAt?: string });
+    expect(first).toMatchObject({ expectedRevision: 3, createdAt: CREATED });
+    expect(second).toMatchObject({ expectedRevision: 0, createdAt: undefined });
+    expect(names()).toContain('Mine');
+  });
+
+  it('is the way out when it can’t be read any more', async () => {
+    browserParts();
+    vi.mocked(loadSavedRoiAnalysisAction).mockResolvedValueOnce({
+      ok: false,
+      code: 'INVALID',
+      currentRevision: 7,
+    });
+    vi.mocked(deleteRoiAnalysisAction).mockResolvedValue({ ok: true, data: null });
+    render(<RoiWorkspace selection={{ ok: true, data: properties }} />);
+    fireEvent.click(screen.getByRole('button', { name: /Property a/ }));
+    const card = await screen.findByRole('alert');
+    expect(card.textContent).toContain(
+      'What was saved can’t be read any more. Nothing was changed.',
+    );
+    await pressButton('Delete analysis', card);
+    await pressButton('Delete', question());
+    await screen.findByLabelText('Save analysis');
+    expect(vi.mocked(deleteRoiAnalysisAction).mock.calls).toEqual([
+      [{ propertyId: 'a', expectedRevision: 7, createdAt: undefined }],
+    ]);
+    expect(badge()).toBe('Not saved');
+  });
+
+  it('isn’t offered for a property that could not be loaded', async () => {
+    await saved();
+    vi.mocked(loadSavedRoiAnalysisAction).mockRejectedValueOnce(Error('offline'));
+    window.history.pushState(null, '', '/roi-analysis?property=b');
+    fireEvent(window, new PopStateEvent('popstate'));
+    const card = await screen.findByRole('alert');
+    expect(card.textContent).toContain('Could not load analysis. Retry loading this property.');
+    // The one before it was saved, and nobody knows about this one.
+    expect(screen.queryByRole('button', { name: 'Delete analysis' })).toBeNull();
+  });
+
+  it('isn’t the way out when the property itself is gone', async () => {
+    vi.mocked(loadSavedRoiAnalysisAction).mockResolvedValueOnce({ ok: false, code: 'NOT_FOUND' });
+    render(<RoiWorkspace selection={{ ok: true, data: properties }} />);
+    fireEvent.click(screen.getByRole('button', { name: /Property a/ }));
+    const card = await screen.findByRole('alert');
+    expect(card.textContent).toContain('This property is unavailable or archived.');
+    expect(within(card).queryByRole('button', { name: 'Delete analysis' })).toBeNull();
   });
 });

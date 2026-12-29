@@ -103,10 +103,10 @@ export function OwnerList({
       {(adding || editing) && (
         <OwnerDialog
           key={editing?.id ?? 'new'}
-          owner={editing ? { ...editing, active: editing.login.state === 'active' } : undefined}
+          owner={editing ?? undefined}
           onClose={close}
           onSaved={() => done(editing ? 'Owner saved' : 'Owner added')}
-          onRemoved={() => done('Owner removed')}
+          onEnded={done}
         />
       )}
     </>

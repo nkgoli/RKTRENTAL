@@ -3,6 +3,7 @@
 import { requireArea } from '@/lib/auth/access';
 import {
   TemplateError,
+  archiveTemplate,
   chooseTemplates,
   createTemplate,
   deleteTemplate,
@@ -123,6 +124,23 @@ export async function chooseTemplatesAction(
     return { ok: true };
   } catch (error) {
     return failed(error, 'The properties could not be updated.');
+  }
+}
+
+/** Puts a template away, or brings it back. */
+export async function archiveTemplateAction(
+  id: string,
+  archived: boolean,
+): Promise<{ ok: true } | Failed> {
+  const session = await requireArea('LEASING');
+  try {
+    await archiveTemplate(session.organizationId, String(id), archived === true);
+    return { ok: true };
+  } catch (error) {
+    return failed(
+      error,
+      `The template could not be ${archived === true ? 'archived' : 'restored'}.`,
+    );
   }
 }
 

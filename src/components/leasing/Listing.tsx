@@ -125,16 +125,15 @@ export function Questions({
               <button type="button" className={look.text} onClick={() => invite(question)}>
                 Invite
               </button>
-              {!answered && (
-                <button
-                  type="button"
-                  className={look.text}
-                  disabled={deeds.doing === id}
-                  onClick={() => deeds.settle(question)}
-                >
-                  Answered
-                </button>
-              )}
+              <button
+                type="button"
+                className={look.text}
+                // The keyboard stays on it: what it does can be taken back at once.
+                aria-busy={deeds.doing === id}
+                onClick={() => (answered ? deeds.reopen(question) : deeds.settle(question))}
+              >
+                {answered ? 'Not answered' : 'Answered'}
+              </button>
               <button
                 type="button"
                 className={look.text}

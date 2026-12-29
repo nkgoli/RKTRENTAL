@@ -3,6 +3,7 @@ import type { Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { connect } from '@/lib/db/connect';
 import {
+  archiveTemplate,
   chooseTemplates,
   createTemplate,
   defaultTemplate,
@@ -401,6 +402,168 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('lease template persiste
     await expect(
       readyTemplate(organizationId, { kind: 'state', state: 'Atlantis' }, by, prisma),
     ).rejects.toThrow('Choose a state');
+  });
+
+  describe('a template that is put away', () => {
+    /** The standard lease and the Texas one, which the property uses. */
+    async function two() {
+      const home = await organization();
+      const { organizationId, propertyId } = home;
+      const standard = await ensureStandardTemplate(organizationId, prisma);
+      const texas = await createTemplate(
+        organizationId,
+        { kind: 'state', state: 'TX' },
+        by,
+        prisma,
+      );
+      await chooseTemplates(organizationId, { [propertyId]: texas.id }, prisma);
+      const names = async () => {
+        const { templates, archived } = await listTemplates(organizationId, prisma);
+        return [templates, archived].map((all) => all.map(({ name }) => name).sort());
+      };
+      const property = async () =>
+        (await listTemplates(organizationId, prisma)).properties.find(
+          ({ id }) => id === propertyId,
+        )!;
+      const starts = async (templateId?: string) =>
+        (await newLeaseDraft(organizationId, { unitId: home.unitId, templateId }, prisma)).template
+          ?.id;
+      return { ...home, standard: standard.id, texas: texas.id, names, property, starts };
+    }
+
+    it('starts no new lease, and has its properties back once it is restored', async () => {
+      const { organizationId, propertyId, standard, texas, names, property, starts } = await two();
+      expect(await starts()).toBe(texas);
+      await archiveTemplate(organizationId, texas, true, prisma);
+      expect(await names()).toEqual([['Standard residential lease'], ['Texas lease']]);
+      expect(await getTemplate(organizationId, texas, prisma)).toBeNull();
+      // Not for its property, not for somebody who has its address, and not for another property.
+      expect(await starts()).toBe(standard);
+      expect(await starts(texas)).toBe(standard);
+      expect(await property()).toMatchObject({
+        template: { id: standard },
+        usual: standard,
+        defaultLeaseTemplateId: null,
+      });
+      expect((await listTemplates(organizationId, prisma)).archived[0].homes).toBe(0);
+      await expect(
+        chooseTemplates(organizationId, { [propertyId]: texas }, prisma),
+      ).rejects.toMatchObject({ message: 'Template not found.' });
+
+      await archiveTemplate(organizationId, texas, false, prisma);
+      expect(await names()).toEqual([['Standard residential lease', 'Texas lease'], []]);
+      expect(await property()).toMatchObject({
+        homes: 1,
+        template: { id: texas },
+        defaultLeaseTemplateId: texas,
+      });
+      expect(await starts()).toBe(texas);
+    });
+
+    it('gives the property another one for good when that is chosen meanwhile', async () => {
+      const { organizationId, propertyId, standard, texas, property } = await two();
+      await archiveTemplate(organizationId, texas, true, prisma);
+      await chooseTemplates(organizationId, { [propertyId]: standard }, prisma);
+      await archiveTemplate(organizationId, texas, false, prisma);
+      expect(await property()).toMatchObject({
+        template: { id: standard },
+        usual: texas,
+        defaultLeaseTemplateId: standard,
+      });
+    });
+
+    it('stays with the leases that were written from it', async () => {
+      const { organizationId, unitId, texas } = await two();
+      const lease = await prisma.lease.create({
+        data: {
+          organizationId,
+          unitId,
+          startDate: new Date('2026-01-01'),
+          endDate: new Date('2026-12-31'),
+          monthlyRent: 1000,
+          deposit: 1000,
+          status: 'DRAFT',
+          templateId: texas,
+          templateVersion: 1,
+        },
+      });
+      const before = await prisma.leaseTemplate.findUniqueOrThrow({ where: { id: texas } });
+      await archiveTemplate(organizationId, texas, true, prisma);
+      const after = await prisma.leaseTemplate.findUniqueOrThrow({ where: { id: texas } });
+      // Its wording is as old as it was.
+      expect(after).toEqual({ ...before, archivedAt: expect.any(Date) });
+      expect(Math.abs(Number(after.archivedAt) - Date.now())).toBeLessThan(60_000);
+      expect(await prisma.lease.findUniqueOrThrow({ where: { id: lease.id } })).toMatchObject({
+        templateId: texas,
+        templateVersion: 1,
+      });
+      expect((await listTemplates(organizationId, prisma)).archived[0].usageCount).toBe(1);
+      await expect(deleteTemplate(organizationId, texas, prisma)).rejects.toThrow(
+        'in use by a lease',
+      );
+      expect(await templateVersions(organizationId, texas, prisma)).toHaveLength(1);
+      expect((await openTemplate(organizationId, texas)).content.name).toBe('Texas lease');
+
+      // The ready-made one is made again, and a copy is a template like any other.
+      const ready = await readyTemplate(organizationId, { kind: 'state', state: 'TX' }, by, prisma);
+      expect(ready.id).not.toBe(texas);
+      expect((await getTemplate(organizationId, ready.id, prisma))?.name).toBe('Texas lease 2');
+      const copy = await createTemplate(
+        organizationId,
+        { kind: 'copy', templateId: texas },
+        by,
+        prisma,
+      );
+      expect(await getTemplate(organizationId, copy.id, prisma)).toMatchObject({
+        name: 'Copy of Texas lease',
+        version: 1,
+      });
+    });
+
+    it('can be deleted while nothing uses it, and the last one put away comes first', async () => {
+      const { organizationId, propertyId, standard, texas, names } = await two();
+      await archiveTemplate(organizationId, texas, true, prisma);
+      const blank = await createTemplate(organizationId, { kind: 'blank' }, by, prisma);
+      await archiveTemplate(organizationId, blank.id, true, prisma);
+      const { archived } = await listTemplates(organizationId, prisma);
+      expect(archived.map(({ name, version }) => [name, version])).toEqual([
+        ['Untitled lease', 0],
+        ['Texas lease', 1],
+      ]);
+      await deleteTemplate(organizationId, texas, prisma);
+      expect(await names()).toEqual([['Standard residential lease'], ['Untitled lease']]);
+      const { defaultLeaseTemplateId } = await prisma.property.findUniqueOrThrow({
+        where: { id: propertyId },
+      });
+      expect(defaultLeaseTemplateId).toBeNull();
+      expect((await ensureStandardTemplate(organizationId, prisma)).id).toBe(standard);
+    });
+
+    it('leaves a lease to start from even when every one is put away', async () => {
+      const { organizationId, standard, texas, starts } = await two();
+      await archiveTemplate(organizationId, texas, true, prisma);
+      await archiveTemplate(organizationId, standard, true, prisma);
+      const { templates, archived, standardId } = await listTemplates(organizationId, prisma);
+      expect(templates.map(({ id }) => id)).toEqual([standardId]);
+      expect(archived.map(({ id }) => id)).toEqual([standard, texas]);
+      expect(await starts()).toBe(standardId);
+    });
+
+    it('is another landlord’s to put away and bring back only when it is theirs', async () => {
+      const mine = await two();
+      const other = await two();
+      const missing = { message: 'Template not found.' };
+      await expect(
+        archiveTemplate(mine.organizationId, other.texas, true, prisma),
+      ).rejects.toMatchObject(missing);
+      expect((await other.names())[1]).toEqual([]);
+      await archiveTemplate(other.organizationId, other.texas, true, prisma);
+      await expect(
+        archiveTemplate(mine.organizationId, other.texas, false, prisma),
+      ).rejects.toMatchObject(missing);
+      expect((await other.names())[1]).toEqual(['Texas lease']);
+      expect((await mine.names())[1]).toEqual([]);
+    });
   });
 
   it('starts leases on the template’s due day, with pets where it allows them', async () => {

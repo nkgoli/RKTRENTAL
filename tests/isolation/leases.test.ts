@@ -299,6 +299,10 @@ keepsLandlordsApart([
     templateVersionsAction: { send: (of) => [of.template.published] },
     templateVersionAction: { send: (of) => [of.template.published, 1] },
     chooseTemplatesAction: { send: (of) => [{ [of.property.house]: of.template.published }] },
+    archiveTemplateAction: [
+      { send: (of) => [of.template.published, true] },
+      { send: (of) => [of.template.archived, false] },
+    ],
     deleteLeaseTemplateAction: { send: (of) => [of.template.editing] },
   }),
 ]);

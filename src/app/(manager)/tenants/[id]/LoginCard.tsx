@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Ask } from '@/app/(manager)/leases/Ask';
+import { endingOf } from '@/components/mail/ending';
 import { LoginBadge } from '@/components/mail/LoginBadge';
 import { MailNote } from '@/components/mail/MailNote';
 import { useInvite } from '@/components/mail/useInvite';
@@ -87,23 +88,15 @@ export function LoginCard({
 
   const who = firstName(name);
   const first = inviting();
-  const ending = active
-    ? {
-        label: 'Turn off login',
-        title: `Turn off ${who}’s login?`,
-        done: 'Login turned off',
-        description: `${who} is signed out and can’t sign in any more.${paying ? ' Autopay stops too.' : ''}`,
-      }
-    : {
-        label: 'Withdraw invite',
-        title: `Withdraw ${who}’s invite?`,
-        done: 'Invite withdrawn',
-        description: 'The link in the email stops working.',
-      };
+  const { says, ...ending } = endingOf(active, who);
   const off = state !== 'none' && (
     <Ask
       {...ending}
-      description={`${ending.description}${login.signing ? ` ${SIGN_AGAIN}` : ''}`}
+      description={[
+        says,
+        ...(active && paying ? ['Autopay stops too.'] : []),
+        ...(login.signing ? [SIGN_AGAIN] : []),
+      ].join(' ')}
       run={() => turnOffLoginAction(tenantId)}
       failed="That did not work. Try again."
       // The button is about to go.

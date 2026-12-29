@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   choose: vi.fn(),
   create: vi.fn(),
   remove: vi.fn(),
+  archive: vi.fn(),
 }));
 vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(window.location.search),
@@ -19,6 +20,7 @@ vi.mock('@/app/(manager)/leases/templates/actions', () => ({
   chooseTemplatesAction: mocks.choose,
   createTemplateAction: mocks.create,
   deleteLeaseTemplateAction: mocks.remove,
+  archiveTemplateAction: mocks.archive,
 }));
 
 import { nearOf, saysUsers, usersOf } from '@/components/templates/Properties';
@@ -57,6 +59,7 @@ const spare = summary({
 });
 const list = (patch: Partial<TemplateList> = {}): TemplateList => ({
   templates: [texas, spare, standard],
+  archived: [],
   properties: homes,
   standardId: 't0',
   ...patch,
@@ -86,6 +89,7 @@ beforeEach(() => {
   })) as unknown as typeof window.matchMedia;
   mocks.load.mockResolvedValue(list());
   mocks.choose.mockResolvedValue({ ok: true });
+  mocks.archive.mockResolvedValue({ ok: true });
 });
 afterEach(cleanup);
 
@@ -161,6 +165,10 @@ describe('the templates page', () => {
     await waitFor(() => expect(rows()).toHaveLength(2));
     expect(screen.getByText('Spare deleted')).toBeTruthy();
     await waitFor(() => expect(address()).toBe('/leases/templates'));
+    // The keyboard goes on in the list.
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Yours' })),
+    );
   });
 
   it('says which properties lose their template before deleting it', async () => {
@@ -277,6 +285,145 @@ describe('the templates page', () => {
     expect(mocks.load).not.toHaveBeenCalled();
     window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
     await waitFor(() => expect(rows()[0]).toContain('Renamed'));
+  });
+});
+
+describe('a template that is put away', () => {
+  const without = list({ templates: [spare, standard], archived: [texas] });
+  const fold = () => screen.getByText('Archived', { selector: 'summary span' }).closest('details')!;
+  const away = () =>
+    within(fold())
+      .getAllByRole('listitem')
+      .map((row) => [...row.children].map(({ textContent }) => textContent).join(' | '));
+  const yours = () => screen.getByRole('region', { name: 'Yours' });
+  /** Opens the menu of the one beside the list and picks from it. */
+  const pick = async (user: ReturnType<typeof userEvent.setup>, name: string, entry: string) => {
+    await user.click(beside(name).getByLabelText('More'));
+    await user.click(beside(name).getByRole('button', { name: entry }));
+  };
+
+  it('leaves the list, and comes back with Undo', async () => {
+    const user = userEvent.setup();
+    show('/leases/templates?template=t1');
+    expect(screen.queryByText('Archived')).toBeNull();
+    mocks.load.mockResolvedValueOnce(without);
+    await pick(user, 'Texas lease', 'Archive');
+    expect(mocks.archive).toHaveBeenCalledExactlyOnceWith('t1', true);
+    expect(await screen.findByText('Texas lease archived')).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(yours()));
+    expect(address()).toBe('/leases/templates');
+    expect(rows()).toEqual([
+      'StandardAny state | 10 homes | Edit',
+      'SpareAny state | Not published | Edit',
+      'Texas leaseTexas · Unpublished changes |  | Restore',
+    ]);
+    expect(away()).toHaveLength(1);
+    // Behind a row that says how many there are.
+    expect(fold().open).toBe(false);
+    expect(within(fold()).getByText('1')).toBeTruthy();
+    // The next one stands beside the list.
+    expect(beside('Standard').getByRole('link', { name: 'Use' })).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(mocks.archive).toHaveBeenLastCalledWith('t1', false);
+    expect(await screen.findByText('Texas lease restored')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText('Archived')).toBeNull());
+    expect(rows()[1]).toBe('Texas leaseTexas · Unpublished changes | 4 homes | Edit');
+    await waitFor(() => expect(document.activeElement).toBe(yours()));
+  });
+
+  it('goes from the one beside the list, too, when nothing was opened', async () => {
+    const user = userEvent.setup();
+    show();
+    mocks.load.mockResolvedValueOnce(
+      list({ templates: [texas, spare], archived: [standard], standardId: 't1' }),
+    );
+    await pick(user, 'Standard', 'Archive');
+    expect(mocks.archive).toHaveBeenCalledExactlyOnceWith('t0', true);
+    expect(await screen.findByRole('complementary', { name: 'Texas lease' })).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(yours()));
+  });
+
+  it('is restored from its row while another one stays open', async () => {
+    const user = userEvent.setup();
+    show('/leases/templates?template=t2', without);
+    expect(fold().open).toBe(false);
+    await user.click(screen.getByText('Archived', { selector: 'summary span' }));
+    const { promise, resolve } = Promise.withResolvers<{ ok: true }>();
+    mocks.archive.mockReturnValueOnce(promise);
+    const restore = screen.getByRole<HTMLButtonElement>('button', { name: 'Restore: Texas lease' });
+    await user.click(restore);
+    expect(mocks.archive).toHaveBeenCalledExactlyOnceWith('t1', false);
+    // Nothing is asked for twice.
+    expect(restore.disabled).toBe(true);
+    resolve({ ok: true });
+    expect(await screen.findByText('Texas lease restored')).toBeTruthy();
+    await waitFor(() => expect(rows()).toHaveLength(3));
+    expect(screen.getByRole('link', { name: 'Edit: Texas lease' })).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(yours()));
+    expect(beside('Spare').getByText('Not published')).toBeTruthy();
+    expect(address()).toBe('/leases/templates?template=t2');
+  });
+
+  it('can be read and brought back, not used or changed', async () => {
+    const user = userEvent.setup();
+    show('/leases/templates?template=t1', without);
+    // Where it stands is seen, though the row was closed.
+    await waitFor(() => expect(fold().open).toBe(true));
+    expect(screen.getByRole('link', { current: true }).textContent).toContain('Texas lease');
+    const panel = beside('Texas lease');
+    expect(panel.getByText('Archived')).toBeTruthy();
+    expect(panel.getByText('Rent is', { exact: false })).toBeTruthy();
+    for (const name of ['Use', 'Edit']) expect(panel.queryByRole('link', { name })).toBeNull();
+    expect(panel.queryByRole('heading', { name: 'Properties' })).toBeNull();
+    expect(
+      within(panel.getByLabelText('More').closest('details')!)
+        .getAllByRole('button')
+        .map(({ textContent }) => textContent),
+    ).toEqual(['Duplicate', 'DeleteIn 2 leases']);
+
+    await user.click(panel.getByRole('button', { name: 'Restore' }));
+    expect(mocks.archive).toHaveBeenCalledExactlyOnceWith('t1', false);
+    // It stays open, and the keyboard stays with it.
+    expect(await panel.findByRole('link', { name: 'Use' })).toBeTruthy();
+    expect(panel.getByText('4 homes')).toBeTruthy();
+    expect(panel.getByRole('heading', { name: 'Properties' })).toBeTruthy();
+    await waitFor(() =>
+      expect(panel.getByRole('button', { name: 'Duplicate' })).toHaveProperty('disabled', false),
+    );
+    expect(screen.getByRole('complementary').contains(document.activeElement)).toBe(true);
+    expect(address()).toBe('/leases/templates?template=t1');
+  });
+
+  it('is never the last one a lease can start from', async () => {
+    const user = userEvent.setup();
+    show('/leases/templates', list({ templates: [spare, standard] }));
+    const entry = (name: string) =>
+      beside(name).getByRole<HTMLButtonElement>('button', { name: /^Archive/ });
+    expect(entry('Standard')).toMatchObject({
+      disabled: true,
+      textContent: 'ArchiveOnly one published',
+    });
+    await user.click(screen.getByRole('link', { name: /^Spare/ }));
+    expect(entry('Spare')).toMatchObject({ disabled: false, textContent: 'Archive' });
+    cleanup();
+    show();
+    expect(entry('Standard').disabled).toBe(false);
+  });
+
+  it('stays where it is when that didn’t work', async () => {
+    const user = userEvent.setup();
+    show('/leases/templates?template=t1');
+    mocks.archive.mockResolvedValueOnce({ error: 'Template not found.' });
+    await pick(user, 'Texas lease', 'Archive');
+    expect(await screen.findByText('Template not found.')).toBeTruthy();
+    expect(mocks.load).not.toHaveBeenCalled();
+    mocks.archive.mockRejectedValueOnce(new Error('Connection lost'));
+    await pick(user, 'Texas lease', 'Archive');
+    expect(await screen.findByText('That could not be done. Try again.')).toBeTruthy();
+    expect(rows()).toHaveLength(3);
+    expect(address()).toBe('/leases/templates?template=t1');
+    expect(screen.queryByText('Texas lease archived')).toBeNull();
   });
 });
 

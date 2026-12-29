@@ -9,9 +9,11 @@ import {
   type AnalysisPayload,
   type PropertySelectionResult,
   type RoiDraftResult,
+  type SavedAnalysis,
   type ValidationIssue,
 } from '@/lib/analysis';
 import {
+  deleteRoiAnalysisAction,
   loadActualReturnsAction,
   loadRoiDraftAction,
   loadSavedRoiAnalysisAction,
@@ -84,6 +86,7 @@ import {
   setRoiView,
 } from '@/lib/analysis/return-path';
 import { browser } from './browser';
+import { Question } from '../look/Question';
 import styles from './analysis.module.css';
 import { unitName } from '@/lib/properties/format';
 
@@ -109,6 +112,15 @@ const failure = (code: string) =>
     FORBIDDEN: 'You do not have access to this analysis.',
     UNSUPPORTED_VERSION: 'This saved analysis uses an unsupported version.',
   })[code] ?? 'Could not complete this request. Your entries are kept. Try again.';
+
+const DELETING = {
+  label: 'Delete analysis',
+  title: 'Delete this analysis?',
+  confirm: 'Delete',
+  pending: 'Deleting…',
+  done: 'Analysis deleted',
+  failed: 'Could not delete the analysis. Try again.',
+};
 
 const glyph = (d: string) => (
   <svg
@@ -167,6 +179,10 @@ export function RoiWorkspace({
   const [scenarios, setScenarios] = useState<ScenarioDraft[]>([]);
   const [tax, setTax] = useState(false);
   const [revision, setRevision] = useState(0);
+  /** When the analysis was saved first, if it was. */
+  const [createdAt, setCreatedAt] = useState<string>();
+  /** Whether it is really to be deleted. */
+  const [deleting, setDeleting] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -191,6 +207,7 @@ export function RoiWorkspace({
   const [recovery, setRecovery] = useState<string | null>(null);
   const modal = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDetailsElement>(null);
+  const saveMenu = useRef<HTMLDetailsElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
   const [conflict, setConflict] = useState(false);
   // The one temporary What if. It belongs to a property; a state read for any other property
@@ -318,7 +335,8 @@ export function RoiWorkspace({
     periodRef.current = next;
     setPeriodState(next);
   }
-  function install(p: AnalysisPayload, rev: number) {
+  function install(p: AnalysisPayload, saved: SavedAnalysis | null) {
+    const rev = saved?.revision ?? 0;
     setPayload(p);
     setBenchmarks(
       p.benchmarks.length || rev > 0
@@ -330,6 +348,7 @@ export function RoiWorkspace({
     setValues(valuesFrom(p));
     setTax(!!p.options.tax);
     setRevision(rev);
+    setCreatedAt(saved?.createdAt);
     setDirty(false);
     setConflict(false);
     setErrors([]);
@@ -339,6 +358,7 @@ export function RoiWorkspace({
     const request = ++token.current;
     setLoading(true);
     setPayload(null);
+    setRevision(0);
     setFacts(null);
     setErrors([]);
     setMessage('');
@@ -361,14 +381,19 @@ export function RoiWorkspace({
       ]);
       if (request !== token.current) return;
       if (!saved.ok) {
-        setMessage(failure(saved.code));
+        // It is there, but all that is left to do is to delete it.
+        setRevision(saved.currentRevision ?? 0);
+        setCreatedAt(undefined);
+        setMessage(
+          saved.currentRevision ? 'What was saved can’t be read any more.' : failure(saved.code),
+        );
         return;
       }
       if (!draft.ok) {
         setMessage(failure(draft.code));
         return;
       }
-      install(saved.data?.payload ?? draft.data.payload, saved.data?.revision ?? 0);
+      install(saved.data?.payload ?? draft.data.payload, saved.data);
       setFacts(draft.data.facts);
       setSavedStatus(saved.data?.status ?? null);
       setAnnouncement(
@@ -391,6 +416,7 @@ export function RoiWorkspace({
     if (adopt) adoptLocation(waiting);
     token.current++;
     setPending(null);
+    setDeleting(false);
     setRecovery(null);
     setLoading(false);
     setSaving(false);
@@ -622,11 +648,11 @@ export function RoiWorkspace({
     field?.focus();
   }, [goTo]);
 
-  /** Closes the More actions menu, returning focus to its toggle, before the action runs. */
-  function fromMenu(action: () => void) {
-    if (menu.current) {
-      menu.current.open = false;
-      menu.current.querySelector('summary')?.focus();
+  /** Closes a menu, returning focus to its toggle, before the action runs. */
+  function fromMenu(action: () => void, used = menu) {
+    if (used.current) {
+      used.current.open = false;
+      used.current.querySelector('summary')?.focus();
     }
     action();
   }
@@ -740,12 +766,21 @@ export function RoiWorkspace({
       const saved = await saveRoiAnalysisAction({
         propertyId: selected,
         expectedRevision: revision,
+        createdAt,
         status,
         payload: p,
       });
       if (request !== token.current) return;
       if (!saved.ok) {
         setErrors(friendlyIssues(saved.issues ?? []));
+        if (saved.code === 'CONFLICT' && saved.currentRevision === 0) {
+          // What is on the screen can still be saved, as a new one.
+          setRevision(0);
+          setCreatedAt(undefined);
+          setSavedStatus(null);
+          setMessage('This analysis was deleted elsewhere. Save again to keep your version.');
+          return;
+        }
         setConflict(saved.code === 'CONFLICT');
         setMessage(failure(saved.code));
         if (saved.issues?.length) {
@@ -753,7 +788,7 @@ export function RoiWorkspace({
         }
         return;
       }
-      install(saved.data.payload, saved.data.revision);
+      install(saved.data.payload, saved.data);
       setSavedStatus(status);
       setMessage(`Saved ${status.toLowerCase()} - revision ${saved.data.revision}`);
       toast.success(`Analysis saved as ${status.toLowerCase()}.`);
@@ -764,6 +799,24 @@ export function RoiWorkspace({
     } finally {
       if (request === token.current) setSaving(false);
     }
+  }
+  /** Deletes what was saved, unless somebody saved over it meanwhile. */
+  async function deleteSaved() {
+    const request = token.current;
+    const gone = await deleteRoiAnalysisAction({
+      propertyId: selected,
+      expectedRevision: revision,
+      createdAt,
+    });
+    if (!gone.ok)
+      return {
+        message:
+          gone.code === 'CONFLICT'
+            ? 'This analysis was changed elsewhere. Reload it first.'
+            : failure(gone.code),
+      };
+    // It starts again from what is known about the property, in the same view.
+    if (request === token.current) switchProperty(selected, false, true);
   }
   function renderField(f: FieldSpec) {
     const error = errors.find((i) => i.path === f.path);
@@ -955,7 +1008,7 @@ export function RoiWorkspace({
                       Edit<span className={styles.wideText}> assumptions</span>
                     </span>
                   </a>
-                  <details className={`${styles.menu} ${styles.saveMenu}`}>
+                  <details className={`${styles.menu} ${styles.saveMenu}`} ref={saveMenu}>
                     <summary className="btn btn-primary" aria-label="Save analysis">
                       <BookmarkIcon />
                       {saving ? (
@@ -967,10 +1020,16 @@ export function RoiWorkspace({
                       )}
                     </summary>
                     <div role="group" aria-label="Save analysis options">
-                      <button disabled={saving || conflict} onClick={() => save('DRAFT')}>
+                      <button
+                        disabled={saving || conflict}
+                        onClick={() => fromMenu(() => save('DRAFT'), saveMenu)}
+                      >
                         Save draft
                       </button>
-                      <button disabled={saving || conflict} onClick={() => save('READY')}>
+                      <button
+                        disabled={saving || conflict}
+                        onClick={() => fromMenu(() => save('READY'), saveMenu)}
+                      >
                         Save ready
                       </button>
                     </div>
@@ -1005,6 +1064,11 @@ export function RoiWorkspace({
                       >
                         Reload saved analysis
                       </button>
+                      {revision > 0 && (
+                        <button disabled={saving} onClick={() => fromMenu(() => setDeleting(true))}>
+                          {DELETING.label}
+                        </button>
+                      )}
                     </>
                   )}
                   <button disabled={saving} onClick={() => fromMenu(() => choose(''))}>
@@ -1048,6 +1112,9 @@ export function RoiWorkspace({
                     </button>
                   )}
                   <button onClick={() => choose('')}>Change property</button>
+                  {revision > 0 && (
+                    <button onClick={() => setDeleting(true)}>{DELETING.label}</button>
+                  )}
                 </div>
               </section>
             ) : (
@@ -1443,6 +1510,18 @@ export function RoiWorkspace({
           </>
         )}
       </div>
+      {deleting && (
+        <Question
+          ending={DELETING}
+          run={deleteSaved}
+          close={() => setDeleting(false)}
+          done={(words) => toast.success(words)}
+        >
+          {`Its cases, benchmarks and tax estimate go with it${
+            dirty ? ', and so do your unsaved changes' : ''
+          }. The property stays as it is.`}
+        </Question>
+      )}
       {pending !== null && (
         <div
           className={styles.confirm}

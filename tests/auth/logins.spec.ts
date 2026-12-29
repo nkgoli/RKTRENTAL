@@ -283,6 +283,65 @@ test('an owner is added, given a property and invited, and starts over with a ne
   await expect(row(zoe.name)).toHaveCount(1);
 });
 
+test('an owner’s login is turned off, and an invite withdrawn', async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  const { home, manager } = await office();
+  const { owner: olive, property, organizationId } = home;
+  await signInTo(page, '/owners', manager.email, PASSWORD.manager);
+  const row = page.getByRole('row').filter({ hasText: olive.name });
+  const edited = page.getByRole('dialog', { name: 'Edit owner' });
+  const invite = async () => {
+    await row.getByRole('button', { name: `Send invite to ${olive.name}` }).click();
+    await expect(row).toContainText('Invited');
+    return openEmail(
+      client,
+      row.getByRole('link', { name: `View email to ${olive.name}` }),
+      `Your login for ${property.name}`,
+      'Choose a password',
+    );
+  };
+  /** Ends it from the owner's dialog, which is looked at on both devices first. */
+  const end = async (label: string, title: string, confirm: string, said: string) => {
+    await page.getByRole('button', { name: `Edit ${olive.name}` }).click();
+    for (const size of [phone, desktop]) {
+      await page.setViewportSize(size);
+      await seen(page);
+      await fits(page);
+    }
+    await edited.getByRole('button', { name: label }).click();
+    const question = page.getByRole('dialog', { name: title });
+    await seen(page);
+    await question.getByRole('button', { name: confirm, exact: true }).click();
+    await expect(page.getByRole('status').filter({ hasText: said })).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(row).toContainText('No login');
+  };
+
+  const first = await invite();
+  await end('Withdraw invite', `Withdraw ${olive.name}’s invite?`, 'Withdraw', 'Invite withdrawn');
+  const theirs = await device(browser, phone);
+  await theirs.goto(first);
+  await expect(theirs.getByRole('heading', { name: 'This link no longer works' })).toBeVisible();
+
+  // One a minute.
+  await client.emailDelivery.updateMany({
+    where: { organizationId },
+    data: { sentAt: new Date(Date.now() - 120_000) },
+  });
+  await page.reload();
+  await expect(row).toContainText('No login');
+  await choosePassword(theirs, await invite(), olive.name, PASSWORD.owner);
+  await expect(theirs).toHaveURL(/\/sign$/);
+  await page.reload();
+  await expect(row).toContainText('Active');
+  await end('Turn off login', `Turn off ${olive.name}’s login?`, 'Turn off', 'Login turned off');
+  // They are out at once, and still the owner of the building.
+  await theirs.reload();
+  await expect(theirs).toHaveURL(/\/sign-in/);
+  await theirs.context().close();
+  await expect(row.getByRole('link', { name: property.name })).toBeVisible();
+});
+
 test('one email and one password open the homes of two landlords', async ({ page, browser }) => {
   test.setTimeout(120_000);
   const email = `nia-${randomUUID()}@example.test`;

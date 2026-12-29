@@ -230,6 +230,9 @@ keepsLandlordsApart([
         },
       ],
     },
+    deleteRoiAnalysisAction: {
+      send: (of) => [{ propertyId: of.property.court, expectedRevision: 1 }],
+    },
   }),
   suite('rent-comps', () => import('@/app/(manager)/rent-comps/actions'), ['leasing'], {
     applyRentAction: {

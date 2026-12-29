@@ -165,8 +165,15 @@ for (const [width, height] of [
       );
       await expect(home.getByRole('table')).toContainText('Grace Turner');
       await check(page);
-      await home.getByRole('button', { name: 'Answered' }).click();
-      await expect(home.getByRole('button', { name: 'Answered' })).toHaveCount(0);
+      // Marked as answered, as open again after all, and as answered for good.
+      const mark = (name: string) => home.getByRole('button', { name, exact: true });
+      await mark('Answered').click();
+      await expect(mark('Not answered')).toBeFocused();
+      await check(page);
+      await mark('Not answered').click();
+      await expect(mark('Answered')).toBeFocused();
+      await mark('Answered').click();
+      await expect(mark('Not answered')).toBeVisible();
       const kept = await db.emailDelivery.findMany({ where: { organizationId } });
       expect(kept.map(({ kind, recipient }) => `${kind} ${recipient}`).sort()).toEqual([
         ...[`APPLICATION ${email}`, `LISTING_QUESTION ${email}`],

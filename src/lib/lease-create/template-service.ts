@@ -18,6 +18,8 @@ import { STANDARD_V2_ITEMS } from './standard-v2';
 export const STANDARD_NAME = 'Standard residential lease';
 
 const include = { items: { orderBy: { sortOrder: 'asc' as const } } };
+/** New leases can start from it: it was published, and isn't put away. */
+const offered = { version: { gt: 0 }, archivedAt: null };
 type Row = Prisma.LeaseTemplateGetPayload<{ include: typeof include }>;
 type Tx = Prisma.TransactionClient;
 
@@ -173,7 +175,7 @@ export async function ensureStandardTemplate(
 ): Promise<TemplateDefinition> {
   const find = (tx: Tx | PrismaClient) =>
     tx.leaseTemplate.findMany({
-      where: { organizationId, version: { gt: 0 } },
+      where: { organizationId, ...offered },
       include: {
         ...include,
         versions: { select: { publishedBy: true }, orderBy: { version: 'desc' }, take: 1 },
@@ -224,6 +226,8 @@ export type TemplateProperty = {
 };
 export type TemplateList = {
   templates: TemplateSummary[];
+  /** Those that were put away, the last one first. */
+  archived: TemplateSummary[];
   properties: TemplateProperty[];
   standardId: string;
 };
@@ -234,7 +238,7 @@ export async function listTemplates(
   client: PrismaClient = db,
 ): Promise<TemplateList> {
   const standard = await ensureStandardTemplate(organizationId, client);
-  const [rows, found] = await Promise.all([
+  const [all, found] = await Promise.all([
     client.leaseTemplate.findMany({
       where: { organizationId },
       include: { ...include, _count: { select: { leases: true } } },
@@ -252,30 +256,39 @@ export async function listTemplates(
       orderBy: { name: 'asc' },
     }),
   ]);
-  const properties = found.map(({ _count, ...property }): TemplateProperty => {
+  const rows = all.filter(({ archivedAt }) => !archivedAt);
+  const properties = found.map(({ _count, ...chosen }): TemplateProperty => {
+    // One that was put away counts again once it is back.
+    const own = rows.find(({ id }) => id === chosen.defaultLeaseTemplateId);
+    const property = { ...chosen, defaultLeaseTemplateId: own?.id ?? null };
     const starts = defaultTemplate(rows, property, standard.id);
-    const own = { ...property, defaultLeaseTemplateId: null };
+    const without = { ...property, defaultLeaseTemplateId: null };
     return {
       ...property,
       homes: _count.units,
       template: starts ? { id: starts.id, name: starts.name } : null,
-      usual: defaultTemplate(rows, own, standard.id)?.id ?? null,
+      usual: defaultTemplate(rows, without, standard.id)?.id ?? null,
     };
+  });
+  const summary = (row: (typeof all)[number]): TemplateSummary => ({
+    ...toDefinition(row),
+    // A template that was never published has only its draft to show.
+    ...(row.version === 0 && row.draft ? cleanContent(row.draft) : {}),
+    usageCount: row._count.leases,
+    hasDraft: row.draft !== null,
+    updatedAt: (row.draftSavedAt ?? row.updatedAt).toISOString(),
+    homes: properties
+      .filter(({ template }) => template?.id === row.id)
+      .reduce((sum, { homes }) => sum + homes, 0),
   });
   return {
     standardId: standard.id,
     properties,
-    templates: rows.map((row) => ({
-      ...toDefinition(row),
-      // A template that was never published has only its draft to show.
-      ...(row.version === 0 && row.draft ? cleanContent(row.draft) : {}),
-      usageCount: row._count.leases,
-      hasDraft: row.draft !== null,
-      updatedAt: (row.draftSavedAt ?? row.updatedAt).toISOString(),
-      homes: properties
-        .filter(({ template }) => template?.id === row.id)
-        .reduce((sum, { homes }) => sum + homes, 0),
-    })),
+    templates: rows.map(summary),
+    archived: all
+      .filter(({ archivedAt }) => archivedAt)
+      .sort((a, b) => Number(b.archivedAt) - Number(a.archivedAt))
+      .map(summary),
   };
 }
 
@@ -301,7 +314,7 @@ export async function getTemplate(
   client: PrismaClient = db,
 ): Promise<TemplateDefinition | null> {
   const row = await client.leaseTemplate.findFirst({
-    where: { id, organizationId, version: { gt: 0 } },
+    where: { id, organizationId, ...offered },
     include,
   });
   return row ? toDefinition(row) : null;
@@ -426,7 +439,7 @@ export async function readyTemplate(
 ): Promise<{ id: string }> {
   const { items, ...wanted } = finishContent(cleanContent(readyMade(source)));
   const rows = await client.leaseTemplate.findMany({
-    where: { organizationId, state: wanted.state, version: { gt: 0 } },
+    where: { organizationId, state: wanted.state, ...offered },
     include,
     orderBy: { createdAt: 'asc' },
   });
@@ -586,7 +599,7 @@ export async function chooseTemplates(
   const ids = wanted.filter((id) => id !== null);
   await client.$transaction(async (tx) => {
     const templates = await tx.leaseTemplate.findMany({
-      where: { organizationId, id: { in: ids } },
+      where: { organizationId, id: { in: ids }, archivedAt: null },
       select: { version: true },
     });
     if (templates.length !== ids.length) throw notFound();
@@ -601,6 +614,23 @@ export async function chooseTemplates(
       if (count !== chosen.length) throw new TemplateError('Property not found.');
     }
   });
+}
+
+/**
+ * Puts a template away, or brings it back. No new lease starts from one that was put away, and the
+ * properties it was chosen for use another. Once it is back they have it again.
+ */
+export async function archiveTemplate(
+  organizationId: string,
+  id: string,
+  archived: boolean,
+  client: PrismaClient = db,
+): Promise<void> {
+  // Not through the client: `updatedAt` says when its wording was last written.
+  const count = await client.$executeRaw`
+    UPDATE "LeaseTemplate" SET "archivedAt" = ${archived ? new Date() : null}::timestamp
+    WHERE "id" = ${id} AND "organizationId" = ${organizationId}`;
+  if (!count) throw notFound();
 }
 
 /** Leases keep the template they were written from; properties go back to the automatic choice. */

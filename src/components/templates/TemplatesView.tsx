@@ -1,8 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef, useState, type MouseEvent } from 'react';
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import {
+  archiveTemplateAction,
   createTemplateAction,
   loadTemplatesAction,
   readyTemplateAction,
@@ -16,6 +17,7 @@ import type {
 } from '@/lib/lease-create/template-service';
 import { stateCode, stateName, type StateCode } from '@/lib/lease-create/us-states';
 import { useAddress } from '../look/address';
+import { Fold } from '../look/Fold';
 import { useLive } from '../look/live';
 import look from '../look/look.module.css';
 import { MoreMenu } from '../look/Panel';
@@ -56,10 +58,11 @@ export function TemplatesView({ list: given }: { list: TemplateList }) {
   const [added, setAdded] = useState('');
   /** Whose properties are being chosen. */
   const [choosing, setChoosing] = useState('');
-  const { properties } = list;
+  const yours = useRef<HTMLElement>(null);
+  const { properties, archived } = list;
   const templates = [...list.templates].sort((a, b) => b.homes - a.homes);
   const homes = homesByState(list);
-  const own = templates.find(({ id }) => id === values.template);
+  const own = [...templates, ...archived].find(({ id }) => id === values.template);
   // "1" is a new template, wherever the landlord's homes are.
   const state = stateCode(values.new === '1' ? [...homes.keys()][0] : values.new);
   const ready = !own && values.new ? (state ?? ANY) : '';
@@ -74,6 +77,9 @@ export function TemplatesView({ list: given }: { list: TemplateList }) {
     );
     if (last.current && !opened && document.activeElement === document.body)
       link?.focus({ preventScroll: true });
+    // One that was put away is behind a row that opens.
+    const fold = link?.closest('details');
+    if (opened && fold) fold.open = true;
     if (opened !== last.current) link?.scrollIntoView?.({ block: 'nearest' });
     last.current = opened;
   }, [opened]);
@@ -87,16 +93,16 @@ export function TemplatesView({ list: given }: { list: TemplateList }) {
   };
   const shut = () => close({ template: '', new: '' });
 
-  const run = async (
-    act: () => Promise<{ id: string } | { error: string }>,
-    then: (id: string) => unknown,
+  const run = async <Done extends object>(
+    act: () => Promise<Done | { error: string }>,
+    then: (done: Done) => unknown,
   ) => {
     if (busy) return;
     setBusy(true);
     try {
       const result = await act();
       if ('error' in result) toast.error(result.error);
-      else await then(result.id);
+      else await then(result);
     } catch {
       toast.error('That could not be done. Try again.');
     } finally {
@@ -107,11 +113,38 @@ export function TemplatesView({ list: given }: { list: TemplateList }) {
   const add = (source: TemplateSource, near = false) =>
     run(
       () => createTemplateAction(source),
-      async (id) => {
+      async ({ id }) => {
         await reload();
         setAdded(id);
         setChoosing(near ? id : '');
         see({ template: id });
+      },
+    );
+  /** What had the focus went with it. */
+  const gone = async () => {
+    if (own) shut();
+    await reload();
+    yours.current?.focus({ preventScroll: true });
+  };
+  const restore = (template: TemplateSummary) =>
+    run(
+      () => archiveTemplateAction(template.id, false),
+      async () => {
+        toast.success(`${nameOf(template)} restored`);
+        await reload();
+        // One that is open beside the list has other buttons then, and takes it back (`Panel`).
+        yours.current?.focus({ preventScroll: true });
+      },
+    );
+  const archive = (template: TemplateSummary) =>
+    run(
+      () => archiveTemplateAction(template.id, true),
+      () => {
+        toast.success(`${nameOf(template)} archived`, {
+          label: 'Undo',
+          onClick: () => void restore(template),
+        });
+        return gone();
       },
     );
   const source: ReadyMade = state ? { kind: 'state', state } : { kind: 'general' };
@@ -129,7 +162,7 @@ export function TemplatesView({ list: given }: { list: TemplateList }) {
               onClick={() =>
                 void run(
                   () => createTemplateAction({ kind: 'blank' }),
-                  (id) => go(editorOf(id)),
+                  ({ id }) => go(editorOf(id)),
                 )
               }
             >
@@ -142,7 +175,7 @@ export function TemplatesView({ list: given }: { list: TemplateList }) {
             </MoreMenu>
           </div>
         </div>
-        <section className={styles.yours} aria-labelledby="yours">
+        <section className={styles.yours} aria-labelledby="yours" ref={yours} tabIndex={-1}>
           <h2 id="yours">Yours</h2>
           <ul>
             {templates.map((template) => (
@@ -158,9 +191,41 @@ export function TemplatesView({ list: given }: { list: TemplateList }) {
                       : homesText(template.homes)
                 }
                 follow={(event) => follow(event, { template: template.id })}
-              />
+              >
+                <a
+                  className="btn btn-secondary"
+                  href={editorOf(template.id)}
+                  aria-label={`Edit: ${nameOf(template)}`}
+                >
+                  Edit
+                </a>
+              </Row>
             ))}
           </ul>
+          {archived.length > 0 && (
+            <Fold id="archived" name="Archived" says={archived.length}>
+              <ul className={styles.away}>
+                {archived.map((template) => (
+                  <Row
+                    key={template.id}
+                    template={template}
+                    on={template === shown}
+                    follow={(event) => follow(event, { template: template.id })}
+                  >
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      disabled={busy}
+                      aria-label={`Restore: ${nameOf(template)}`}
+                      onClick={() => void restore(template)}
+                    >
+                      Restore
+                    </button>
+                  </Row>
+                ))}
+              </ul>
+            </Fold>
+          )}
         </section>
         <section className={styles.states} aria-labelledby="by-state">
           <div className={look.head}>
@@ -187,15 +252,16 @@ export function TemplatesView({ list: given }: { list: TemplateList }) {
         <OwnTemplate
           key={shown.id}
           template={shown}
+          archived={archived.includes(shown)}
+          only={templates.every((one) => one === shown || !one.version)}
           properties={properties}
           choosing={choosing === shown.id}
           setChoosing={(on) => setChoosing(on ? shown.id : '')}
           busy={busy}
           duplicate={() => void add({ kind: 'copy', templateId: shown.id })}
-          removed={async () => {
-            if (own) shut();
-            await reload();
-          }}
+          archive={() => void archive(shown)}
+          restore={() => void restore(shown)}
+          removed={gone}
           reload={reload}
           close={own && shut}
         />
@@ -208,7 +274,7 @@ export function TemplatesView({ list: given }: { list: TemplateList }) {
             use={() =>
               void run(
                 () => readyTemplateAction(source),
-                (id) => go(`/leases/new?${new URLSearchParams({ template: id })}`),
+                ({ id }) => go(`/leases/new?${new URLSearchParams({ template: id })}`),
               )
             }
             adopt={() => void add(source, nearOf(state, properties).length > 0)}
@@ -225,12 +291,15 @@ function Row({
   on,
   standing,
   follow,
+  children,
 }: {
   template: TemplateSummary;
   on: boolean;
   /** How many homes use it, or that it cannot be used yet. */
-  standing: string;
+  standing?: string;
   follow: (event: MouseEvent) => void;
+  /** Its button. */
+  children: ReactNode;
 }) {
   const name = nameOf(template);
   const changed = template.version > 0 && template.hasDraft;
@@ -256,9 +325,7 @@ function Row({
         </span>
       </a>
       <span className={cx(look.mute, look.num)}>{standing}</span>
-      <a className="btn btn-secondary" href={editorOf(template.id)} aria-label={`Edit: ${name}`}>
-        Edit
-      </a>
+      {children}
     </li>
   );
 }

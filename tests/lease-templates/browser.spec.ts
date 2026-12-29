@@ -138,6 +138,59 @@ test('a template with contradicting clauses is not published', async ({ page }) 
   await remove(page, name);
 });
 
+for (const [width, height] of [
+  [1440, 900],
+  [390, 844],
+])
+  test(`a template is put away and comes back at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await signInTo(page, LIBRARY);
+    await own(page, 'any', /^General lease/);
+    const name = `Old wording ${Date.now()}`;
+    await nameField(page).fill(name);
+    await expect(status(page)).toHaveText('Saved');
+    const address = page.url();
+    const panel = beside(page, name);
+    const yours = page.getByRole('region', { name: 'Yours', exact: true });
+    const row = yours.getByRole('link', { name: new RegExp(`^${name}`) });
+    const away = yours.locator('details').filter({ hasText: 'Archived' });
+    const toast = (text: string) => page.getByRole('status').filter({ hasText: text });
+    const archive = async () => {
+      await panel.locator('summary').click();
+      await button(page, 'Archive').click();
+      await expect(panel).toHaveCount(0);
+      await expect(row).toHaveCount(0);
+      await expect(yours).toBeFocused();
+    };
+    await bar(page).getByRole('link', { name: 'Close' }).click();
+    await archive();
+    await toast(`${name} archived`).getByRole('button', { name: 'Undo' }).click();
+    await expect(row).toBeVisible();
+    await toast(`${name} restored`).getByRole('button', { name: 'Dismiss' }).click();
+    await row.click();
+    await archive();
+    await toast(`${name} archived`).getByRole('button', { name: 'Dismiss' }).click();
+
+    await away.locator('summary').first().click();
+    await expect(row).toBeVisible();
+    await seen(page);
+    await fits(page);
+    // It can still be read, but not written: its address leads back to the list.
+    await page.goto(address);
+    await expect(page).toHaveURL(new RegExp(`${LIBRARY}\\?template=[^/]+$`));
+    await expect(panel).toContainText('Archived');
+    await expect(panel.getByRole('link', { name: 'Use' })).toHaveCount(0);
+    await seen(page);
+    await fits(page);
+    await panel.getByRole('button', { name: 'Restore' }).click();
+    await expect(panel.getByRole('link', { name: 'Use' })).toBeVisible();
+    // It stays open, and the keyboard stays with it.
+    await expect(panel.locator(':focus')).toHaveCount(1);
+    await panel.getByRole('link', { name: 'Edit', exact: true }).click();
+    await ready(page);
+    await remove(page, name);
+  });
+
 test('typing is kept while the server cannot be reached', async ({ page }) => {
   await signInTo(page, LIBRARY);
   await button(page, 'Blank template').click();

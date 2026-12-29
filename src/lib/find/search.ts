@@ -137,7 +137,7 @@ export async function search(
       : [],
     leasing
       ? client.leaseTemplate.findMany({
-          where: { organizationId, ...named },
+          where: { organizationId, archivedAt: null, ...named },
           select: { id: true, name: true },
           orderBy: { name: 'asc' },
           take: LIMIT,

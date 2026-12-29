@@ -365,6 +365,9 @@ out of reach. It is one draft (`WizardDraft`) with two sides, and every change g
   the same (`readyTemplate`), because a lease points at the version it was written from.
 - A property has a template of its own (`defaultLeaseTemplateId`) or goes by its state
   (`defaultTemplate`). `chooseTemplates` sets several at once; `null` gives one back to its state.
+- One that was put away (`archivedAt`, `archiveTemplate`) stays for the leases written from it. Whatever
+  starts a lease asks for those that are `offered`, so its properties use another until it is back.
+  Their `defaultLeaseTemplateId` isn't touched. Its editor leads back to the list, where **Restore** is.
 - **The editor** (`/leases/templates/<id>`, `src/components/template-editor`) has the frame, the paper
   and the controls of the lease editor. Fields each lease fills in are shown by their names, the usual
   terms and the landlord's own values by what they say.

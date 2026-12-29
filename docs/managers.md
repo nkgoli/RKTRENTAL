@@ -125,8 +125,10 @@ your login back for a week, in case it was somebody else who knew your password.
   they sign its leases. An owner can also be added from the property form, the
   property's page or while a lease is sent. **Send invite** emails them a
   link to choose a password, and so does the first lease they have to sign. A
-  new email ends the old login. **Remove** is there until a property or a sent
-  lease is theirs.
+  new email ends the old login. **Turn off login** and **Withdraw invite**,
+  under **Edit**, end it without one: they are signed out, stay an owner, and
+  can be invited again. **Remove** is there until a property or a sent lease is
+  theirs.
 - **Team** (`/team`) — add whoever helps you: **Everything** makes them a manager
   like you, **Only some** gives them **Repairs**, **Leasing** or **Money**, or
   two of these. Messages with tenants are part of leasing. They are emailed a link
@@ -145,8 +147,8 @@ your login back for a week, in case it was somebody else who knew your password.
   kids” that can break fair housing law. People ask a question there, or have a
   link to apply sent to their own inbox. You are emailed, and both wait at the
   home: **Reply** opens your mail program, **Answered** marks a question as
-  done. The page closes by itself once a lease for the home is signed; **Close**
-  does it sooner.
+  done, and **Not answered** opens it again. The page closes by itself once a
+  lease for the home is signed; **Close** does it sooner.
 - **Finding tenants** — open the home in Leasing. Whoever saw your listing
   applies there, and **Invite** emails somebody you know already a link to
   apply. **⋯** on an invitation’s page corrects or withdraws it until they
@@ -189,7 +191,10 @@ your login back for a week, in case it was somebody else who knew your password.
   for every state. Click one to read it. **Use** starts a lease from it, and
   **Make it yours** makes a template of it that you can change. **Change**,
   beside **Properties**, picks the ones whose leases start from it. A property
-  nobody picked one for goes by its state.
+  nobody picked one for goes by its state. **Archive**, under **⋯**, puts away
+  one you no longer use. It waits under **Archived** until you press
+  **Restore**. The leases written from it keep their wording, and its properties
+  go by their state for as long.
 - **Editing a template** — like writing a lease, with what its leases have in
   common on the right: the day rent is due, the late fee, pets, smoking,
   subletting, clauses, other fees and your state's rules. It saves by itself.
@@ -455,6 +460,9 @@ your login back for a week, in case it was somebody else who knew your password.
   then counts every payment that has come due since the property's records in
   RocketRental begin. For a refinanced loan, enter the last payment of the old
   one and add the new one.
+- **ROI analysis** (`/roi-analysis`) — what a property returns with numbers you
+  assume. **Save** keeps it with its cases, benchmarks and tax estimate.
+  **Delete analysis**, under **⋯**, starts it again from the property's details.
 - **Rent comps** (`/rent-comps`) — compare a unit's rent with nearby comps
   before setting market rent.
 - **Connected services** (`/integrations`) — connect or disconnect screening

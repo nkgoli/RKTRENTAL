@@ -21,17 +21,20 @@ export const nameOf = ({ name }: Pick<TemplateSummary, 'name'>) => name || 'Unti
 /** Beside the list: on a large screen always, on a phone once it was opened. */
 function Beside({
   name,
+  step,
   close,
   children,
 }: {
   name: string;
+  /** It has other buttons than before. */
+  step?: string;
   /** Left out while nothing was opened. */
   close?: () => void;
   children: ReactNode;
 }) {
   if (close)
     return (
-      <Panel label={name} close={close} className={styles.panel}>
+      <Panel label={name} step={step} close={close} className={styles.panel}>
         {children}
       </Panel>
     );
@@ -45,22 +48,32 @@ function Beside({
 /** One of the landlord's own templates. */
 export function OwnTemplate({
   template,
+  archived,
+  only,
   properties,
   choosing,
   setChoosing,
   busy,
   duplicate,
+  archive,
+  restore,
   removed,
   reload,
   close,
 }: {
   template: TemplateSummary;
+  /** It was put away. */
+  archived: boolean;
+  /** There is no other that a lease could start from. */
+  only: boolean;
   properties: TemplateProperty[];
   /** Its properties are being chosen. */
   choosing: boolean;
   setChoosing: (choosing: boolean) => void;
   busy: boolean;
   duplicate: () => void;
+  archive: () => void;
+  restore: () => void;
   /** After it was deleted. */
   removed: () => Promise<void>;
   reload: () => Promise<void>;
@@ -86,33 +99,52 @@ export function OwnTemplate({
   }
 
   return (
-    <Beside name={name} close={close}>
+    <Beside name={name} step={archived ? 'archived' : undefined} close={close}>
       <Door
         title={name}
         word
         mark="ink"
         under={stateName(template.state) || 'Any state'}
-        status={version ? homesText(homes) : 'Not published'}
+        status={archived ? 'Archived' : version ? homesText(homes) : 'Not published'}
         close={close}
       />
       <div className={cx(look.acts, styles.acts)}>
-        {version > 0 && (
-          <a className="btn btn-primary" href={`/leases/new?template=${encodeURIComponent(id)}`}>
-            Use
-          </a>
+        {archived ? (
+          <button type="button" className="btn btn-primary" disabled={busy} onClick={restore}>
+            Restore
+          </button>
+        ) : (
+          <>
+            {version > 0 && (
+              <a
+                className="btn btn-primary"
+                href={`/leases/new?template=${encodeURIComponent(id)}`}
+              >
+                Use
+              </a>
+            )}
+            <a
+              className={cx('btn', version > 0 ? 'btn-secondary' : 'btn-primary')}
+              href={`/leases/templates/${encodeURIComponent(id)}`}
+            >
+              Edit
+            </a>
+          </>
         )}
-        <a
-          className={cx('btn', version > 0 ? 'btn-secondary' : 'btn-primary')}
-          href={`/leases/templates/${encodeURIComponent(id)}`}
-        >
-          Edit
-        </a>
         <MoreMenu>
           <li>
             <button type="button" disabled={busy} onClick={duplicate}>
               Duplicate
             </button>
           </li>
+          {!archived && (
+            <li>
+              <button type="button" disabled={busy || only} onClick={archive}>
+                Archive
+                {only && <small>Only one published</small>}
+              </button>
+            </li>
+          )}
           <li>
             <button type="button" disabled={usageCount > 0} onClick={() => setAsking(true)}>
               Delete
@@ -125,7 +157,7 @@ export function OwnTemplate({
           </li>
         </MoreMenu>
       </div>
-      {version > 0 && properties.length > 0 && (
+      {!archived && version > 0 && properties.length > 0 && (
         <section className={cx(look.sec, styles.used)} aria-labelledby="used-for">
           <div className={look.head}>
             <h2 id="used-for">Properties</h2>

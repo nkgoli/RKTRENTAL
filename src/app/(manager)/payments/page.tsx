@@ -31,6 +31,7 @@ import {
   type RentRollRow,
   type RentStatus,
 } from '@/lib/ledger';
+import { enterDueIncome } from '@/lib/income/repeats';
 import { payableLeases } from '@/lib/ledger/received';
 import { providerOf } from '@/lib/payments/provider';
 import { applyLateFeeAction } from './actions';
@@ -105,7 +106,10 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Sea
     : 'all';
 
   // Idempotent: only creates rent charges that do not exist yet.
-  await ensureRentCharges(session.organizationId, now);
+  await Promise.all([
+    ensureRentCharges(session.organizationId, now),
+    enterDueIncome({ organizationId: session.organizationId, now }),
+  ]);
   const [overview, autopays, provider] = await Promise.all([
     loadPaymentsOverview(session.organizationId, month, now, undefined, scope),
     tenantAutopays(session.organizationId, now),

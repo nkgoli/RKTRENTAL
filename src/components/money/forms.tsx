@@ -1,30 +1,39 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import {
   removeExpenseAction,
+  removeIncomeAction,
   removeMortgageAction,
   saveExpenseAction,
+  saveIncomeAction,
   saveMortgageAction,
   saveRepeatingAction,
+  saveRepeatingIncomeAction,
   stopRepeatingAction,
+  stopRepeatingIncomeAction,
 } from '@/app/(manager)/returns/actions';
-import type { ExpenseProblems, RepeatingProblems } from '@/lib/expenses/core';
-import type { ExpenseView, RepeatingView } from '@/lib/expenses/view';
+import type { EntryKind } from '@/lib/expenses/entry';
+import type { ExpenseView } from '@/lib/expenses/view';
 import { fullDay, monthEnd } from '@/lib/homes/look';
+import type { IncomeView } from '@/lib/income/view';
 import { formatMoney } from '@/lib/ledger/statement';
 import { localToday } from '@/lib/local-day';
 import type { MortgageProblems } from '@/lib/mortgages/core';
 import type { MortgageView } from '@/lib/mortgages/view';
 import type { EntryProperty } from '@/lib/properties/places';
 import { EntryForm } from '../look/EntryForm';
+import type { SaveEntry } from '../look/useEntry';
 import { PlaceFields, PropertyField } from '../returns/EntryDialog';
 import {
-  ExpenseFields,
+  EntryFields,
   MortgageFields,
   RepeatingFields,
   STOPPED,
-  STOPPING,
+  stopping,
+  type Wrong,
 } from '../returns/fields';
+import { KINDS, kindOf, type EntryView, type RepeatingEntry } from '../returns/kinds';
 import { Receipts, useReceipts } from '../returns/Receipts';
 import type { ToastInput } from '../ui/Toast';
 
@@ -46,9 +55,42 @@ type Common = {
   cancel: () => void;
 };
 
+type Entering<View extends EntryView> = Common & {
+  entry?: View;
+  /** What it is one time of, as long as there are more to come. */
+  repeating?: RepeatingEntry;
+  /** Opens that instead. */
+  change?: () => void;
+  /** The one that is shown: a new one is most likely from it. */
+  month: string;
+  /** All that a new one can be for. */
+  place?: Place;
+};
+
 /** A cost that is written down, put right or removed. */
-export function CostForm({
-  cost,
+export function CostForm(entering: Entering<ExpenseView>) {
+  const { save, ...receipts } = useReceipts({
+    of: 'expense',
+    noun: 'cost',
+    given: entering.entry?.receipts,
+    onSave: saveExpenseAction,
+    partly: entering.changed,
+  });
+  return (
+    <AnyForm {...entering} kind="cost" onSave={save} onRemove={removeExpenseAction}>
+      <Receipts {...receipts} />
+    </AnyForm>
+  );
+}
+
+/** The same for what came in besides the rent. */
+export const IncomeForm = (entering: Entering<IncomeView>) => (
+  <AnyForm {...entering} kind="income" onSave={saveIncomeAction} onRemove={removeIncomeAction} />
+);
+
+function AnyForm<Problems extends Wrong>({
+  kind,
+  entry,
   month,
   place,
   properties,
@@ -56,39 +98,30 @@ export function CostForm({
   repeating,
   change,
   elsewhere,
-  changed,
+  onSave,
+  onRemove,
   done,
   cancel,
-}: Common & {
-  cost?: ExpenseView;
-  /** What it is one time of, as long as there are more to come. */
-  repeating?: RepeatingView;
-  /** Opens that instead. */
-  change?: () => void;
-  /** The one that is shown: a new cost is most likely from it. */
-  month: string;
-  /** All that a new one can be for. */
-  place?: Place;
+  children,
+}: Entering<EntryView> & {
+  kind: EntryKind;
+  onSave: SaveEntry<Problems>;
+  onRemove: (id: string) => Promise<void>;
+  /** What there is to fill in besides. */
+  children?: ReactNode;
 }) {
   const today = localToday();
-  const { save, ...receipts } = useReceipts({
-    of: 'expense',
-    noun: 'cost',
-    given: cost?.receipts,
-    onSave: saveExpenseAction,
-    partly: changed,
-  });
   return (
-    <EntryForm<ExpenseProblems>
-      noun="cost"
-      id={cost?.id ?? null}
-      removing={cost && `${formatMoney(cost.amountCents)} · ${fullDay(cost.day)}`}
-      onSave={save}
-      onRemove={removeExpenseAction}
+    <EntryForm<Problems>
+      noun={kind}
+      id={entry?.id ?? null}
+      removing={entry && `${formatMoney(entry.amountCents)} · ${fullDay(entry.day)}`}
+      onSave={onSave}
+      onRemove={onRemove}
       afterwards={(data) =>
         elsewhere({
           propertyId: String(data.get('propertyId')),
-          day: String(data.get('occurredOn')),
+          day: String(data.get(KINDS[kind].day)),
         })
       }
       done={done}
@@ -104,48 +137,54 @@ export function CostForm({
           ) : (
             <PlaceFields
               properties={properties}
-              its={cost}
-              within={cost ? undefined : propertyId}
+              its={entry}
+              within={entry ? undefined : propertyId}
               error={problems.propertyId}
             />
           )}
-          <ExpenseFields
-            expense={cost}
+          <EntryFields
+            kind={kind}
+            entry={entry}
             day={today.startsWith(month) ? today : monthEnd(`${month}-01`, 0)}
             repeating={repeating}
             change={change}
             problems={problems}
           />
-          <Receipts {...receipts} />
+          {children}
         </>
       )}
     </EntryForm>
   );
 }
 
-/** A cost that comes back: it changes from its next time on, or stops. */
+/** What comes back: it changes from its next time on, or stops. */
 export function RepeatingForm({
-  cost,
+  entry,
   properties,
   done,
   cancel,
-}: Common & { cost: RepeatingView }) {
+}: Common & { entry: RepeatingEntry }) {
+  const kind = kindOf(entry);
+  const [save, stop] =
+    kind === 'income'
+      ? [saveRepeatingIncomeAction, stopRepeatingIncomeAction]
+      : [saveRepeatingAction, stopRepeatingAction];
   return (
-    <EntryForm<RepeatingProblems>
-      noun="cost"
-      title="Repeating cost"
-      id={cost.id}
+    <EntryForm<Wrong>
+      noun={kind}
+      title={`Repeating ${kind}`}
+      id={entry.id}
       removing={STOPPED}
-      ending={STOPPING}
-      onSave={saveRepeatingAction}
-      onRemove={stopRepeatingAction}
+      ending={stopping(kind)}
+      onSave={save}
+      onRemove={stop}
       done={done}
       cancel={cancel}
     >
       {(problems) => (
         <>
-          <PlaceFields properties={properties} its={cost} error={problems.propertyId} />
-          <RepeatingFields cost={cost} problems={problems} />
+          <PlaceFields properties={properties} its={entry} error={problems.propertyId} />
+          <RepeatingFields entry={entry} problems={problems} />
         </>
       )}
     </EntryForm>

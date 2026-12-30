@@ -1,4 +1,5 @@
 import { isOperating, type ExpenseCategoryValue } from '@/lib/expenses/core';
+import type { IncomeCategoryValue } from '@/lib/income/core';
 import type { Cents } from '@/lib/ledger/core';
 import { computeReturns, type Purchase, type ReturnsMetrics } from '@/lib/returns/core';
 import {
@@ -16,8 +17,10 @@ import {
   ratesOver,
   rowsOf,
   type Ahead,
+  type ByKind,
   type ByMonth,
   type Costs,
+  type OtherIncome,
   type Returning,
 } from '@/lib/returns/year';
 
@@ -32,6 +35,9 @@ export type ScopedUnitInput = {
   /** Every cost that is for it alone, and what there is of those that come back. */
   costs?: Costs;
   returning?: Returning;
+  /** The same of what it brings in besides its rent. */
+  otherIncome?: OtherIncome;
+  returningIncome?: Returning<IncomeCategoryValue>;
 };
 
 /** A payment, or the sum of a unit's payments for one month (paidAt = any day in it). */
@@ -41,35 +47,43 @@ export type ScopedPaymentInput = {
   paidAt: Date;
 };
 
-/** An expense, or the sum of one category's expenses for one month. */
-export type ScopedExpenseInput = {
+type Entered = {
   /** The home it is for. Without one it is for the whole property. */
   unitId?: string | null;
   category: string;
   label: string;
   amountCents: number;
-  occurredOn: Date;
 };
+/** An expense, or the sum of one category's expenses for one month. */
+export type ScopedExpenseInput = Entered & { occurredOn: Date };
+/** The same for what comes in besides the rent. */
+export type ScopedIncomeInput = Entered & { receivedOn: Date };
 
 export type ScopedReturnsInput = {
   property: Purchase & {
     /** What was paid on its loans, by month (YYYY-MM). */
     loans: ByMonth | undefined;
-    /** The month of its first rent or cost. */
+    /** The month of its first rent, other income or cost. */
     first: string | undefined;
     /**
-     * Where that is less than a year ago: what is known of the next months, and every cost. The
-     * homes have for themselves what is for one of them alone.
+     * Where that is less than a year ago: what is known of the next months, every cost and all the
+     * other income. The homes have for themselves what is for one of them alone.
      */
     ahead?: Ahead;
     costs?: Costs;
+    otherIncome?: OtherIncome;
   };
   units: ScopedUnitInput[];
   payments: ScopedPaymentInput[];
+  otherIncome?: ScopedIncomeInput[];
   expenses: ScopedExpenseInput[];
   period: ResolvedPeriod;
   unitId?: string;
+  /** Of a property: with the rent of its homes that are archived. */
+  archived?: boolean;
 };
+
+type Breakdown = { category: string; label: string; amountCents: number }[];
 
 export type ScopedReturns = {
   unitId: string | null;
@@ -79,10 +93,14 @@ export type ScopedReturns = {
   monthly: SeriesPoint[];
   yearly: YearlyPoint[];
   /** What was spent, by category. Of a home, only what was for that home alone. */
-  expenseBreakdown: { category: string; label: string; amountCents: number }[];
+  expenseBreakdown: Breakdown;
   /** Of a home: its share of what it cost to run the whole property. */
   sharedCents: number;
+  /** The same for what came in besides the rent. */
+  otherIncome: Breakdown;
+  sharedIncomeCents: number;
   dueCents: number;
+  /** The rent that was paid. */
   collectedCents: number;
   occupancy: number;
   occupiedUnits: number;
@@ -107,11 +125,26 @@ function allocationShare(unit: ScopedUnitInput, units: ScopedUnitInput[]): numbe
   return units.length ? 1 / units.length : 0;
 }
 
+const sumOf = (rows: readonly { amountCents: Cents }[]) =>
+  rows.reduce((sum, { amountCents }) => sum + amountCents, 0);
+
+/** By category, the largest first. */
+function breakdownOf(rows: readonly Entered[]): Breakdown {
+  const breakdown = new Map<string, Breakdown[number]>();
+  for (const { category, label, amountCents } of rows) {
+    const row = breakdown.get(category) ?? { category, label, amountCents: 0 };
+    row.amountCents += amountCents;
+    breakdown.set(category, row);
+  }
+  return [...breakdown.values()].sort((a, b) => b.amountCents - a.amountCents);
+}
+
 /**
  * Produces a property or unit returns view from the same cent-based return
- * calculations used by the portfolio screen. Of the costs for the whole property
- * and of its debt, a unit receives its share by scheduled/listed rent (or an
- * equal share when none is available). What was for one unit counts there alone.
+ * calculations used by the portfolio screen. Of the costs and other income of the
+ * whole property and of its debt, a unit receives its share by scheduled/listed
+ * rent (or an equal share when none is available). What was for one unit counts
+ * there alone.
  */
 export function computeScopedReturns(input: ScopedReturnsInput): ScopedReturns {
   const liveUnits = input.units.filter((unit) => unit.status !== 'ARCHIVED');
@@ -119,48 +152,70 @@ export function computeScopedReturns(input: ScopedReturnsInput): ScopedReturns {
   if (input.unitId && !selected) throw new Error('Unit is not part of this property');
 
   const scopedUnits = selected ? [selected] : liveUnits;
-  const includedIds = new Set(scopedUnits.map((unit) => unit.id));
+  const paying = input.archived ? input.units : scopedUnits;
+  const includedIds = new Set(paying.map((unit) => unit.id));
   const expenseShares = new Map(
     liveUnits.map((unit) => [unit.id, allocationShare(unit, liveUnits)] as const),
   );
   const shareOfProperty = selected ? (expenseShares.get(selected.id) ?? 0) : 1;
   const payments = input.payments.filter((payment) => includedIds.has(payment.unitId));
-  const incomeCents = payments.reduce((sum, payment) => sum + payment.amountCents, 0);
   const dueCents = scopedUnits.reduce(
     (sum, unit) => sum + unit.monthlyRentCents * input.period.months,
     0,
   );
 
   const shareOf = (cents: Cents) => Math.round(cents * shareOfProperty);
-  const own = input.expenses.filter(({ unitId }) => !selected || unitId === selected.id);
-  const shared = selected ? input.expenses.filter(({ unitId }) => !unitId) : [];
-  const spent = (expenses: ScopedExpenseInput[], operating: boolean) =>
-    expenses.reduce(
-      (sum, { category, amountCents }) =>
-        sum + (isOperating(category) === operating ? amountCents : 0),
-      0,
-    );
-  const sharedCents = shareOf(spent(shared, true));
   const share = (cents: number | null | undefined) => (cents == null ? null : shareOf(cents));
+  const ownOf = <Row extends Entered>(rows: Row[]) =>
+    rows.filter(({ unitId }) => !selected || unitId === selected.id);
+  const sharedOf = <Row extends Entered>(rows: Row[]) =>
+    selected ? rows.filter(({ unitId }) => !unitId) : [];
 
-  const monthlyIncome = new Map<string, number>();
-  for (const payment of payments) {
-    const month = monthBucket(payment.paidAt);
-    monthlyIncome.set(month, (monthlyIncome.get(month) ?? 0) + payment.amountCents);
-  }
+  const own = ownOf(input.expenses);
+  const shared = sharedOf(input.expenses);
+  const spent = (expenses: ScopedExpenseInput[], operating: boolean) =>
+    sumOf(expenses.filter(({ category }) => isOperating(category) === operating));
+  const sharedCents = shareOf(spent(shared, true));
+  const ownIncome = ownOf(input.otherIncome ?? []);
+  const sharedIncome = sharedOf(input.otherIncome ?? []);
+  const sharedIncomeCents = shareOf(sumOf(sharedIncome));
+  const collectedCents = sumOf(payments);
 
-  const { first, loans, costs, ahead } = input.property;
-  type Kept = { costs?: Costs; returning?: Returning };
-  /** Some of the costs as far as they count here. */
-  const counted = (of: (kept: Kept) => Costs | undefined) =>
-    byKind([
-      ...rowsOf(of({ costs, returning: ahead?.returning }), shareOfProperty),
-      ...(selected ? [selected] : input.units).flatMap((unit) => rowsOf(of(unit))),
-    ]);
+  const byMonth = (into: Map<string, number>, day: Date, cents: Cents) => {
+    const month = monthBucket(day);
+    into.set(month, (into.get(month) ?? 0) + cents);
+  };
+  const monthlyRent = new Map<string, number>();
+  for (const { paidAt, amountCents } of payments) byMonth(monthlyRent, paidAt, amountCents);
+  const monthlyIncome = new Map(monthlyRent);
+  for (const row of ownIncome) byMonth(monthlyIncome, row.receivedOn, row.amountCents);
+  for (const row of sharedIncome) byMonth(monthlyIncome, row.receivedOn, shareOf(row.amountCents));
+  const monthlyExpenses = new Map<string, number>();
+  for (const row of own)
+    if (isOperating(row.category)) byMonth(monthlyExpenses, row.occurredOn, row.amountCents);
+  for (const row of shared)
+    if (isOperating(row.category))
+      byMonth(monthlyExpenses, row.occurredOn, shareOf(row.amountCents));
+
+  const { first, loans, costs, otherIncome, ahead } = input.property;
+  const here = selected ? [selected] : input.units;
+  /** Some of the costs or the other income, as far as they count here. */
+  const counted = <Kind extends string>(
+    ofAll: ByKind<Kind> | undefined,
+    ofUnit: (unit: ScopedUnitInput) => ByKind<Kind> | undefined,
+  ) => byKind([...rowsOf(ofAll, shareOfProperty), ...here.flatMap((unit) => rowsOf(ofUnit(unit)))]);
+  const backOf = <Kind extends string>(
+    ofAll: Returning<Kind> | undefined,
+    ofUnit: (unit: ScopedUnitInput) => Returning<Kind> | undefined,
+  ): Returning<Kind> => ({
+    entered: counted(ofAll?.entered, (unit) => ofUnit(unit)?.entered),
+    due: counted(ofAll?.due, (unit) => ofUnit(unit)?.due),
+  });
   const { periodMonths, debtServiceCents, recorded, year } = ratesOver(monthsIn(input.period), {
     first,
-    rent: Object.fromEntries(monthlyIncome),
-    costs: counted((kept) => kept.costs),
+    rent: Object.fromEntries(monthlyRent),
+    otherIncome: counted(otherIncome, (unit) => unit.otherIncome),
+    costs: counted(costs, (unit) => unit.costs),
     loans,
     ahead: ahead && {
       ...ahead,
@@ -168,27 +223,11 @@ export function computeScopedReturns(input: ScopedReturnsInput): ScopedReturns {
       costs: Object.fromEntries(
         Object.entries(ahead.costs).map(([kind, cents]) => [kind, cents * shareOfProperty]),
       ) as Partial<Record<ExpenseCategoryValue, Cents>>,
-      returning: {
-        entered: counted((kept) => kept.returning?.entered),
-        due: counted((kept) => kept.returning?.due),
-      },
+      returning: backOf(ahead.returning, (unit) => unit.returning),
+      otherIncome: (ahead.otherIncome ?? 0) * shareOfProperty,
+      returningIncome: backOf(ahead.returningIncome, (unit) => unit.returningIncome),
     },
   });
-
-  const expenseBreakdown = new Map<string, { label: string; amountCents: number }>();
-  const monthlyExpenses = new Map<string, number>();
-  for (const { category, label, amountCents } of own) {
-    const row = expenseBreakdown.get(category) ?? { label, amountCents: 0 };
-    row.amountCents += amountCents;
-    expenseBreakdown.set(category, row);
-  }
-  for (const [expenses, share] of [[own, 1] as const, [shared, shareOfProperty] as const])
-    for (const { category, amountCents, occurredOn } of expenses) {
-      if (!isOperating(category)) continue;
-      const month = monthBucket(occurredOn);
-      const cents = Math.round(amountCents * share);
-      monthlyExpenses.set(month, (monthlyExpenses.get(month) ?? 0) + cents);
-    }
 
   const occupiedUnits = scopedUnits.filter((unit) => unit.status === 'OCCUPIED').length;
   const totalUnits = scopedUnits.length;
@@ -196,7 +235,7 @@ export function computeScopedReturns(input: ScopedReturnsInput): ScopedReturns {
     unitId: selected?.id ?? null,
     unitNumber: selected?.number ?? null,
     metrics: computeReturns({
-      incomeCents,
+      incomeCents: collectedCents + sumOf(ownIncome) + sharedIncomeCents,
       expensesCents: spent(own, true) + sharedCents,
       improvementsCents: spent(own, false) + shareOf(spent(shared, false)),
       debtServiceCents: shareOf(debtServiceCents),
@@ -211,19 +250,19 @@ export function computeScopedReturns(input: ScopedReturnsInput): ScopedReturns {
         debtServiceCents: shareOf(recorded.debtServiceCents),
       },
       year: year && {
-        incomeCents: year.incomeCents,
+        incomeCents: Math.round(year.incomeCents),
         expensesCents: Math.round(year.expensesCents),
         debtServiceCents: shareOf(year.debtServiceCents),
       },
     }),
     monthly: bucketSeries(input.period, monthlyIncome, monthlyExpenses),
     yearly: yearlyTotals(monthlyIncome, monthlyExpenses, input.period),
-    expenseBreakdown: [...expenseBreakdown.entries()]
-      .map(([category, values]) => ({ category, ...values }))
-      .sort((a, b) => b.amountCents - a.amountCents),
+    expenseBreakdown: breakdownOf(own),
     sharedCents,
+    otherIncome: breakdownOf(ownIncome),
+    sharedIncomeCents,
     dueCents,
-    collectedCents: incomeCents,
+    collectedCents,
     occupancy: totalUnits ? Math.round((occupiedUnits / totalUnits) * 100) : 0,
     occupiedUnits,
     totalUnits,

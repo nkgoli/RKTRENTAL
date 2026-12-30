@@ -3,6 +3,7 @@ import { runAutopay } from '@/lib/autopay/round';
 import { db } from '@/lib/db/client';
 import { remindOfDeposits } from '@/lib/deposits/news';
 import { enterDueCosts } from '@/lib/expenses/repeats';
+import { enterDueIncome } from '@/lib/income/repeats';
 import { addDueLateFees } from '@/lib/ledger/automatic-fees';
 import { askAboutPayments } from '@/lib/ledger/unanswered';
 import { beginRentChanges } from '@/lib/leases/steps';
@@ -53,6 +54,7 @@ const STEPS: readonly [trouble: string, step: () => Promise<unknown>][] = [
   ['Emails about messages failed', async () => isDaytime(new Date()) && sendLeftMessageMails()],
   ['Emails about house rules failed', async () => isDaytime(new Date()) && sendLeftRuleMails()],
   ['Repeating costs could not be entered', () => enterDueCosts()],
+  ['Repeating income could not be entered', () => enterDueIncome()],
 ];
 
 let busy = false;

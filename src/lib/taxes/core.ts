@@ -21,6 +21,8 @@ export type TaxBooks = {
   /** The day it was archived, or given up before that. */
   archivedOn: string | null;
   rent: ByYear<Cents>;
+  /** What came in besides the rent, by what it was for. */
+  otherIncome: ByYear<Part[]>;
   costs: ByYear<Partial<Record<ExpenseCategoryValue, Cents>>>;
   /** What the other costs were for. */
   other: ByYear<Part[]>;
@@ -48,7 +50,7 @@ export type TaxLoan = {
 
 export type Taxes = {
   today: string;
-  /** The year of the first rent or cost. */
+  /** The year of the first rent, other income or cost. */
   first: string;
   books: TaxBooks[];
 };
@@ -67,7 +69,8 @@ export type SheetLine = Amount & {
   parts: Part[];
 };
 export type Sheet = {
-  rent: Cents;
+  /** What came in: the form has one line for the rent and whatever else there was. */
+  received: SheetLine;
   /**
    * Those that have something in them, in the order of the form. The interest is among them wherever a
    * loan was paid, and the depreciation always is: both can be entered.
@@ -84,6 +87,7 @@ export const DEPRECIATION_LINE = 18;
 export const OTHER_LINE = 19;
 export const TOTAL_LINE = 20;
 export const INCOME_LINE = 21;
+const RECEIVED = 'Rents received';
 
 const LINES: Partial<Record<ExpenseCategoryValue, [line: number, name: string]>> = {
   ADVERTISING: [5, 'Advertising'],
@@ -115,6 +119,12 @@ const whole = <T extends { cents: Cents }>(amount: T): T => ({
   ...amount,
   cents: Math.round(amount.cents / 100) * 100 || 0,
 });
+
+/** One amount for each name, the largest first. */
+const byName = (parts: readonly Part[]): Part[] =>
+  [...Map.groupBy(parts, ({ name }) => name)]
+    .map(([name, same]) => ({ name, cents: sumOf(same) }))
+    .sort((a, b) => b.cents - a.cents);
 
 /** The later or the earlier of two days or months, where the second may not be known. */
 const later = (a: string, b: string | null | undefined) => (b && b > a ? b : a);
@@ -192,13 +202,19 @@ export function sheetOf(book: TaxBooks, year: string, today: string): Sheet {
   const costs = book.costs[year] ?? {};
   const known = { estimated: false, missing: false };
   const of = (line: number, name: string, parts: Part[], marks = known): SheetLine => {
-    const its = parts.map(whole).filter(({ cents }) => cents);
+    const its = byName(parts)
+      .map(whole)
+      .filter(({ cents }) => cents);
     return { line, name, parts: its, ...marks, cents: sumOf(its) };
   };
   const interest = book.loans.flatMap((loan) => interestOf(book, loan, year, today) ?? []);
   const paid = together(interest);
   const { building, improvements } = depreciationOf(book, year, today);
-  return summed(whole({ cents: book.rent[year] ?? 0 }).cents, [
+  const received = of(RENT_LINE, RECEIVED, [
+    { name: 'Rent', cents: book.rent[year] ?? 0 },
+    ...(book.otherIncome[year] ?? []),
+  ]);
+  return summed(received, [
     ...(Object.keys(costs) as ExpenseCategoryValue[]).flatMap((category) => {
       const line = LINES[category];
       return line ? of(...line, [{ name: line[1], cents: costs[category]! }]) : [];
@@ -222,13 +238,21 @@ export function sheetOf(book: TaxBooks, year: string, today: string): Sheet {
   ]);
 }
 
-function summed(rent: Cents, all: SheetLine[]): Sheet {
+function summed(received: SheetLine, all: SheetLine[]): Sheet {
   const lines = all
     .filter(({ line, cents }) => cents || line === INTEREST_LINE || line === DEPRECIATION_LINE)
     .sort((a, b) => a.line - b.line);
   const total = together(lines);
-  return { rent, lines, total, income: { ...total, cents: rent - total.cents } };
+  return { received, lines, total, income: { ...total, cents: received.cents - total.cents } };
 }
+
+/** The same line of several properties. */
+const joined = (line: number, name: string, same: readonly SheetLine[]): SheetLine => ({
+  line,
+  name,
+  ...together(same),
+  parts: byName(same.flatMap(({ parts }) => parts)),
+});
 
 /** Several properties together. */
 export function addUp(sheets: readonly Sheet[]): Sheet {
@@ -237,18 +261,12 @@ export function addUp(sheets: readonly Sheet[]): Sheet {
     ({ line }) => line,
   );
   return summed(
-    sheets.reduce((sum, { rent }) => sum + rent, 0),
-    [...lines].map(([line, same]) => ({
-      line,
-      name: same[0].name,
-      ...together(same),
-      parts: [
-        ...Map.groupBy(
-          same.flatMap(({ parts }) => parts),
-          ({ name }) => name,
-        ),
-      ].map(([name, parts]) => ({ name, cents: sumOf(parts) })),
-    })),
+    joined(
+      RENT_LINE,
+      RECEIVED,
+      sheets.map(({ received }) => received),
+    ),
+    [...lines].map(([line, same]) => joined(line, same[0].name, same)),
   );
 }
 
@@ -265,7 +283,7 @@ export function sheetsOf(
     .filter(
       ({ book, sheet }) =>
         (year === today.slice(0, 4) && !book.archivedOn) ||
-        sheet.rent ||
+        sheet.received.cents ||
         sheet.lines.some(({ line, cents }) => cents || line === INTEREST_LINE),
     );
 }

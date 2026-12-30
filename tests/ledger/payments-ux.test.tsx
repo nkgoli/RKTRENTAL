@@ -24,6 +24,7 @@ vi.mock('@/lib/autopay/office', async (original) => ({
   tenantAutopays: mocks.autopays,
 }));
 vi.mock('@/lib/payments/provider', () => ({ providerOf: async () => ({ payout: vi.fn() }) }));
+vi.mock('@/lib/income/repeats', () => ({ enterDueIncome: vi.fn() }));
 vi.mock('next/navigation', async (original) => ({
   ...(await original<typeof import('next/navigation')>()),
   useRouter: () => ({ refresh: vi.fn() }),

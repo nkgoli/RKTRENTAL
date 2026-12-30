@@ -6,9 +6,8 @@ import { RangePicker, YearOverYear } from '@/components/returns/RangePicker';
 import { formatDollars, unitName } from '@/lib/properties/format';
 import type { ScopedReturns } from '@/lib/metrics/scoped';
 import { IncomeExpenseChart } from '@/components/returns/IncomeExpenseChart';
-import type { ExpenseList } from '@/components/returns/expense-view';
-import { Expenses } from '@/components/returns/Expenses';
-import type { RepeatingView } from '@/lib/expenses/view';
+import { Entries } from '@/components/returns/Entries';
+import type { EntryList } from '@/components/returns/entry-list';
 import type { MortgageView } from '@/lib/mortgages/view';
 import type { EntryProperty } from '@/lib/properties/places';
 import { Mortgages } from '@/components/returns/Mortgages';
@@ -20,13 +19,24 @@ import styles from './ReturnsWorkspace.module.css';
 const moneyCents = (amount: number) => formatDollars(amount / 100);
 const wholeDollars = (cents: number) => Math.round(cents / 100) * 100;
 
+type Part = { name: string; cents: number };
+/** Parts of a sum in whole dollars, which add up to it: the last one is what the others leave. */
+function inDollars(parts: Part[]): Part[] {
+  const last = parts.findLastIndex(({ cents }) => cents);
+  let left = wholeDollars(parts.reduce((sum, { cents }) => sum + cents, 0));
+  return parts.map(({ name, cents }, index) => {
+    const shown = index === last ? left : wholeDollars(cents);
+    left -= shown;
+    return { name, cents: shown };
+  });
+}
+
 export function ReturnsWorkspace({
   returns,
   propertyId,
   propertyName,
   mortgages,
-  expenses,
-  repeating,
+  entries,
   properties,
   asked = {},
   now,
@@ -36,9 +46,8 @@ export function ReturnsWorkspace({
   propertyName: string;
   mortgages: MortgageView[];
   /** Of a home, what is for that home alone. */
-  expenses: ExpenseList;
-  repeating: RepeatingView[];
-  /** What an expense can be for instead. */
+  entries: EntryList;
+  /** What an entry can be for instead. */
   properties: EntryProperty[];
   /** What the address has to keep. */
   asked?: Record<string, string>;
@@ -46,20 +55,26 @@ export function ReturnsWorkspace({
 }) {
   const title = returns.unitNumber ? unitName(returns.unitNumber) : propertyName;
   const path = `/properties/${propertyId}/returns`;
-  const { expensesCents } = returns.metrics;
-  const { sharedCents } = returns;
-  // The two are shown in whole dollars, and add up to all that was spent.
-  const own = returns.unitId ? wholeDollars(expensesCents - sharedCents) : 0;
-  const running = [
-    { name: 'Own costs', cents: own },
-    { name: 'Shared costs', cents: sharedCents && wholeDollars(expensesCents) - own },
-  ].filter(({ cents }) => cents);
+  const { incomeCents, expensesCents } = returns.metrics;
+  const { sharedCents, sharedIncomeCents, collectedCents } = returns;
+  const income = inDollars([
+    { name: 'Rent collected', cents: collectedCents },
+    { name: 'Other income', cents: incomeCents - collectedCents - sharedIncomeCents },
+    { name: 'Shared income', cents: sharedIncomeCents },
+  ]).filter(({ cents }, index) => !index || cents);
+  const costs = returns.unitId
+    ? inDollars([
+        { name: 'Own costs', cents: expensesCents - sharedCents },
+        { name: 'Shared costs', cents: sharedCents },
+      ]).filter(({ cents }) => cents)
+    : [];
+  if (!costs.length) costs.push({ name: 'Operating expenses', cents: expensesCents });
   return (
     <div className={styles.page}>
       <RangePicker
         period={returns.period}
         basePath={path}
-        extra={{ ...asked, ...expenses.asked }}
+        extra={{ ...asked, ...entries.asked }}
         now={now}
       />
       <SummaryBand
@@ -77,8 +92,8 @@ export function ReturnsWorkspace({
             </a>
             {returns.unitId && (
               <span className={styles.footNote}>
-                Costs of the whole building are shared by rent. Projections cover the whole
-                property.
+                Costs and income of the whole building are shared by rent. Projections cover the
+                whole property.
               </span>
             )}
           </>
@@ -104,12 +119,13 @@ export function ReturnsWorkspace({
           <Card>
             <CardHeader title="Income statement" />
             <dl className={styles.statement}>
-              <dt>Rent collected</dt>
-              <dd>{moneyCents(returns.metrics.incomeCents)}</dd>
-              {(running.length
-                ? running
-                : [{ name: 'Operating expenses', cents: expensesCents }]
-              ).map(({ name, cents }) => (
+              {income.map(({ name, cents }) => (
+                <Fragment key={name}>
+                  <dt>{name}</dt>
+                  <dd>{moneyCents(cents)}</dd>
+                </Fragment>
+              ))}
+              {costs.map(({ name, cents }) => (
                 <Fragment key={name}>
                   <dt>{name}</dt>
                   <dd>−{moneyCents(cents)}</dd>
@@ -160,10 +176,9 @@ export function ReturnsWorkspace({
           )}
         </div>
       </div>
-      <Expenses
-        list={expenses}
-        repeating={repeating}
-        byCategory={returns.expenseBreakdown}
+      <Entries
+        list={entries}
+        byCategory={{ cost: returns.expenseBreakdown, income: returns.otherIncome }}
         properties={properties}
         propertyId={propertyId}
         unitId={returns.unitId ?? undefined}

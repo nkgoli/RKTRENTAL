@@ -115,7 +115,7 @@ export function TaxView({ taxes: given }: { taxes: Taxes }) {
             {book?.archivedOn && <small>Archived</small>}
           </a>
         </th>
-        <td className={money.far}>{signed(sheet.rent)}</td>
+        <td className={money.far}>{signed(sheet.received.cents)}</td>
         <td className={money.far}>{signed(costs)}</td>
         {enter('interest', interest)}
         {enter('depreciation', depreciation)}
@@ -150,7 +150,7 @@ export function TaxView({ taxes: given }: { taxes: Taxes }) {
             <tr>
               <th scope="col">Property</th>
               <th scope="col" className={money.far}>
-                Rent
+                Received
               </th>
               <th scope="col" className={money.far}>
                 Costs

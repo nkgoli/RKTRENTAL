@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   barsOf,
-  kindsOfCosts,
+  kindsIn,
   monthIn,
   monthsOf,
   returnsOf,
@@ -9,6 +9,7 @@ import {
   stepFrom,
   sumsOf,
   yearAround,
+  type Books,
   type Money,
 } from '@/lib/money/books';
 import { percent, returnSpan, signed, spanBrief, spanName, taken } from '@/lib/money/look';
@@ -17,6 +18,14 @@ import { cedar, money } from './sample';
 
 const books = money();
 const [elm, maple] = books.books;
+/** It has a laundry room, and lets a parking space since December. */
+const court: Books = {
+  ...maple,
+  otherIncome: {
+    LAUNDRY: { '2026-11': 20_000, '2026-12': 24_000 },
+    PARKING: { '2026-12': 90_000 },
+  },
+};
 
 describe('the time that is shown', () => {
   it('is this month unless the address asks for one with records', () => {
@@ -83,12 +92,14 @@ describe('what is left', () => {
   it('is the rent without costs and loans', () => {
     expect(sumsOf([elm], ['2026-12'])).toEqual({
       rent: 180_000,
+      other: 0,
       costs: 105_000,
       loans: 100_000,
       left: -25_000,
     });
     expect(sumsOf(books.books, ['2026-12'])).toEqual({
       rent: 2_380_000,
+      other: 0,
       costs: 345_000,
       loans: 100_000,
       left: 1_935_000,
@@ -97,16 +108,33 @@ describe('what is left', () => {
       rent: 4_560_000,
       loans: 200_000,
     });
-    expect(sumsOf([maple], ['2020-01'])).toEqual({ rent: 0, costs: 0, loans: 0, left: 0 });
+    const none = { rent: 0, other: 0, costs: 0, loans: 0, left: 0 };
+    expect(sumsOf([maple], ['2020-01'])).toEqual(none);
+  });
+
+  it('has what came in besides the rent', () => {
+    expect(sumsOf([court], ['2026-12'])).toEqual({
+      rent: 2_200_000,
+      other: 114_000,
+      costs: 240_000,
+      loans: 0,
+      left: 2_074_000,
+    });
+    expect(sumsOf([elm, court], monthsOf('2026'))).toMatchObject({ other: 134_000 });
   });
 
   it('is told by what it was spent on, the most first', () => {
-    expect(kindsOfCosts(books.books, ['2026-12'])).toEqual([
+    const costs = books.books.map((book) => book.costs);
+    expect(kindsIn(costs, ['2026-12'])).toEqual([
       { kind: 'REPAIRS', cents: 165_000 },
       { kind: 'INSURANCE', cents: 150_000 },
       { kind: 'TAXES', cents: 30_000 },
     ]);
-    expect(kindsOfCosts([maple], ['2026-10'])).toEqual([]);
+    expect(kindsIn([maple.costs], ['2026-10'])).toEqual([]);
+    expect(kindsIn([elm.otherIncome, court.otherIncome], monthsOf('2026'))).toEqual([
+      { kind: 'PARKING', cents: 90_000 },
+      { kind: 'LAUNDRY', cents: 44_000 },
+    ]);
   });
 
   it('is written in whole dollars with a minus sign', () => {
@@ -165,6 +193,23 @@ describe('the return', () => {
     expect(returnsOf([elm], '2025', books)).toMatchObject({ rateMonths: 2 });
   });
 
+  it('counts what came in besides the rent, and from the first of it on', () => {
+    const rates = (over: Partial<Books>, span: string) => {
+      const { capRate, rateMonths } = returnsOf([{ ...cedar, ...over }], span, books);
+      return { rateMonths, year: Math.round(capRate! * 30_000_000) };
+    };
+    const storage = { STORAGE: { '2026-11': 5_000 } };
+    expect(rates({ otherIncome: storage }, '2026-11')).toEqual({
+      rateMonths: 1,
+      year: 205_000 * 12,
+    });
+    const before = { STORAGE: { '2026-10': 5_000 } };
+    expect(rates({ otherIncome: before }, '2026-11')).toEqual({ rateMonths: 2, year: 205_000 * 6 });
+    // An entry of nothing begins nothing.
+    const none = { STORAGE: { '2026-10': 0 } };
+    expect(rates({ otherIncome: none }, '2026-11')).toEqual({ rateMonths: 1, year: 200_000 * 12 });
+  });
+
   it('says which months it is made of', () => {
     const says = (book: typeof elm, span: string) =>
       returnSpan(returnsOf([book], span, books), span, books);
@@ -196,17 +241,34 @@ describe('the return', () => {
 
 describe('the bars', () => {
   it('take costs and loans from the end of the rent', () => {
-    expect(barsOf({ rent: 1000, costs: 300, loans: 200, left: 500 })).toEqual({
+    expect(barsOf({ rent: 1000, other: 0, costs: 300, loans: 200, left: 500 })).toEqual({
       rent: { from: 0, width: 100 },
+      other: { from: 100, width: 0 },
       costs: { from: 70, width: 30 },
       loans: { from: 50, width: 20 },
       left: { from: 0, width: 50 },
     });
   });
 
+  it('begin with the rent, and what else came in stands after it', () => {
+    expect(barsOf({ rent: 750, other: 250, costs: 300, loans: 200, left: 500 })).toEqual({
+      rent: { from: 0, width: 75 },
+      other: { from: 75, width: 25 },
+      costs: { from: 70, width: 30 },
+      loans: { from: 50, width: 20 },
+      left: { from: 0, width: 50 },
+    });
+    expect(barsOf({ rent: 600, other: 200, costs: 600, loans: 400, left: -200 })).toMatchObject({
+      rent: { from: 20, width: 60 },
+      other: { from: 80, width: 20 },
+      left: { from: 0, width: 20 },
+    });
+  });
+
   it('show what is missing before the rent begins', () => {
-    expect(barsOf({ rent: 800, costs: 600, loans: 400, left: -200 })).toEqual({
+    expect(barsOf({ rent: 800, other: 0, costs: 600, loans: 400, left: -200 })).toEqual({
       rent: { from: 20, width: 80 },
+      other: { from: 100, width: 0 },
       costs: { from: 40, width: 60 },
       loans: { from: 0, width: 40 },
       left: { from: 0, width: 20 },
@@ -214,14 +276,15 @@ describe('the bars', () => {
   });
 
   it('stay within their room when there was no rent, or nothing at all', () => {
-    expect(barsOf({ rent: 0, costs: 300, loans: 100, left: -400 })).toEqual({
+    expect(barsOf({ rent: 0, other: 0, costs: 300, loans: 100, left: -400 })).toEqual({
       rent: { from: 100, width: 0 },
+      other: { from: 100, width: 0 },
       costs: { from: 25, width: 75 },
       loans: { from: 0, width: 25 },
       left: { from: 0, width: 100 },
     });
-    expect(Object.values(barsOf({ rent: 0, costs: 0, loans: 0, left: 0 }))).toEqual(
-      Array(4).fill({ from: 0, width: 0 }),
+    expect(Object.values(barsOf({ rent: 0, other: 0, costs: 0, loans: 0, left: 0 }))).toEqual(
+      Array(5).fill({ from: 0, width: 0 }),
     );
   });
 });

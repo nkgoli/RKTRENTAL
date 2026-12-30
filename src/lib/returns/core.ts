@@ -168,7 +168,7 @@ export function assumedAppreciationCents(
 
 /**
  * The months (YYYY-MM) of a period, what was paid on loans in them, and the part that there are
- * records for: from the month of the first rent or cost on. The months before say nothing about a
+ * records for: from the month of the first income or cost on. The months before say nothing about a
  * property. Counted as months without rent, they would make a new one look like a bad one.
  */
 export function recordedIn(

@@ -4,19 +4,23 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { Icon } from '@/components/shell/Icons';
 import { Badge, Button, Card, cx, Pagination, SearchField, Table } from '@/components/ui';
-import { EXPENSE_CATEGORY_LABELS } from '@/lib/expenses/core';
-import type { ExpenseView, RepeatingView } from '@/lib/expenses/view';
-import { costHref } from '@/lib/expenses/where';
+import type { EntryKind } from '@/lib/expenses/entry';
+import { ANCHOR, entryHref } from '@/lib/expenses/where';
 import { placeName } from '@/lib/homes/plan';
 import { formatMoney } from '@/lib/ledger/statement';
 import { formatDollars, unitName } from '@/lib/properties/format';
 import type { EntryProperty } from '@/lib/properties/places';
-import type { ExpenseList } from './expense-view';
-import { ExpenseDialog, RepeatingDialog } from './ExpenseDialog';
+import look from '../look/look.module.css';
+import type { EntryList } from './entry-list';
+import { ExpenseDialog, IncomeDialog, RepeatingDialog } from './EntryDialogs';
+import { KINDS, labelOf, partyOf, repeatOf, type EntryView, type RepeatingEntry } from './kinds';
 import { receiptHref } from './Receipts';
-import { RepeatingCosts } from './RepeatingCosts';
-import styles from './expenses.module.css';
+import { Repeating } from './Repeating';
+import styles from './entries.module.css';
 import returns from './returns.module.css';
+
+/** The totals of a whole range, the largest first. */
+type ByCategory = { category: string; label: string; amountCents: number }[];
 
 /** An address with those of its parts that have a value. */
 function address(path: string, parts: Record<string, string>) {
@@ -25,12 +29,11 @@ function address(path: string, parts: Record<string, string>) {
 }
 
 /**
- * What was spent in a range: by category, and each expense to look up, put right or remove. Under it
- * the costs that come back.
+ * What was spent in a range, or what came in besides the rent: by category, and each entry to look up,
+ * put right or remove. Under it those that come back.
  */
-export function Expenses({
+export function Entries({
   list,
-  repeating,
   byCategory,
   properties,
   propertyId,
@@ -39,12 +42,9 @@ export function Expenses({
   params,
   adding = false,
 }: {
-  list: ExpenseList;
-  /** Whatever the range is. */
-  repeating: RepeatingView[];
-  /** The totals of the whole range, the largest first. */
-  byCategory: { category: string; label: string; amountCents: number }[];
-  /** What an expense can be for. */
+  list: EntryList;
+  byCategory: Record<EntryKind, ByCategory>;
+  /** What an entry can be for. */
   properties: EntryProperty[];
   /** The property this is about, or the home, if it is about one. */
   propertyId?: string;
@@ -55,66 +55,94 @@ export function Expenses({
   /** Opens the form right away. */
   adding?: boolean;
 }) {
-  const [open, setOpen] = useState<ExpenseView | 'new' | null>(adding ? 'new' : null);
-  const [changing, setChanging] = useState<RepeatingView | null>(null);
-  const { expenses, total, category, search } = list;
-  const spent = byCategory.reduce((sum, { amountCents }) => sum + amountCents, 0);
-  // One that nothing was spent on stays, or there would be no way to let go of it.
+  const [open, setOpen] = useState<EntryView | 'new' | null>(adding ? 'new' : null);
+  const [changing, setChanging] = useState<RepeatingEntry | null>(null);
+  const { kind, total, category, search } = list;
+  const words = KINDS[kind];
+  const entries: EntryView[] = list.entries;
+  const repeating: RepeatingEntry[] = list.repeating;
+  const totals = byCategory[kind];
+  const sum = totals.reduce((all, { amountCents }) => all + amountCents, 0);
+  // One that has nothing stays, or there would be no way to let go of it.
   const bars =
-    category && !byCategory.some((entry) => entry.category === category)
-      ? [...byCategory, { category, label: EXPENSE_CATEGORY_LABELS[category], amountCents: 0 }]
-      : byCategory;
+    category && !totals.some((entry) => entry.category === category)
+      ? [...totals, { category, label: words.labels[category], amountCents: 0 }]
+      : totals;
   const href = (over: Record<string, string>) =>
     address(path, { ...params, ...list.asked, ...over });
   const several = !propertyId && properties.length > 1;
-  const homes = !several && !unitId && expenses.some(({ unitNumber }) => unitNumber);
-  const described = expenses.some(({ vendor, description }) => vendor || description);
+  const homes = !several && !unitId && entries.some(({ unitNumber }) => unitNumber);
+  const described = entries.some((entry) => partyOf(entry) || entry.description);
   const opened = open === 'new' ? undefined : (open ?? undefined);
-  const its = repeating.find(({ id }) => id === opened?.repeatingCostId);
+  const its = opened && repeating.find(({ id }) => id === repeatOf(opened));
   /** The way to what was saved, unless it is right here: its month, on its property's page. */
   const elsewhere = (data: FormData) => {
-    const [property, home, day, kind] = ['propertyId', 'unitId', 'occurredOn', 'category'].map(
+    const [property, home, day, chosen] = ['propertyId', 'unitId', words.day, 'category'].map(
       (name) => String(data.get(name) ?? ''),
     );
     const inList =
       !search &&
       (!propertyId || property === propertyId) &&
       (!unitId || home === unitId) &&
-      (!category || kind === category) &&
+      (!category || chosen === category) &&
       day >= list.from &&
       (!list.before || day < list.before);
-    // Newest first: a page goes from the day of its first expense back to that of its last one.
+    // Newest first: a page goes from the day of its first entry back to that of its last one.
     const stayed = open !== 'new' && open?.day === day;
     const onPage =
       stayed ||
-      ((list.page === 1 || day < expenses[0].day) &&
-        (list.page * list.size >= total || day >= expenses[expenses.length - 1].day));
+      ((list.page === 1 || day < entries[0].day) &&
+        (list.page * list.size >= total || day >= entries[entries.length - 1].day));
     if (inList && onPage) return undefined;
     const its = home === unitId ? unitId : null;
-    return { label: 'Show', href: costHref({ propertyId: property, unitId: its, day }) };
+    return { label: 'Show', href: entryHref(kind, { propertyId: property, unitId: its, day }) };
+  };
+  const dialog = {
+    repeating: its,
+    change: () => {
+      setOpen(null);
+      setChanging(its ?? null);
+    },
+    properties,
+    likely: { propertyId, unitId },
+    afterwards: elsewhere,
+    onClose: () => setOpen(null),
   };
   return (
     <>
-      <Card flush id="expenses" className={returns.anchor}>
+      <Card flush id={ANCHOR[kind]} className={returns.anchor}>
         <div className={cx('card-header', styles.head)}>
           <div className={returns.headTitle}>
-            <h3>Expenses</h3>
-            <span className="muted">{formatDollars(Math.round(spent) / 100)} total</span>
+            <h3 className="sr-only">{words.list}</h3>
+            <div className={cx(look.seg, styles.kinds)} role="group" aria-label="Show">
+              {(['cost', 'income'] as const).map((one) => (
+                <Link
+                  key={one}
+                  href={address(path, { ...params, list: one === 'income' ? one : '' })}
+                  scroll={false}
+                  prefetch={false}
+                  aria-current={one === kind ? 'true' : undefined}
+                >
+                  {KINDS[one].list}
+                </Link>
+              ))}
+            </div>
+            <span className="muted">{formatDollars(Math.round(sum) / 100)} total</span>
           </div>
           {(list.long || search) && (
-            <SearchField defaultValue={search} placeholder="Search expenses" />
+            <SearchField defaultValue={search} placeholder={`Search ${words.list.toLowerCase()}`} />
           )}
           <Button size="sm" icon="plus" onClick={() => setOpen('new')}>
-            Add expense
+            {words.add}
           </Button>
         </div>
         {bars.length > 0 && (
           <ul
             className={cx(returns.barList, returns.twoColumns, styles.categories)}
-            aria-label="Expenses by category"
+            aria-label={`${words.list} by category`}
           >
             {bars.map((entry) => {
-              const share = spent > 0 ? (entry.amountCents / spent) * 100 : 0;
+              const share = sum > 0 ? (entry.amountCents / sum) * 100 : 0;
               const chosen = entry.category === category;
               return (
                 <li key={entry.category} data-chosen={chosen || undefined}>
@@ -134,7 +162,10 @@ export function Expenses({
                   </strong>
                   {share > 0 && (
                     <span
-                      className={cx(returns.bar, returns.expenseBar)}
+                      className={cx(
+                        returns.bar,
+                        kind === 'cost' ? returns.expenseBar : returns.incomeBar,
+                      )}
                       style={{ width: `${share}%` }}
                       aria-hidden="true"
                     />
@@ -144,8 +175,8 @@ export function Expenses({
             })}
           </ul>
         )}
-        {expenses.length ? (
-          <Table mobile="cards" className={styles.table} aria-label="Expenses">
+        {entries.length ? (
+          <Table mobile="cards" className={styles.table} aria-label={words.list}>
             <thead>
               <tr>
                 <th scope="col">Date</th>
@@ -159,13 +190,13 @@ export function Expenses({
               </tr>
             </thead>
             <tbody>
-              {expenses.map((expense) => {
-                const { id, date, upcoming, vendor, description, unitNumber } = expense;
-                const label = EXPENSE_CATEGORY_LABELS[expense.category];
-                const place = several ? placeName(expense) : homes ? unitNumber : null;
-                const amount = formatMoney(expense.amountCents);
-                // The dot stays with the vendor when the line breaks.
-                const about = [vendor, description].filter(Boolean).join('\u00a0· ');
+              {entries.map((entry) => {
+                const { id, date, upcoming, description, unitNumber } = entry;
+                const label = labelOf(entry);
+                const place = several ? placeName(entry) : homes ? unitNumber : null;
+                const amount = formatMoney(entry.amountCents);
+                // The dot stays with the name when the line breaks.
+                const about = [partyOf(entry), description].filter(Boolean).join('\u00a0· ');
                 return (
                   <tr key={id}>
                     <td data-cell="date">
@@ -182,18 +213,19 @@ export function Expenses({
                       <td data-cell="property">{place && <span>{place}</span>}</td>
                     )}
                     <td data-cell="sum" className="num">
-                      {expense.receipts.map((receipt) => (
-                        <a
-                          key={receipt.id}
-                          className={styles.receipt}
-                          href={receiptHref(receipt.id)}
-                          target="_blank"
-                          rel="noreferrer"
-                          aria-label={`Receipt ${receipt.name}`}
-                        >
-                          <Icon name="clip" size={16} />
-                        </a>
-                      ))}
+                      {'receipts' in entry &&
+                        entry.receipts.map((receipt) => (
+                          <a
+                            key={receipt.id}
+                            className={styles.receipt}
+                            href={receiptHref(receipt.id)}
+                            target="_blank"
+                            rel="noreferrer"
+                            aria-label={`Receipt ${receipt.name}`}
+                          >
+                            <Icon name="clip" size={16} />
+                          </a>
+                        ))}
                       {amount}
                     </td>
                     <td data-cell="edit" className="end">
@@ -201,7 +233,7 @@ export function Expenses({
                         size="sm"
                         variant="ghost"
                         aria-label={`Edit ${[label, amount, date, several ? place : place && unitName(place)].filter(Boolean).join(', ')}`}
-                        onClick={() => setOpen(expense)}
+                        onClick={() => setOpen(entry)}
                       >
                         Edit
                       </Button>
@@ -213,38 +245,36 @@ export function Expenses({
           </Table>
         ) : (
           <p className={cx('muted', styles.none)}>
-            {category || search ? 'No matches.' : 'No expenses this period.'}
+            {category || search ? 'No matches.' : `No ${words.list.toLowerCase()} this period.`}
           </p>
         )}
         <Pagination
           page={list.page}
           total={total}
           size={list.size}
-          noun="expenses"
+          noun={words.entries}
           scroll={false}
           href={(page) => href({ page: page > 1 ? String(page) : '' })}
         />
       </Card>
       {repeating.length > 0 && (
-        <RepeatingCosts costs={repeating} several={several} homes={!unitId} edit={setChanging} />
-      )}
-      {open && (
-        <ExpenseDialog
-          expense={opened}
-          repeating={its}
-          change={() => {
-            setOpen(null);
-            setChanging(its ?? null);
-          }}
-          properties={properties}
-          likely={{ propertyId, unitId }}
-          afterwards={elsewhere}
-          onClose={() => setOpen(null)}
+        <Repeating
+          kind={kind}
+          entries={repeating}
+          several={several}
+          homes={!unitId}
+          edit={setChanging}
         />
       )}
+      {open &&
+        (kind === 'income' ? (
+          <IncomeDialog entry={opened && 'payer' in opened ? opened : undefined} {...dialog} />
+        ) : (
+          <ExpenseDialog entry={opened && 'vendor' in opened ? opened : undefined} {...dialog} />
+        ))}
       {changing && (
         <RepeatingDialog
-          cost={changing}
+          entry={changing}
           properties={properties}
           onClose={() => setChanging(null)}
         />

@@ -6,12 +6,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   load: vi.fn(),
   costs: vi.fn(),
+  income: vi.fn(),
   saveCost: vi.fn(),
   removeCost: vi.fn(),
+  saveIncome: vi.fn(),
+  removeIncome: vi.fn(),
   saveLoan: vi.fn(),
   removeLoan: vi.fn(),
   saveRepeating: vi.fn(),
   stopRepeating: vi.fn(),
+  saveReturning: vi.fn(),
+  stopReturning: vi.fn(),
 }));
 vi.mock('next/navigation', () => ({
   usePathname: () => window.location.pathname,
@@ -20,6 +25,7 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/app/(manager)/money/actions', () => ({
   loadMoneyAction: mocks.load,
   loadCostsAction: mocks.costs,
+  loadIncomeAction: mocks.income,
 }));
 vi.mock('@/app/(manager)/returns/actions', () => ({
   saveExpenseAction: mocks.saveCost,
@@ -28,12 +34,17 @@ vi.mock('@/app/(manager)/returns/actions', () => ({
   removeMortgageAction: mocks.removeLoan,
   saveRepeatingAction: mocks.saveRepeating,
   stopRepeatingAction: mocks.stopRepeating,
+  saveIncomeAction: mocks.saveIncome,
+  removeIncomeAction: mocks.removeIncome,
+  saveRepeatingIncomeAction: mocks.saveReturning,
+  stopRepeatingIncomeAction: mocks.stopReturning,
 }));
 
 import { MoneyView } from '@/components/money/MoneyView';
 import { follow } from '@/components/shell/go';
 import { ToastProvider } from '@/components/ui';
 import type { ExpenseView, RepeatingView } from '@/lib/expenses/view';
+import type { IncomeView, RepeatingIncomeView } from '@/lib/income/view';
 import type { Money } from '@/lib/money/books';
 import { pressButton } from '../press';
 import { cedar, money } from './sample';
@@ -84,6 +95,38 @@ const policy: RepeatingView = {
   nextOn: '2027-11-02',
 };
 
+/** A parking space of the building that somebody else pays for, and one time they did. */
+const space: RepeatingIncomeView = {
+  id: 'space-9',
+  propertyId: 'maple',
+  propertyName: 'Maple Court',
+  unitId: null,
+  unitNumber: null,
+  category: 'PARKING',
+  amountCents: 12_000,
+  payer: 'Sunrise Bakery',
+  description: 'Space 9',
+  everyMonths: 1,
+  startsOn: '2026-12-05',
+  nextOn: '2027-01-05',
+  endsOn: null,
+};
+const parked: IncomeView = {
+  id: 'income-space',
+  propertyId: 'maple',
+  propertyName: 'Maple Court',
+  unitId: null,
+  unitNumber: null,
+  category: 'PARKING',
+  amountCents: 12_000,
+  payer: 'Sunrise Bakery',
+  description: 'Space 9',
+  repeatingIncomeId: 'space-9',
+  day: '2026-12-05',
+  date: 'Dec 5, 2026',
+  upcoming: false,
+};
+
 beforeEach(() => {
   vi.resetAllMocks();
   vi.useFakeTimers({ now: new Date('2026-12-24T18:00:00Z'), toFake: ['Date'] });
@@ -99,7 +142,8 @@ beforeEach(() => {
     this.removeAttribute('open');
   };
   mocks.load.mockResolvedValue(money());
-  mocks.costs.mockResolvedValue({ costs: [lock], more: false });
+  mocks.costs.mockResolvedValue({ entries: [lock], more: false });
+  mocks.income.mockResolvedValue({ entries: [parked], more: false });
 });
 afterEach(() => {
   cleanup();
@@ -119,9 +163,8 @@ const address = () => window.location.pathname + window.location.search;
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const box = (name: string) => screen.getByRole('complementary', { name });
 const beside = (name: string) => within(box(name));
-/** Costs come first, then loans. */
-const add = (kind: 'cost' | 'loan', panel = '18 Elm Street') =>
-  userEvent.click(beside(panel).getAllByRole('button', { name: 'Add' })[kind === 'cost' ? 0 : 1]);
+const add = (kind: 'income' | 'cost' | 'loan', panel = '18 Elm Street') =>
+  userEvent.click(beside(panel).getByRole('button', { name: `Add ${kind}` }));
 const words = (elements: HTMLElement[]) => elements.map(({ textContent }) => textContent);
 const rows = () =>
   screen
@@ -154,6 +197,7 @@ describe('money', () => {
     ]);
     const all = beside('All homes');
     expect(all.getByRole('banner').textContent).toBe('All homes13 homes$19,350 left');
+    expect(part('Other income', 'All homes')).toEqual(['Other incomeAdd']);
     expect(part('Costs', 'All homes')).toEqual([
       'CostsAdd',
       'Repairs$1,650',
@@ -337,7 +381,7 @@ describe('costs', () => {
     show('/money?property=elm&when=2026');
     await userEvent.click(button(/^Repairs/));
     expect((await screen.findByRole('alert')).textContent).toContain('Could not be loaded');
-    mocks.costs.mockResolvedValue({ costs: [lock], more: true });
+    mocks.costs.mockResolvedValue({ entries: [lock], more: true });
     await userEvent.click(button('Try again'));
     expect((await screen.findByRole('link', { name: 'Show all' })).getAttribute('href')).toBe(
       '/returns?property=elm&period=CUSTOM&from=2026-01&to=2026-12&category=REPAIRS#expenses',
@@ -384,7 +428,7 @@ describe('costs', () => {
       ...{ ...lock, propertyId: 'maple', propertyName: 'Maple Court' },
       ...{ unitId: 'maple-4b', unitNumber: '4B' },
     };
-    mocks.costs.mockResolvedValue({ costs: [own], more: false });
+    mocks.costs.mockResolvedValue({ entries: [own], more: false });
     show();
     await userEvent.click(button(/^Repairs/));
     const cost = await screen.findByRole('button', { name: /^Maple Court 4B/ });
@@ -584,7 +628,7 @@ describe('costs that repeat', () => {
 
   it('are opened from one of them', async () => {
     mocks.costs.mockResolvedValue({
-      costs: [{ ...lock, repeatingCostId: 'every-month' }],
+      entries: [{ ...lock, repeatingCostId: 'every-month' }],
       more: false,
     });
     show('/money?property=elm', books());
@@ -613,7 +657,7 @@ describe('the receipts of a cost', () => {
     });
     mocks.saveCost.mockResolvedValue({ saved: true, id: 'cost-lock' });
     mocks.costs.mockResolvedValue({
-      costs: [{ ...lock, receipts: [{ id: 'd1', name: 'key.png' }] }],
+      entries: [{ ...lock, receipts: [{ id: 'd1', name: 'key.png' }] }],
       more: false,
     });
     show('/money?property=elm');
@@ -639,6 +683,213 @@ describe('the receipts of a cost', () => {
     expect(await screen.findByText('Cost saved')).toBeTruthy();
     expect(asked).toEqual(['POST /api/files lock.pdf', 'POST /api/files lock.pdf']);
     expect(mocks.load).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('other income', () => {
+  /** The building has a laundry room, and lets a parking space to somebody next door. */
+  const books = () => {
+    const [elm, maple] = money().books;
+    const otherIncome = {
+      PARKING: { '2026-12': 12_000 },
+      LAUNDRY: { '2026-11': 21_000, '2026-12': 24_050 },
+    };
+    return money({ books: [elm, { ...maple, otherIncome }], repeatingIncome: [space] });
+  };
+
+  it('is a part of what is left, between the rent and the costs', async () => {
+    show('/money', books());
+    expect(
+      words(within(screen.getByRole('list', { name: 'All homes' })).getAllByRole('listitem')),
+    ).toEqual(['Rent$23,800', 'Other$361', 'Costs−$3,450', 'Loans−$1,000', 'Left$19,711']);
+    expect(rows()).toEqual([
+      'Property | Rent | Other | Costs | Loan | Left | Return',
+      '18 Elm Street | $1,800 | $0 | $1,050 | $1,000 | −$250 | 0.6%',
+      'Maple Court | $22,000 | $361 | $2,400 | $0 | $19,961 | —',
+      'All homes | $23,800 | $361 | $3,450 | $1,000 | $19,711 | 0.6%',
+    ]);
+    // The largest comes first, and what comes back follows.
+    expect(part('Other income', 'All homes')).toEqual([
+      'Other incomeAdd',
+      'Laundry$241',
+      'Parking$120',
+    ]);
+    expect(part('Repeating income', 'All homes')).toEqual([
+      'Repeating income',
+      'Maple Court$120 a monthParking · Sunrise Bakery · Next Jan 5, 2027',
+    ]);
+    await userEvent.click(screen.getByRole('link', { name: '18 Elm Street' }));
+    // The house has none, but the columns stay.
+    expect(part('Other income', '18 Elm Street')).toEqual(['Other incomeAdd']);
+    expect(screen.queryByRole('heading', { name: 'Repeating income' })).toBeNull();
+    expect(rows()[0]).toBe('Property | Rent | Other | Costs | Loan | Left | Return');
+    await userEvent.click(button('Earlier month'));
+    expect(rows()[2]).toBe('Maple Court | $20,000 | $210 | $400 | $0 | $19,810 | —');
+  });
+
+  it('is shown one by one where somebody asks for it', async () => {
+    mocks.income.mockResolvedValue({ entries: [parked], more: true });
+    show('/money', books());
+    await userEvent.click(button(/^Parking\$120$/));
+    expect(mocks.income).toHaveBeenLastCalledWith(null, 'PARKING', '2026-12');
+    expect(mocks.costs).not.toHaveBeenCalled();
+    const time = await screen.findByRole('button', { name: /^Maple Court.*Space 9$/ });
+    expect(time.textContent).toBe('Maple Court$120Dec 5 · Sunrise Bakery · Space 9');
+    expect(screen.getByRole('link', { name: 'Show all' }).getAttribute('href')).toBe(
+      '/returns?period=CUSTOM&from=2026-12&to=2026-12&list=income&category=PARKING#income',
+    );
+    await userEvent.click(screen.getByRole('link', { name: 'Maple Court' }));
+    expect(mocks.income).toHaveBeenLastCalledWith('maple', 'PARKING', '2026-12');
+    expect(await screen.findByRole('button', { name: /^Sunrise Bakery/ })).toHaveProperty(
+      'textContent',
+      'Sunrise Bakery$120Dec 5 · Space 9',
+    );
+    // A cost can be open beside it.
+    await userEvent.click(button(/^Repairs/));
+    expect(await screen.findByRole('button', { name: /^Keyline Services/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Sunrise Bakery/ })).toBeTruthy();
+  });
+
+  it('is written down for the property that is open, or one of its homes', async () => {
+    mocks.saveIncome.mockResolvedValueOnce({ problems: { category: 'Choose a category.' } });
+    mocks.saveIncome.mockResolvedValue({ saved: true });
+    show('/money?property=maple');
+    await add('income', 'Maple Court');
+    const maple = beside('Maple Court');
+    expect(maple.getByRole('heading', { name: 'New income' })).toBeTruthy();
+    const category = maple.getByRole('combobox', { name: 'Category' }) as HTMLSelectElement;
+    expect([...category.options].slice(1).map(({ textContent }) => textContent)).toEqual([
+      ...['Fees', 'Laundry', 'Parking', 'Storage', 'Vending machines', 'Other'],
+    ]);
+    // Nobody keeps a receipt for what they were paid.
+    expect(maple.queryByLabelText('Add receipt')).toBeNull();
+    await userEvent.type(maple.getByRole('textbox', { name: 'Amount' }), '35');
+    await pressButton('Save income');
+    expect(maple.getByText('Choose a category.')).toBeTruthy();
+    await userEvent.selectOptions(category, 'Storage');
+    await userEvent.selectOptions(maple.getByRole('combobox', { name: 'Home' }), 'Unit 4B');
+    await userEvent.type(maple.getByRole('textbox', { name: /^Paid by/ }), 'Nadia Brandt');
+    await pressButton('Save income');
+    expect(sent(mocks.saveIncome)).toEqual([
+      null,
+      {
+        propertyId: 'maple',
+        unitId: 'maple-4b',
+        category: 'STORAGE',
+        amount: '35',
+        receivedOn: '2026-12-24',
+        everyMonths: '',
+        payer: 'Nadia Brandt',
+        description: '',
+      },
+    ]);
+    expect(await screen.findByText('Income added')).toBeTruthy();
+    expect(mocks.load).toHaveBeenCalledTimes(1);
+    expect(mocks.saveCost).not.toHaveBeenCalled();
+    expect(maple.queryByRole('heading', { name: 'New income' })).toBeNull();
+  });
+
+  it('is added from anywhere, and from another month it can be found right away', async () => {
+    mocks.saveIncome.mockResolvedValue({ saved: true });
+    show('/money?add=income');
+    expect(address()).toBe('/money?property=all');
+    const all = beside('All homes');
+    expect(all.getByRole('heading', { name: 'New income' })).toBeTruthy();
+    await userEvent.selectOptions(all.getByRole('combobox', { name: 'Property' }), 'Maple Court');
+    fireEvent.change(all.getByLabelText('Date'), { target: { value: '2026-11-08' } });
+    await pressButton('Save income');
+    await userEvent.click(await screen.findByRole('button', { name: 'Show' }));
+    expect(address()).toBe('/money?property=all&when=2026-11');
+  });
+
+  it('is put right, moved and removed', async () => {
+    mocks.saveIncome.mockResolvedValue({ saved: true });
+    mocks.removeIncome.mockResolvedValue(undefined);
+    mocks.load.mockResolvedValue(books());
+    show('/money?property=maple', books());
+    const open = async () => {
+      await userEvent.click(await screen.findByRole('button', { name: /^Sunrise Bakery/ }));
+      return beside('Maple Court');
+    };
+    await userEvent.click(button(/^Parking\$120$/));
+    let maple = await open();
+    expect(maple.getByRole('heading', { name: 'Income' })).toBeTruthy();
+    expect(maple.getByRole('textbox', { name: 'Amount' })).toHaveProperty('value', '120.00');
+    expect(maple.getByRole('textbox', { name: /^Paid by/ })).toHaveProperty(
+      'value',
+      'Sunrise Bakery',
+    );
+    const to = maple.getByRole('combobox', { name: 'Property' });
+    await userEvent.selectOptions(to, '18 Elm Street');
+    await pressButton('Save income');
+    expect(sent(mocks.saveIncome)).toMatchObject([
+      'income-space',
+      { propertyId: 'elm', payer: 'Sunrise Bakery', receivedOn: '2026-12-05' },
+    ]);
+    expect(await screen.findByText('Income saved')).toBeTruthy();
+    await waitFor(() => expect(mocks.income).toHaveBeenCalledTimes(2));
+
+    maple = await open();
+    await userEvent.click(maple.getByRole('button', { name: 'Remove' }));
+    const sure = within(await screen.findByRole('dialog', { name: 'Remove this income?' }));
+    expect(sure.getByText('$120.00 · Dec 5, 2026')).toBeTruthy();
+    await userEvent.click(sure.getByRole('button', { name: 'Remove' }));
+    expect(mocks.removeIncome).toHaveBeenCalledWith('income-space');
+    expect(mocks.removeCost).not.toHaveBeenCalled();
+    expect(await screen.findByText('Income removed')).toBeTruthy();
+  });
+
+  it('that comes back is changed from its next time on, or stopped', async () => {
+    mocks.saveReturning.mockResolvedValue({ saved: true });
+    mocks.stopReturning.mockResolvedValue(undefined);
+    mocks.load.mockResolvedValue(books());
+    show('/money?property=maple', books());
+    // From one of its times, or from the list.
+    await userEvent.click(button(/^Parking\$120$/));
+    await userEvent.click(await screen.findByRole('button', { name: /^Sunrise Bakery/ }));
+    const maple = beside('Maple Court');
+    await userEvent.click(maple.getByRole('button', { name: 'Change repeating income' }));
+    expect(maple.queryByRole('heading', { name: 'Income' })).toBeNull();
+    // Over the form, and over the list.
+    expect(maple.getAllByRole('heading', { name: 'Repeating income' })).toHaveLength(2);
+    const amount = maple.getByRole('textbox', { name: 'Amount' });
+    await userEvent.clear(amount);
+    await userEvent.type(amount, '135');
+    await pressButton('Save income');
+    expect(sent(mocks.saveReturning)).toEqual([
+      'space-9',
+      {
+        propertyId: 'maple',
+        unitId: '',
+        category: 'PARKING',
+        amount: '135',
+        everyMonths: '1',
+        nextOn: '2027-01-05',
+        endsOn: '',
+        payer: 'Sunrise Bakery',
+        description: 'Space 9',
+      },
+    ]);
+    expect(await screen.findByText('Income saved')).toBeTruthy();
+    expect(mocks.saveRepeating).not.toHaveBeenCalled();
+
+    await userEvent.click(maple.getByRole('button', { name: /^Parking\$120 a month/ }));
+    await userEvent.click(maple.getByRole('button', { name: 'Stop repeating' }));
+    const sure = within(await screen.findByRole('dialog', { name: 'Stop repeating this income?' }));
+    expect(sure.getByText('What was entered so far stays.')).toBeTruthy();
+    await userEvent.click(sure.getByRole('button', { name: 'Stop repeating' }));
+    expect(mocks.stopReturning).toHaveBeenCalledWith('space-9');
+    expect(await screen.findByText('No longer repeats')).toBeTruthy();
+  });
+
+  it('stays in the form when it could not be saved', async () => {
+    mocks.saveIncome.mockRejectedValue(new Error('offline'));
+    show('/money?property=elm');
+    await add('income');
+    await pressButton('Save income');
+    expect(beside('18 Elm Street').getByRole('alert').textContent).toBe(
+      'The income could not be saved. Try again.',
+    );
   });
 });
 

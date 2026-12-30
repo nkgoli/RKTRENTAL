@@ -395,7 +395,10 @@ export function comparisonCsv(
     ['Displayed period', meta.windowLabel],
     ['As of', actual.asOf],
     ['Currency', actual.currency],
-    ['Actual basis', 'Recorded cash: settled payments by paid date, expenses by date'],
+    [
+      'Actual basis',
+      'Recorded cash: settled payments by paid date, other income and expenses by date',
+    ],
     ['Projected basis', `${meta.projectionBasis}; Year-1 rate × ${comparison.scaleLabel}`],
     [],
     [

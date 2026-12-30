@@ -21,7 +21,7 @@ export const INTERVAL_RATES: Record<Interval, string> = {
 export const intervalFrom = (value: unknown): Interval | null =>
   INTERVALS.find((months) => String(months) === String(value)) ?? null;
 
-/** When a cost comes back. */
+/** When a cost or other income comes back. */
 export type Rhythm = {
   everyMonths: number;
   /** It is due on this day of the month. */
@@ -57,15 +57,36 @@ export function nextDue(rhythm: Rhythm, after: Date): Date | null {
   return daysDue(rhythm, from, until > rhythm.startsOn ? until : rhythm.startsOn)[0] ?? null;
 }
 
+/**
+ * Every day it was due and isn't entered for yet. Somebody who saves a form of yesterday brings back a
+ * day that was entered this morning.
+ */
+export function daysMissing(
+  rhythm: Rhythm & { nextOn: Date },
+  entered: readonly Date[],
+  today: Date,
+): Date[] {
+  const there = new Set(entered.map((day) => day.getTime()));
+  return daysDue(rhythm, rhythm.nextOn, today).filter((day) => !there.has(day.getTime()));
+}
+
+/** The day it counts from after a change. One of the 31st stays one, also when a shorter month comes next. */
+export function countsFrom(before: Rhythm, everyMonths: Interval, nextOn: Date): Date {
+  const same =
+    everyMonths === before.everyMonths &&
+    daysDue({ ...before, endsOn: null }, nextOn, nextOn).length > 0;
+  return same ? before.startsOn : nextOn;
+}
+
 /** What is still to come of it in each of some months (YYYY-MM). */
 export function dueInMonths(
-  cost: Rhythm & { amountCents: Cents; nextOn: Date },
+  its: Rhythm & { amountCents: Cents; nextOn: Date },
   months: readonly string[],
 ): Record<string, Cents> {
   const due: Record<string, Cents> = {};
-  for (const day of daysDue(cost, cost.nextOn, dayIn(months[months.length - 1], 31))) {
+  for (const day of daysDue(its, its.nextOn, dayIn(months[months.length - 1], 31))) {
     const month = monthKey(day);
-    if (months.includes(month)) due[month] = (due[month] ?? 0) + cost.amountCents;
+    if (months.includes(month)) due[month] = (due[month] ?? 0) + its.amountCents;
   }
   return due;
 }

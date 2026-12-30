@@ -763,6 +763,15 @@ describe('owner payouts', () => {
     });
   });
 
+  it('has what else came in that month with the rent', () => {
+    const plan = planOwnerPayout({ ...input, otherIncomeCents: 24_050 });
+    expect(plan).toMatchObject({ collectedCents: 433_050, readyCents: 433_050 });
+    // It is other money, so it isn't taken for what was sent before.
+    expect(plan.idempotencyKey).toBe('payout:PR1:2026-10:to-433050');
+    const nothing = { ...input, payments: [], otherIncomeCents: 24_050 };
+    expect(planOwnerPayout({ ...nothing, payouts: [payout('a', 20_000)] }).readyCents).toBe(4_050);
+  });
+
   it('subtracts what was sent or kept already and never goes negative', () => {
     const left = (...payouts: PaidOut[]) => planOwnerPayout({ ...input, payouts }).readyCents;
     expect(left(payout('a', 300000))).toBe(109000);

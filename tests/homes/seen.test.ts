@@ -68,7 +68,7 @@ const full: Home = home('2a', {
   repairs: [repair('repair-9', { title: 'Leak 9', since: '2026-09-01', vendor: 'Vendor 9' })],
   condition: [condition('MOVE_IN', { TENANT: '2026-12-20' })],
   photos: 4,
-  spentCents: 700_007,
+  ...{ spentCents: 700_007, otherIncomeCents: 700_008 },
   ...{ notes: [note], noteCount: 5 },
 });
 /** What stands in a home that belongs to one of the areas alone. */
@@ -88,15 +88,18 @@ describe('a home, for whoever runs the company', () => {
 });
 
 describe('a building on its own, for a helper', () => {
-  const its = (id: string) => ({ repairs: [repair(id)], spentCents: 5_000 });
+  const its = (id: string) => ({
+    ...{ repairs: [repair(id)], spentCents: 5_000, otherIncomeCents: 6_000 },
+  });
   const homes = {
     ...homesOf(building([vacant('2b')], its('roof'))),
     bare: [site({ id: 'oak', name: 'Oak Row', ...its('fence') })],
   };
   it.each(helpers)('says what it cost only to whoever keeps the books: %s %s', (...areas) => {
     const { buildings, bare } = homesFor(helper(...areas), homes);
-    const its = areas.includes('MONEY') ? 5_000 : 0;
-    expect([...buildings, ...bare].map(({ spentCents }) => spentCents)).toEqual([its, its]);
+    const its = areas.includes('MONEY') ? [5_000, 6_000] : [0, 0];
+    const said = [...buildings, ...bare].map((one) => [one.spentCents, one.otherIncomeCents]);
+    expect(said).toEqual([its, its]);
   });
   it.each(helpers)('says what is broken only to whoever repairs it: %s %s', (...areas) => {
     const { buildings, bare } = homesFor(helper(...areas), homes);

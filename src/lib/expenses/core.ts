@@ -1,7 +1,17 @@
-import type { Cents } from '@/lib/ledger/core';
-import { parseDollars } from '@/lib/ledger/payment-input';
-import { parseIsoDate, type FormLike } from '@/lib/tenants/validation';
-import { intervalFrom, type Interval } from './repeating';
+import type { FormLike } from '@/lib/tenants/validation';
+import {
+  readComing,
+  readDay,
+  readEntry,
+  readInterval,
+  readWords,
+  type Coming,
+  type Entry,
+  type EntryField,
+  type Parsed,
+  type Problems,
+} from './entry';
+import type { Interval } from './repeating';
 
 /** What a manager can do something about. */
 export class ExpenseError extends Error {}
@@ -60,69 +70,35 @@ export const addExpenseHref = (propertyId: string): string =>
   `/returns?${new URLSearchParams({ property: propertyId, add: '1' })}#expenses`;
 
 /** What a cost is, whenever it is due. */
-export type CostInput = {
-  propertyId: string;
-  /** One of its homes. Null for all of it. */
-  unitId: string | null;
-  category: ExpenseCategoryValue;
-  amountCents: Cents;
-  vendor: string | null;
-  description: string | null;
-};
+export type CostInput = Entry<ExpenseCategoryValue> & { vendor: string | null };
 export type ExpenseInput = CostInput & {
   occurredOn: Date;
   /** How many months until it comes back, if it does. */
   everyMonths?: Interval | null;
 };
 /** A cost that comes back, from its next time on. */
-export type RepeatingInput = CostInput & {
-  everyMonths: Interval;
-  nextOn: Date;
-  endsOn: Date | null;
-};
-type CostField = 'propertyId' | 'category' | 'amount' | 'vendor' | 'description';
-export type ExpenseProblems = Partial<Record<CostField | 'occurredOn', string>>;
-export type RepeatingProblems = Partial<
-  Record<CostField | 'everyMonths' | 'nextOn' | 'endsOn', string>
->;
-
-type Parsed<Data, Problems> = { ok: true; data: Data } | { ok: false; problems: Problems };
-
-const textIn = (form: FormLike) => (name: string) => String(form.get(name) ?? '').trim();
+export type RepeatingInput = CostInput & Coming;
+export type ExpenseProblems = Problems<EntryField | 'vendor' | 'occurredOn'>;
+export type RepeatingProblems = Problems<EntryField | 'vendor' | keyof Coming>;
 
 function parseCost(form: FormLike) {
-  const text = textIn(form);
-  const problems: Partial<Record<CostField, string>> = {};
-  const propertyId = text('propertyId');
-  if (!propertyId) problems.propertyId = 'Choose a property.';
-  const category = expenseCategoryFrom(text('category'));
-  if (!category) problems.category = 'Choose a category.';
-  const amountCents = parseDollars(text('amount'));
-  if (!amountCents) problems.amount = 'Enter an amount, like 250.00.';
-  const vendor = text('vendor');
-  if (vendor.length > 80) problems.vendor = 'Use up to 80 characters.';
-  const description = text('description');
-  if (description.length > 500) problems.description = 'Use up to 500 characters.';
-  const about = { vendor: vendor || null, description: description || null };
-  const place = { propertyId, unitId: text('unitId') || null };
-  const cost: CostInput | null =
-    category && amountCents ? { ...place, category, amountCents, ...about } : null;
-  return { cost, problems };
+  const { entry, problems } = readEntry(form, expenseCategoryFrom);
+  const { words: vendor, problem } = readWords(form, 'vendor', 80);
+  const cost: CostInput | null = entry && { ...entry, vendor };
+  return { cost, problems: problem ? { ...problems, vendor: problem } : problems };
 }
 
 export function parseExpenseInput(form: FormLike): Parsed<ExpenseInput, ExpenseProblems> {
-  const text = textIn(form);
   const { cost, problems: wrong } = parseCost(form);
   const problems: ExpenseProblems = wrong;
-  const occurredOn = parseIsoDate(text('occurredOn'));
-  if (!occurredOn) problems.occurredOn = 'Enter the date of the expense.';
-  // "202" instead of 2026 makes a date as well.
-  else if (occurredOn.getUTCFullYear() < 1900) problems.occurredOn = 'Check the year.';
+  const { day: occurredOn, problem } = readDay(
+    form,
+    'occurredOn',
+    'Enter the date of the expense.',
+  );
+  if (problem) problems.occurredOn = problem;
   if (!cost || !occurredOn || Object.keys(problems).length) return { ok: false, problems };
-  return {
-    ok: true,
-    data: { ...cost, occurredOn, everyMonths: intervalFrom(text('everyMonths')) },
-  };
+  return { ok: true, data: { ...cost, occurredOn, everyMonths: readInterval(form) } };
 }
 
 /** Whatever was due before today has been entered already. */
@@ -130,18 +106,9 @@ export function parseRepeatingInput(
   form: FormLike,
   today: Date,
 ): Parsed<RepeatingInput, RepeatingProblems> {
-  const text = textIn(form);
   const { cost, problems: wrong } = parseCost(form);
-  const problems: RepeatingProblems = wrong;
-  const everyMonths = intervalFrom(text('everyMonths'));
-  if (!everyMonths) problems.everyMonths = 'Choose how often.';
-  const nextOn = parseIsoDate(text('nextOn'));
-  if (!nextOn) problems.nextOn = 'Enter a date.';
-  else if (nextOn < today) problems.nextOn = 'Choose a day that is still to come.';
-  const endsOn = parseIsoDate(text('endsOn'));
-  if (text('endsOn') && !endsOn) problems.endsOn = 'Enter a date.';
-  else if (nextOn && endsOn && endsOn < nextOn) problems.endsOn = 'This is before the next one.';
-  if (!cost || !everyMonths || !nextOn || Object.keys(problems).length)
-    return { ok: false, problems };
-  return { ok: true, data: { ...cost, everyMonths, nextOn, endsOn } };
+  const { coming, problems: when } = readComing(form, today);
+  const problems: RepeatingProblems = { ...wrong, ...when };
+  if (!cost || !coming || Object.keys(problems).length) return { ok: false, problems };
+  return { ok: true, data: { ...cost, ...coming } };
 }

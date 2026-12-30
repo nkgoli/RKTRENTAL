@@ -1,11 +1,9 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { centsToDecimal, startOfUtcDay, toCents } from '@/lib/ledger/core';
-import { parseDollars } from '@/lib/ledger/payment-input';
 import { entryPlace, placeNames, placeOf } from '@/lib/properties/places';
 import { removeStored } from '@/lib/storage/remove';
 import {
-  EXPENSE_CATEGORIES,
   EXPENSE_CATEGORY_LABELS,
   ExpenseError,
   type CostInput,
@@ -14,6 +12,7 @@ import {
 } from './core';
 import { nextDue } from './repeating';
 import { enterDue } from './repeats';
+import { meaningsOf, wordsOf, type EntryFilter } from './search';
 
 export type Receipt = { id: string; name: string };
 export type ExpenseRow = CostInput & {
@@ -27,44 +26,11 @@ export type ExpenseRow = CostInput & {
   receipts: Receipt[];
 };
 
-export type ExpenseFilter = {
-  /** Of this property only; otherwise of all that aren't archived. */
-  propertyId?: string;
-  /** Of this home only, without those for all of its property. */
-  unitId?: string;
-  from: Date;
-  /** Without it there is no end, not even today. */
-  before?: Date;
-  category?: ExpenseCategoryValue;
-  /** Every word of it is in the expense somewhere. */
-  search?: string;
-};
-
-function mentions(word: string): Prisma.ExpenseWhereInput {
-  const contains = { contains: word, mode: 'insensitive' as const };
-  const cents = parseDollars(word);
-  return {
-    OR: [
-      { vendor: contains },
-      { description: contains },
-      { property: { name: contains } },
-      // Somebody can look for "Unit 4B" as well.
-      { unit: { isImplicit: false, ...(!/^unit$/i.test(word) && { number: contains }) } },
-      {
-        category: {
-          in: EXPENSE_CATEGORIES.filter((category) =>
-            EXPENSE_CATEGORY_LABELS[category].toLowerCase().includes(word.toLowerCase()),
-          ),
-        },
-      },
-      ...(cents ? [{ amount: centsToDecimal(cents) }] : []),
-    ],
-  };
-}
+export type ExpenseFilter = EntryFilter<ExpenseCategoryValue>;
 
 const matching = (
   organizationId: string,
-  { propertyId, unitId, from, before, category, search = '' }: ExpenseFilter,
+  { propertyId, unitId, from, before, category, search }: ExpenseFilter,
 ): Prisma.ExpenseWhereInput => ({
   organizationId,
   propertyId,
@@ -72,7 +38,10 @@ const matching = (
   property: propertyId ? undefined : { archivedAt: null },
   occurredOn: { gte: from, lt: before },
   category,
-  AND: search.split(/\s+/).filter(Boolean).map(mentions),
+  AND: wordsOf(search).map((word) => {
+    const { contains, others } = meaningsOf(word, EXPENSE_CATEGORY_LABELS);
+    return { OR: [{ vendor: contains }, { description: contains }, ...others] };
+  }),
 });
 
 export const countExpenses = (

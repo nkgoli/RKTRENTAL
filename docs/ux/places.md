@@ -140,7 +140,7 @@ Labels (`Badge`) follow them: `success` is green, `info` blue, `danger` red, `wa
   splits every payment by the ledger's own rules, and `tests/db/deposits.test.ts` compares the two. What
   is kept of one is a payment of the day its statement is sent, and counts like any other.
 - **Return** is the cap rate of twelve months: those until the end of what is shown, or until now.
-  A property counts from the month of its first rent or cost (`recordedIn` in
+  A property counts from the month of its first income or cost (`recordedIn` in
   `src/lib/returns/core.ts`), here, on `/returns` and in the yearly estimates of ROI analysis. The
   day it was added, a deposit and a loan payment say nothing about when that is.
 - With records of fewer than twelve months, the rest of the year is estimated here and on `/returns`
@@ -149,9 +149,9 @@ Labels (`Badge`) follow them: `success` is green, `info` blue, `danger` red, `wa
   do repairs. For each kind of cost, the yearly amount from the property's ROI details counts where
   it is more. An estimate has a "≈" (`formatRate`). ROI analysis only uses what is recorded.
   `tests/db/yearly-return.test.ts` compares the pages.
-- `/money?when=2026-11` opens a month, `?when=2025` a year, `?property=<id>` a property, `?add=cost`
-  or `?add=loan` a form. The single costs of a kind are loaded when it is opened, 30 at most; the rest
-  is on `/returns`.
+- `/money?when=2026-11` opens a month, `?when=2025` a year, `?property=<id>` a property, and
+  `?add=cost`, `?add=income` or `?add=loan` a form. The single costs of a kind are loaded when it is
+  opened, 30 at most; the rest is on `/returns`.
 - A cost or a loan is entered with the same fields, checks and actions as on `/returns`
   (`components/returns/fields.tsx`, `useEntry`).
 - A cost is for all of a property, or for one of its homes (`Expense.unitId`, `RepeatingCost.unitId`,
@@ -164,6 +164,16 @@ Labels (`Badge`) follow them: `success` is green, `info` blue, `danger` red, `wa
   before Money or `/returns` is shown. An expense that was entered stays when the cost changes, stops
   or is due on another day. An estimate counts what repeats with its own days and amounts, and
   everything else at its average (`returningCosts`).
+- What comes in besides the rent is an `OtherIncome`, or a `RepeatingIncome` that enters them
+  (`src/lib/income`). It is written down like a cost, by the same rules (`src/lib/expenses/entry.ts`)
+  and in the same forms and lists; `src/components/returns/kinds.ts` says what is different. On
+  `/returns` it is behind `?list=income`. `enterDueMoney` (`src/lib/money/due.ts`) enters what is due of
+  both. What a tenant pays with the rent is a `Payment`, and never one of these.
+- It counts wherever the rent does: in the sums and rates of Money and `/returns`, in the actual returns
+  of ROI analysis, among the rents received of `/taxes`, and in what is ready for the owner
+  (`planOwnerPayout`). The yield and the chart of the rent have rent alone. In an estimate it goes on
+  like a cost does. What was said to come in besides the rent, in the property's ROI details, counts
+  where it is more than all of it together.
 - A receipt is a `Document` of its expense (kind `RECEIPT`) and goes with it. It isn't under
   `/documents` or in **Find**. The form saves the cost first and then its receipts; when one of them
   fails, the form stays open and tries only those again.
@@ -187,9 +197,10 @@ Labels (`Badge`) follow them: `success` is green, `info` blue, `danger` red, `wa
   `Property.archivedAt`: the day it was archived, until somebody enters another one here. An
   improvement is written off like that from the month it was paid. `tests/taxes/core.test.ts`
   compares the first year with the table of the IRS.
-- `/taxes/export` sends a ZIP file: `Summary.csv`, `Costs.csv` and the receipts, one after the other,
-  so they are never all in memory (`download.ts`, `src/lib/zip.ts`). A receipt that can't be read is
-  named as missing in both lists. A cost of one home has its number in a column of its own.
+- `/taxes/export` sends a ZIP file: `Summary.csv`, `Costs.csv`, `Other income.csv` where there is any,
+  and the receipts, one after the other, so they are never all in memory (`download.ts`,
+  `src/lib/zip.ts`). A receipt that can't be read is named as missing in both lists. A cost of one home
+  has its number in a column of its own, and so has its other income.
 
 ## Leasing
 
@@ -453,11 +464,11 @@ They are drawn for a phone and stay one column on a larger screen.
 
 ## Checks
 
-`tests/today`, `tests/homes`, `tests/maintenance`, `tests/money`, `tests/leasing`,
+`tests/today`, `tests/homes`, `tests/maintenance`, `tests/money`, `tests/income`, `tests/leasing`,
 `tests/applications`, `tests/listings`, `tests/condition`, `tests/deposits`, `tests/rules`,
 `tests/messages`, `tests/team`, `tests/company`, `tests/lease-editor`, `tests/lease-create`, `tests/lease-templates`,
 `tests/shell`, `tests/find`, `tests/look`, `tests/unit/reader-day.test.ts`,
-`tests/db/{today,homes,money,leasing,listings,listing-apply,listing-photos,condition,condition-by-hand,deposit-statements,deposit-news,choose-applicants,applications-by-hand,invitations-by-hand,renewal-offers,lease-template,find,recorded-repairs,reported-repairs,repairs-by-hand,vendors,house-rules,rule-mails,messages,message-mails,repair-mails,team,helper-lists,readers-day,company}.test.ts`, `tests/db/readers-pages.test.tsx` (every page
+`tests/db/{today,homes,money,other-income,leasing,listings,listing-apply,listing-photos,condition,condition-by-hand,deposit-statements,deposit-news,choose-applicants,applications-by-hand,invitations-by-hand,renewal-offers,lease-template,find,recorded-repairs,reported-repairs,repairs-by-hand,vendors,house-rules,rule-mails,messages,message-mails,repair-mails,team,helper-lists,readers-day,company}.test.ts`, `tests/db/readers-pages.test.tsx` (every page
 that writes a day, on an evening in Chicago and in UTC),
 and the browser tests
 `tests/{today,homes,maintenance,money,leasing,applications,listings,condition,deposits,rules,messages,team,company,lease-create,lease-templates}/*.spec.ts`,

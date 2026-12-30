@@ -203,7 +203,21 @@ function Needed({
   );
 }
 
-/** Recorded rent and expenses beside the ROI projection for the same period and scope. */
+/** What each category came to, and how many entries it has. */
+const Categories = ({ of }: { of: ActualReturns['expenses']['byCategory'] }) => (
+  <ul className={styles.categories}>
+    {of.map(({ category, cents, count }) => (
+      <li key={category}>
+        <span>{category.replaceAll('_', ' ').toLowerCase()}</span>
+        <span>
+          {usd(cents)} <small>({count})</small>
+        </span>
+      </li>
+    ))}
+  </ul>
+);
+
+/** Recorded income and expenses beside the ROI projection for the same period and scope. */
 export function RoiActuals({
   propertyId,
   propertyName,
@@ -407,20 +421,19 @@ export function RoiActuals({
                       : ''}
                   </dd>
                 </div>
+                {data.income.entered.byCategory.length > 0 && (
+                  <div>
+                    <dt>Other income by category</dt>
+                    <dd>
+                      <Categories of={data.income.entered.byCategory} />
+                    </dd>
+                  </div>
+                )}
                 <div>
                   <dt>Expenses by category</dt>
                   <dd>
                     {data.expenses.byCategory.length ? (
-                      <ul className={styles.categories}>
-                        {data.expenses.byCategory.map((e) => (
-                          <li key={e.category}>
-                            <span>{e.category.replaceAll('_', ' ').toLowerCase()}</span>
-                            <span>
-                              {usd(e.cents)} <small>({e.count})</small>
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
+                      <Categories of={data.expenses.byCategory} />
                     ) : (
                       'None recorded'
                     )}

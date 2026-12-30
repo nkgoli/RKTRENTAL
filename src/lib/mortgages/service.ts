@@ -65,8 +65,9 @@ export const mortgageRow = ({
 });
 
 /**
- * The month in which the records of each property begin: when it was added, or of the first rent or
- * expense entered for an earlier day. An old improvement is no sign that anything else is known.
+ * The month in which the records of each property begin: when it was added, or of the first rent, other
+ * income or expense entered for an earlier day. An old improvement is no sign that anything else is
+ * known.
  */
 async function recordsBegin(
   organizationId: string,
@@ -75,7 +76,8 @@ async function recordsBegin(
 ): Promise<Map<string, Date>> {
   const ids = Prisma.join(propertyIds);
   const rows = await client.$queryRaw<{ id: string; month: Date }[]>`
-    SELECT p.id, date_trunc('month', LEAST(p."createdAt", rent.first, cost.first)) AS month
+    SELECT p.id,
+      date_trunc('month', LEAST(p."createdAt", rent.first, other.first, cost.first)) AS month
     FROM "Property" p
     LEFT JOIN (
       SELECT u."propertyId", MIN(paid."paidAt") AS first
@@ -88,6 +90,12 @@ async function recordsBegin(
         AND u."propertyId" IN (${ids})
       GROUP BY 1
     ) rent ON rent."propertyId" = p.id
+    LEFT JOIN (
+      SELECT "propertyId", MIN("receivedOn") AS first
+      FROM "OtherIncome"
+      WHERE "organizationId" = ${organizationId} AND "propertyId" IN (${ids})
+      GROUP BY 1
+    ) other ON other."propertyId" = p.id
     LEFT JOIN (
       SELECT "propertyId", MIN("occurredOn") AS first
       FROM "Expense"

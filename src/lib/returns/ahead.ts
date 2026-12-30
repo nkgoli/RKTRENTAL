@@ -3,7 +3,7 @@ import { addMonths, dayBefore, monthStart, rentOn, rentTerms, type Cents } from 
 import { currentPerHome, hasStarted, type LeaseTermName } from '@/lib/leases/current';
 import { dueByMonth, type LoanTerms } from '@/lib/mortgages/core';
 import { readPropertyRoiInputs } from '@/lib/properties/roi-inputs';
-import { twelveFrom, type Ahead, type ByMonth, type Returning } from './year';
+import { twelveFrom, type Ahead, type ByMonth } from './year';
 
 /** An active lease, as far as rent goes. */
 export type RunningLease = {
@@ -28,13 +28,13 @@ export function rentAhead(leases: readonly RunningLease[], month: string): ByMon
   );
 }
 
+const cents = (dollars = 0) => Math.round(dollars * 100);
+
 /** What was entered with a property about the costs of a year. Some are a share of its rent. */
 function yearlyCosts(
-  property: Parameters<typeof readPropertyRoiInputs>[0],
+  costs: NonNullable<ReturnType<typeof readPropertyRoiInputs>['input']['expenses']>,
   rentCents: Cents,
 ): Partial<Record<ExpenseCategoryValue, Cents>> {
-  const costs = readPropertyRoiInputs(property).input.expenses ?? {};
-  const cents = (dollars = 0) => Math.round(dollars * 100);
   const either = (amount: number | undefined, percent = 0) =>
     amount === undefined ? Math.round((rentCents * percent) / 100) : cents(amount);
   const { hoaMonthly = 0, utilitiesMonthly = 0, leasingCosts = 0, otherExpenses = 0 } = costs;
@@ -56,15 +56,17 @@ export function aheadOf(
   leases: readonly RunningLease[],
   loans: readonly LoanTerms[],
   month: string,
-  returning?: Returning,
+  comesBack: Pick<Ahead, 'returning' | 'returningIncome'> = {},
 ): Ahead {
   const rent = rentAhead(leases, month);
   const inAll = Object.values(rent).reduce((sum, cents) => sum + cents, 0);
+  const { income = {}, expenses = {} } = readPropertyRoiInputs(property).input;
   return {
     month,
     rent,
     loans: dueByMonth(loans, twelveFrom(month)),
-    costs: yearlyCosts(property, inAll),
-    returning,
+    costs: yearlyCosts(expenses, inAll),
+    otherIncome: cents((income.otherMonthlyIncome ?? 0) * 12),
+    ...comesBack,
   };
 }

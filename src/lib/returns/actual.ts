@@ -15,14 +15,15 @@
  * the ledger settles with it (ledger/core settle: rent first, then deposits, then fees).
  * Only a receipt applied entirely to RENT charges is confirmed rent.
  * Receipts spanning kinds are `mixed`; receipts with no charge to settle are `unapplied`.
- * Neither is ever labelled rent. Deposits are liabilities and are not income.
+ * Neither is ever labelled rent. Deposits are liabilities and are not income. What comes in
+ * besides what tenants owe, such as laundry money, is what was entered as other income.
  */
 
 import { isLeaseRent, settle, type ChargeKindName } from '@/lib/ledger/core';
 import type { PaidLoans } from '@/lib/mortgages/core';
 import { cashInvestedCents, type Cents } from './core';
 
-export const ACTUAL_RETURNS_VERSION = 4;
+export const ACTUAL_RETURNS_VERSION = 5;
 export const ACTUAL_CURRENCY = 'USD';
 
 /** Assumptions that the actual result never contains; shown so the UI can say so. */
@@ -136,6 +137,9 @@ export type ActualExpense = {
   lastOn: Date;
 };
 
+/** Other income of one kind in the period. */
+export type EnteredIncome = { category: string; amountCents: Cents; count: number };
+
 export type ActualReturnsInput = {
   property: {
     id: string;
@@ -157,6 +161,10 @@ export type ActualReturnsInput = {
   payments: ActualPayment[];
   /** PENDING/FAILED/REFUNDED rows dated (paidAt ?? createdAt) inside the period. */
   excludedPayments: { status: 'PENDING' | 'FAILED' | 'REFUNDED'; amountCents: Cents }[];
+  /** OtherIncome rows in the period, aggregated per category. */
+  enteredIncome?: EnteredIncome[];
+  /** Earliest OtherIncome.receivedOn ever recorded for the property, or null. */
+  earliestIncomeOn?: Date | null;
   /** Expense rows in the period, aggregated per category. */
   expenses: ActualExpense[];
   /** Distinct Expense.occurredOn days in the period: the months they fall in are evidenced. */
@@ -254,6 +262,8 @@ export type ActualReturns = {
     confirmedRent: ActualAmount;
     /** Receipts applied entirely to LATE_FEE / OTHER charges. */
     otherIncome: ActualAmount;
+    /** Entered by hand, like laundry money. None entered means that there was none. */
+    entered: { cents: Cents; byCategory: { category: string; cents: Cents; count: number }[] };
     /** Receipts spanning charge kinds. Not rent; `allocatedRentCents` is informational. */
     mixedReceipts: ActualAmount & { allocatedRentCents: Cents };
     /** Receipts with no charge to settle (credit/prepayment before charges exist). */
@@ -506,20 +516,29 @@ function incompleteness(label: string, a: ActualAmount): string[] {
 }
 
 /**
- * From when on the period says something about a year: the month of the first rent or cost, or its
+ * From when on the period says something about a year: the month of the first income or cost, or its
  * start when there were any before. A deposit is neither.
  */
 function recordedSince(
-  { period, payments, earliestExpenseOn }: ActualReturnsInput,
+  { period, payments, earliestExpenseOn, earliestIncomeOn = null }: ActualReturnsInput,
   allocations: ReturnType<typeof allocateReceipts>,
 ): Date {
-  let first = earliestExpenseOn;
+  let first =
+    earliestExpenseOn && earliestIncomeOn && earliestIncomeOn < earliestExpenseOn
+      ? earliestIncomeOn
+      : (earliestExpenseOn ?? earliestIncomeOn);
   for (const { id, paidAt } of payments)
     if (paidAt && (!first || paidAt < first) && classifyReceipt(allocations.get(id)!) !== 'deposit')
       first = paidAt;
   const month = first && new Date(monthStart(first));
   return month && inPeriod(month, period) ? month : period.start;
 }
+
+/** The largest first. */
+const byAmount = (rows: { category: string; amountCents: Cents; count: number }[]) =>
+  rows
+    .map(({ category, amountCents, count }) => ({ category, cents: amountCents, count }))
+    .sort((a, b) => b.cents - a.cents || a.category.localeCompare(b.category));
 
 /** Builds the actual-returns contract from scoped, already-loaded rows. */
 export function computeActualReturns(input: ActualReturnsInput): ActualReturns {
@@ -630,6 +649,8 @@ export function computeActualReturns(input: ActualReturnsInput): ActualReturns {
     'otherIncome',
     'SUCCEEDED payments applied entirely to LATE_FEE / OTHER charges.',
   );
+  const entered = byAmount(input.enteredIncome ?? []);
+  const enteredCents = entered.reduce((sum, { cents }) => sum + cents, 0);
   const securityDeposits = amountOf(
     'deposit',
     'SUCCEEDED payments applied entirely to DEPOSIT charges (liability).',
@@ -803,7 +824,7 @@ export function computeActualReturns(input: ActualReturnsInput): ActualReturns {
       : []),
   ];
   const operatingIncomeCents = usable(confirmedRent)
-    ? (confirmedRent.cents ?? 0) + (otherIncome.cents ?? 0)
+    ? (confirmedRent.cents ?? 0) + (otherIncome.cents ?? 0) + enteredCents
     : null;
   const operatingIncome = metric(operatingIncomeCents, 'cents', incomeMissing, incomePartial);
 
@@ -889,7 +910,7 @@ export function computeActualReturns(input: ActualReturnsInput): ActualReturns {
       noi.status === 'partial' ? noi.missing : [],
     ),
     basis: 'annualized',
-    note: `Period NOI × ${year} ÷ ${length} ${unit}${since > period.start ? ' since the first rent or cost' : ''}; seasonality is not adjusted.`,
+    note: `Period NOI × ${year} ÷ ${length} ${unit}${since > period.start ? ' since the first income or cost' : ''}; seasonality is not adjusted.`,
   };
   const annualizedCapRate: Estimate = {
     ...ratioOf(annualizedNoi, price, 'purchasePrice'),
@@ -898,9 +919,9 @@ export function computeActualReturns(input: ActualReturnsInput): ActualReturns {
   };
 
   const limitations = [
-    'Cash basis: income is dated by Payment.paidAt and expenses by Expense.occurredOn (UTC days).',
+    'Cash basis: income is dated by Payment.paidAt or OtherIncome.receivedOn, and expenses by Expense.occurredOn (UTC days).',
     'Payments carry no category; rent is inferred only by the ledger settlement rule and only for receipts applied wholly to RENT charges.',
-    'Expenses are manually entered; categories and completeness are not verified against bank records.',
+    'Other income and expenses are manually entered; categories and completeness are not verified against bank records.',
     'Loan payments are the monthly payments of the mortgages entered for the property, on the days they were due.',
     'Improvements count in cash flow and not in NOI; owner contributions are not recorded; appreciation is never included.',
   ];
@@ -927,6 +948,7 @@ export function computeActualReturns(input: ActualReturnsInput): ActualReturns {
     income: {
       confirmedRent,
       otherIncome,
+      entered: { cents: enteredCents, byCategory: entered },
       mixedReceipts,
       unappliedReceipts,
       securityDeposits,
@@ -936,9 +958,7 @@ export function computeActualReturns(input: ActualReturnsInput): ActualReturns {
     },
     expenses: {
       total: expenseTotal,
-      byCategory: input.expenses
-        .map((e) => ({ category: e.category, cents: e.amountCents, count: e.count }))
-        .sort((a, b) => b.cents - a.cents || a.category.localeCompare(b.category)),
+      byCategory: byAmount(input.expenses),
     },
     debtService: {
       actual: debtActual,

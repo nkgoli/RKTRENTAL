@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Taxes } from '@/lib/taxes/core';
-import { costsCsv, summaryCsv } from '@/lib/taxes/csv';
+import { costsCsv, incomeCsv, summaryCsv } from '@/lib/taxes/csv';
 import { book, loan, TODAY } from './sample';
 
 const taxes: Taxes = {
@@ -47,6 +47,18 @@ describe('the summary for whoever prepares the return', () => {
     ]);
   });
 
+  it('says what the rents received consist of where that is more than the rent', () => {
+    const [maple, elm] = taxes.books;
+    const parking = { 2025: [{ name: 'Parking', cents: 144_000 }] };
+    const books = [{ ...maple, otherIncome: parking }, elm];
+    expect(lines(summaryCsv({ ...taxes, books }, '2025')).slice(2, 6)).toEqual([
+      '3,Rents received,25440,18000,43440,',
+      ',Rent,24000,18000,42000,',
+      ',Parking,1440,0,1440,',
+      expect.stringMatching(/^12,/),
+    ]);
+  });
+
   it('says how far it goes in a year that isn’t over, and what is not with it', () => {
     const [head, ...rest] = lines(summaryCsv(taxes, '2026', ['2 receipts are missing']));
     expect(head.split(',').slice(0, 3)).toEqual(['Line', '"Schedule E 2026', ' until 2026-12-26"']);
@@ -54,6 +66,26 @@ describe('the summary for whoever prepares the return', () => {
     // Only the one that names itself is there every time.
     expect(rest.find((row) => row.startsWith('21,'))).toMatch(/^21,Income or loss,\d+,0,\d+,$/);
   });
+});
+
+it('lists what came in besides the rent, and takes nothing for a formula', () => {
+  const income = { day: '2025-03-08', property: 'Maple Court', home: null, payer: null };
+  expect(
+    lines(
+      incomeCsv([
+        { ...income, category: 'LAUNDRY', cents: 24_050, description: 'Coins, twice' },
+        {
+          ...{ ...income, category: 'STORAGE', cents: 9_000, description: null },
+          ...{ home: '4B', payer: '=Nadia' },
+        },
+      ]),
+    ),
+  ).toEqual([
+    'Date,Property,Home,Category,Amount,Paid by,Description',
+    '2025-03-08,Maple Court,,Laundry,240.50,,"Coins, twice"',
+    "2025-03-08,Maple Court,4B,Storage,90.00,'=Nadia,",
+    '',
+  ]);
 });
 
 it('lists each cost with its line, and takes nothing for a formula', () => {

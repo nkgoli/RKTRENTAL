@@ -67,6 +67,7 @@ describe('scoped Payments', () => {
     lease: { findMany: (args: unknown) => leaseFindMany(args) },
     property: { findMany: async () => [] },
     payout: { findMany: async () => [] },
+    otherIncome: { groupBy: async () => [], findMany: async () => [] },
   } as unknown as Parameters<typeof loadPaymentsOverview>[3];
 
   it('restricts the rent roll to the unit and property', async () => {

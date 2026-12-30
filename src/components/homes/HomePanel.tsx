@@ -32,7 +32,6 @@ import { LatestNotes } from '../notes/Notes';
 import { Icon } from '../shell/Icons';
 import { useMember } from '../shell/member';
 import { cx } from '../ui/cx';
-import { Costs, NewCost } from './Costs';
 import { FactsForm } from './FactsForm';
 import styles from './homes.module.css';
 import { PaymentForm } from './PaymentForm';
@@ -40,11 +39,12 @@ import { ReminderForm } from './ReminderForm';
 import { RepairForm } from './RepairForm';
 import { NextRepair, Repairs } from './Repairs';
 import { TenantsForm } from './TenantsForm';
+import { NewEntry, ThisYear } from './ThisYear';
 import { UploadForm } from './UploadForm';
 
-/** What is being written down about a home, or a repair or a cost of a whole building. */
+/** What is being written down about a home, or for a whole building: a repair, a cost, other income. */
 export type HomeForm = {
-  kind: 'payment' | 'repair' | 'reminder' | 'tenants' | 'lease' | 'facts' | 'cost';
+  kind: 'payment' | 'repair' | 'reminder' | 'tenants' | 'lease' | 'facts' | 'cost' | 'income';
   /** Its id, or the one of the building. */
   home: string;
   /** The repair to take further, and how far it is going to be. */
@@ -132,8 +132,15 @@ export function HomePanel({
         <UploadForm home={home} email={email} done={done} cancel={cancel} />
       ) : form?.kind === 'facts' ? (
         <FactsForm home={home.id} first={form.first} done={done} cancel={cancel} />
-      ) : form?.kind === 'cost' ? (
-        <NewCost place={place} homes={homes} reload={reload} done={done} cancel={cancel} />
+      ) : form?.kind === 'cost' || form?.kind === 'income' ? (
+        <NewEntry
+          kind={form.kind}
+          place={place}
+          homes={homes}
+          reload={reload}
+          done={done}
+          cancel={cancel}
+        />
       ) : form?.kind === 'repair' ? (
         <RepairForm
           key={form.repair}
@@ -276,7 +283,17 @@ export function HomePanel({
             )
           ))}
       {repairs && <Repairs repairs={home.repairs} start={(more) => start('repair', more)} />}
-      {money && <Costs place={place} spentCents={home.spentCents} add={() => start('cost')} />}
+      {money && home.otherIncomeCents > 0 && (
+        <ThisYear
+          kind="income"
+          place={place}
+          cents={home.otherIncomeCents}
+          add={() => start('income')}
+        />
+      )}
+      {money && (
+        <ThisYear kind="cost" place={place} cents={home.spentCents} add={() => start('cost')} />
+      )}
       <LatestNotes
         about={{ unitId: home.id }}
         notes={home.notes}

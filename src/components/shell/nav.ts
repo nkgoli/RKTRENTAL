@@ -249,6 +249,13 @@ export const ADD: Addable[] = [
   { key: 'repair', label: 'Repair', href: '/properties?add=repair', icon: 'fix', area: 'REPAIRS' },
   { key: 'cost', label: 'Cost', href: '/money?add=cost', icon: 'file', area: 'MONEY' },
   {
+    key: 'income',
+    label: 'Other income',
+    href: '/money?add=income',
+    icon: 'tag',
+    area: 'MONEY',
+  },
+  {
     key: 'tenant',
     label: 'Tenant',
     href: '/properties?add=tenants',

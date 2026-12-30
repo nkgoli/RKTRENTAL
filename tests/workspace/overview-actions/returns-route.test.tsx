@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => ({
   places: vi.fn(),
   repeating: vi.fn(),
   expenses: vi.fn(),
+  income: vi.fn(),
+  returning: vi.fn(),
   notFound: vi.fn(() => {
     throw new Error('not found');
   }),
@@ -28,6 +30,14 @@ vi.mock('@/lib/expenses/service', () => ({
 vi.mock('@/lib/expenses/repeats', () => ({
   enterDueCosts: async () => undefined,
   listRepeating: mocks.repeating,
+}));
+vi.mock('@/lib/income/service', () => ({
+  countIncome: async () => 1,
+  listIncome: mocks.income,
+}));
+vi.mock('@/lib/income/repeats', () => ({
+  enterDueIncome: async () => undefined,
+  listRepeatingIncome: mocks.returning,
 }));
 vi.mock('@/lib/properties/places', () => ({ entryProperties: mocks.places }));
 vi.mock('@/app/(manager)/returns/actions', () => ({}));
@@ -95,6 +105,22 @@ beforeEach(() => {
       receipts: [],
     },
   ]);
+  mocks.returning.mockResolvedValue([]);
+  mocks.income.mockResolvedValue([
+    {
+      id: 'i1',
+      propertyId: 'p1',
+      propertyName: 'Cedar Row',
+      unitId: null,
+      unitNumber: null,
+      category: 'LAUNDRY',
+      amountCents: 24050,
+      receivedOn: new Date('2026-05-08'),
+      payer: null,
+      description: 'Coins',
+      repeatingIncomeId: null,
+    },
+  ]);
   mocks.mortgages.mockResolvedValue([
     {
       id: 'm1',
@@ -144,7 +170,7 @@ describe('scoped report and analysis access', () => {
         searchParams: Promise.resolve({ unit: 'u1' }),
       }),
     );
-    expect(html).toContain('Costs of the whole building are shared by rent.');
+    expect(html).toContain('Costs and income of the whole building are shared by rent.');
     expect(html).toContain('Projections cover the whole property.');
     // A loan is on the whole property. What was spent can be for this home alone.
     expect(html).not.toContain('Lone Oak Bank');
@@ -172,6 +198,96 @@ describe('scoped report and analysis access', () => {
     const all = await columns({});
     expect(all.slice(-5)).toEqual(['Date', 'Category', 'Details', 'Home', 'Amount']);
     expect((await columns({ unit: 'u1' })).slice(-4)).toEqual(all.slice(-5).toSpliced(3, 1));
+  });
+
+  it('lists what came in besides the rent where somebody asks for it', async () => {
+    const show = async (query: Record<string, string>) =>
+      renderToStaticMarkup(
+        await PropertyReturnsPage({
+          params: Promise.resolve({ id: 'p1' }),
+          searchParams: Promise.resolve(query),
+        }),
+      );
+    const range = { period: 'CUSTOM', from: '2026-01', to: '2026-06' };
+    const costs = await show(range);
+    const [here, ways] = ['/properties/p1/returns?', new URLSearchParams(range)];
+    const other = `${here}${ways}&list=income`.replaceAll('&', '&amp;');
+    expect(costs).toContain(`href="${other}">Other income</a>`);
+    expect(mocks.income).not.toHaveBeenCalled();
+    vi.clearAllMocks();
+
+    const html = await show({ ...range, list: 'income', category: 'LAUNDRY', unit: 'u1' });
+    const of = { propertyId: 'p1', unitId: 'u1' };
+    expect(mocks.income.mock.calls[0]!.slice(0, 2)).toMatchObject([
+      'org',
+      { ...of, category: 'LAUNDRY', from: period.start, before: period.end },
+    ]);
+    expect(mocks.returning).toHaveBeenCalledWith('org', of);
+    expect(mocks.expenses).not.toHaveBeenCalled();
+    expect(html).toContain('aria-label="Edit Laundry, $240.50, May 8, 2026">Edit</button>');
+    // Another range keeps the list, and the way back to the costs drops the category.
+    expect(html).toContain('unit=u1&amp;list=income&amp;category=LAUNDRY&amp;period=YTD');
+    expect(html).toContain(`href="${here}${ways}&unit=u1">Expenses</a>`.replaceAll('&', '&amp;'));
+    // A cost's category says nothing about income.
+    vi.clearAllMocks();
+    await show({ list: 'income', category: 'REPAIRS' });
+    expect(mocks.income.mock.calls[0]![1].category).toBeUndefined();
+  });
+
+  it('tells the rent from what else came in, and a home’s own from its share', async () => {
+    const income = { label: 'Laundry', category: 'LAUNDRY', receivedOn: new Date('2026-05-08') };
+    const units = [
+      { ...base.units[0]!, id: 'u1' },
+      { ...base.units[0]!, id: 'u2', monthlyRentCents: 495_000 },
+    ];
+    const statement = async (
+      otherIncome: { unitId: string | null; amountCents: number }[],
+      unit?: string,
+    ) => {
+      const input = {
+        ...{ ...base, units },
+        payments: [{ unitId: 'u1', amountCents: 165_000, paidAt: new Date('2026-05-02') }],
+        otherIncome: otherIncome.map((one) => ({ ...income, ...one })),
+      };
+      mocks.returns.mockResolvedValue({
+        property: computeScopedReturns(input),
+        units: [computeScopedReturns({ ...input, unitId: 'u1' })],
+      });
+      const html = renderToStaticMarkup(
+        await PropertyReturnsPage({
+          params: Promise.resolve({ id: 'p1' }),
+          searchParams: Promise.resolve({ unit }),
+        }),
+      );
+      const rows = [...html.matchAll(/<dt>([^<]*)<\/dt><dd>([^<]*)<\/dd>/g)];
+      return rows
+        .map(([, name, sum]) => `${name} ${sum}`)
+        .filter((row) => /income|rent/i.test(row));
+    };
+    const own = { unitId: 'u1', amountCents: 4_500 };
+    const shared = { unitId: null, amountCents: 24_000 };
+    const others = { unitId: 'u2', amountCents: 9_900 };
+    expect(await statement([])).toEqual(['Rent collected $1,650']);
+    expect(await statement([own, shared, others])).toEqual([
+      'Rent collected $1,650',
+      'Other income $384',
+    ]);
+    // It pays a quarter of the rent, and so it has a quarter of the laundry.
+    expect(await statement([own, shared, others], 'u1')).toEqual([
+      'Rent collected $1,650',
+      'Other income $45',
+      'Shared income $60',
+    ]);
+    expect(await statement([others], 'u1')).toEqual(['Rent collected $1,650']);
+    // $45.40 and $60.40 are $106 together.
+    const odd = [
+      { unitId: 'u1', amountCents: 4_540 },
+      { unitId: null, amountCents: 24_160 },
+    ];
+    expect((await statement(odd, 'u1')).slice(1)).toEqual([
+      'Other income $45',
+      'Shared income $61',
+    ]);
   });
 
   it('shows a house as all of its property, whatever its address says', async () => {

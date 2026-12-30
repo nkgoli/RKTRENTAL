@@ -111,7 +111,10 @@ async function office() {
   });
   const declined = await applicant('Tom Ashby', { status: 'DECLINED', decidedAt: lately });
   const withdrawn = await applicant('Ann Bo', { status: 'WITHDRAWN', decidedAt: lately });
-  const invitation = (applicantEmail: string, data: { expiresAt: Date; submittedAt?: Date }) =>
+  const invitation = (
+    applicantEmail: string,
+    data: { expiresAt: Date; submittedAt?: Date; createdAt?: Date },
+  ) =>
     db.applicationInvitation.create({
       data: {
         ...{ organizationId, unitId: vacant, applicantName: 'Ben Ode', applicantEmail },
@@ -119,9 +122,9 @@ async function office() {
         ...{ createdBy: jordan.id, createdAt: d('2026-12-01'), ...data },
       },
     });
-  // Good until eleven that evening.
+  // Good until eleven that evening. It is the last one that went out, so it is listed first.
   const open = await invitation('ben@example.test', {
-    expiresAt: new Date('2026-12-30T05:00:00.000Z'),
+    ...{ expiresAt: new Date('2026-12-30T05:00:00.000Z'), createdAt: d('2026-12-02') },
   });
   const over = await invitation('ode@example.test', { expiresAt: lately });
   const used = await invitation('bo@example.test', {

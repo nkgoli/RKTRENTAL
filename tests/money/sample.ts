@@ -34,6 +34,7 @@ const elm: Books = {
   name: '18 Elm Street',
   homes: 1,
   rent: { '2025-11': 170_000, '2026-11': 180_000, '2026-12': 180_000 },
+  otherIncome: {},
   costs: {
     TAXES: { '2025-11': 20_000, '2026-12': 30_000 },
     REPAIRS: { '2026-12': 75_000, '2027-01': 5_000 },
@@ -53,6 +54,7 @@ const maple: Books = {
   name: 'Maple Court',
   homes: 12,
   rent: { '2026-11': 2_000_000, '2026-12': 2_200_000 },
+  otherIncome: {},
   costs: { INSURANCE: { '2026-12': 150_000 }, REPAIRS: { '2026-11': 40_000, '2026-12': 90_000 } },
   loans: {},
   purchase: { purchasePriceCents: null, downPaymentCents: null, loanAmountCents: null },
@@ -65,6 +67,7 @@ export const cedar: Books = {
   name: 'Cedar House',
   homes: 1,
   rent: { '2026-10': 0, '2026-11': 200_000, '2026-12': 200_000 },
+  otherIncome: {},
   costs: { INSURANCE: { '2026-12': 40_000 } },
   loans: { '2026-10': 90_000, '2026-11': 90_000, '2026-12': 90_000 },
   purchase: {
@@ -92,6 +95,7 @@ export const money = (over: Partial<Money> = {}): Money => ({
   last: '2027-01',
   books: [elm, maple],
   repeating: [],
+  repeatingIncome: [],
   loans: [loan()],
   ...over,
 });

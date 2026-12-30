@@ -60,6 +60,12 @@ export async function entryPlace(
   return { propertyId, unitId: unit.isImplicit ? null : unitId };
 }
 
+/** Which places an entry still comes due for: what is archived costs and brings in nothing until it is back. */
+export const notArchived = {
+  property: { archivedAt: null },
+  OR: [{ unitId: null }, { unit: { status: { not: 'ARCHIVED' } } }],
+} satisfies Prisma.RepeatingCostWhereInput & Prisma.RepeatingIncomeWhereInput;
+
 /** What a list needs to name the place of an entry. */
 export const placeNames = {
   property: { select: { name: true } },

@@ -235,6 +235,16 @@ enum ExpenseCategory {
   IMPROVEMENTS
 }
 
+/// What comes in besides the rent.
+enum IncomeCategory {
+  FEES
+  LAUNDRY
+  PARKING
+  STORAGE
+  VENDING
+  OTHER
+}
+
 model Organization {
   roiAnalyses         RoiAnalysisState[]
   id                  String               @id @default(cuid())
@@ -284,6 +294,8 @@ model Organization {
   leaseEvents         LeaseEvent[]
   expenses            Expense[]
   repeatingCosts      RepeatingCost[]
+  otherIncome         OtherIncome[]
+  repeatingIncome     RepeatingIncome[]
   mortgages           Mortgage[]
   listings            Listing[]
   conditionReports    ConditionReport[]
@@ -383,6 +395,8 @@ model Property {
   payouts                Payout[]
   expenses               Expense[]
   repeatingCosts         RepeatingCost[]
+  otherIncome            OtherIncome[]
+  repeatingIncome        RepeatingIncome[]
   mortgages              Mortgage[]
   houseRules             HouseRule[]
   notes                  Note[]
@@ -456,6 +470,8 @@ model Unit {
   notes               Note[]
   expenses            Expense[]
   repeatingCosts      RepeatingCost[]
+  otherIncome         OtherIncome[]
+  repeatingIncome     RepeatingIncome[]
 
   @@unique([propertyId, number])
   @@unique([id, organizationId])
@@ -1517,6 +1533,64 @@ model RepeatingCost {
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
   expenses       Expense[]
+
+  @@unique([id, organizationId])
+  @@index([organizationId, propertyId])
+  @@index([nextOn])
+  @@index([unitId])
+}
+
+/// What came in for a property, but not by a lease: from its laundry, or for a parking space that is let to
+/// somebody who doesn't live there. What a tenant pays by the lease is a payment.
+model OtherIncome {
+  id                String           @id @default(cuid())
+  organizationId    String
+  organization      Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  propertyId        String
+  property          Property         @relation(fields: [propertyId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  /// One of the property's homes. Null for all of it.
+  unitId            String?
+  unit              Unit?            @relation(fields: [unitId, propertyId, organizationId], references: [id, propertyId, organizationId], onDelete: Restrict)
+  category          IncomeCategory
+  amount            Decimal          @db.Decimal(12, 2)
+  receivedOn        DateTime         @db.Date
+  description       String?
+  payer             String?
+  /// The one it comes from, if it comes back.
+  repeatingIncomeId String?
+  repeatingIncome   RepeatingIncome? @relation(fields: [repeatingIncomeId, organizationId], references: [id, organizationId], onDelete: NoAction)
+  createdAt         DateTime         @default(now())
+
+  @@index([organizationId, propertyId, receivedOn])
+  @@index([repeatingIncomeId])
+  @@index([unitId, receivedOn])
+}
+
+/// Other income that comes back. Every time it is due it is entered for itself, and can be changed or removed
+/// like any other.
+model RepeatingIncome {
+  id             String         @id @default(cuid())
+  organizationId String
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  propertyId     String
+  property       Property       @relation(fields: [propertyId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  /// One of the property's homes. Null for all of it.
+  unitId         String?
+  unit           Unit?          @relation(fields: [unitId, propertyId, organizationId], references: [id, propertyId, organizationId], onDelete: Restrict)
+  category       IncomeCategory
+  amount         Decimal        @db.Decimal(12, 2)
+  payer          String?
+  description    String?
+  everyMonths    Int
+  /// It is due on this day of the month. A 31st is the last day of a shorter month.
+  startsOn       DateTime       @db.Date
+  /// None is due after this day.
+  endsOn         DateTime?      @db.Date
+  /// The first due day that hasn't been entered yet. Null once there is none to come.
+  nextOn         DateTime?      @db.Date
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  entries        OtherIncome[]
 
   @@unique([id, organizationId])
   @@index([organizationId, propertyId])

@@ -1,4 +1,5 @@
 import { EXPENSE_CATEGORY_LABELS, type ExpenseCategoryValue } from '@/lib/expenses/core';
+import { INCOME_CATEGORY_LABELS, type IncomeCategoryValue } from '@/lib/income/core';
 import { centsToDecimal, type Cents } from '@/lib/ledger/core';
 import { cell } from '@/lib/returns/csv';
 import {
@@ -7,11 +8,11 @@ import {
   lineIn,
   lineOf,
   OTHER_LINE,
-  RENT_LINE,
   sheetsOf,
   TOTAL_LINE,
   type Amount,
   type Sheet,
+  type SheetLine,
   type Taxes,
 } from './core';
 
@@ -42,34 +43,67 @@ export function summaryCsv(taxes: Taxes, year: string, notes: readonly string[] 
   ];
   const known = (amount?: Amount) =>
     amount?.missing && !amount.cents ? '' : dollars(amount?.cents ?? 0);
+  /** A line, and what it consists of. */
+  const withParts = (
+    { line, name, parts }: SheetLine,
+    of: (sheet: Sheet) => SheetLine | undefined,
+    note?: string,
+  ) => [
+    row(line, name, (sheet) => known(of(sheet)), note),
+    ...(parts.length > 1 || line === OTHER_LINE ? parts : []).map((part) =>
+      row('', part.name, (sheet) => {
+        const its = of(sheet)?.parts.find(({ name }) => name === part.name);
+        return dollars(its?.cents ?? 0);
+      }),
+    ),
+  ];
   const which = (line: number, mark: 'estimated' | 'missing') =>
     names.filter((_, index) => lineIn(all[index].sheet, line)?.[mark]).join(', ');
   const until = year === taxes.today.slice(0, 4) ? `, until ${taxes.today}` : '';
   return file([
     ['Line', `Schedule E ${year}${until}`, ...names, 'All homes', 'Note'],
     ['1a', 'Address', ...all.map(({ book }) => book.address), '', ''],
-    row(RENT_LINE, 'Rents received', ({ rent }) => dollars(rent)),
-    ...sum.lines.flatMap(({ line, name, parts }) => {
+    ...withParts(sum.received, ({ received }) => received),
+    ...sum.lines.flatMap((its) => {
+      const { line } = its;
       const [estimated, missing] = [which(line, 'estimated'), which(line, 'missing')];
       const note = [
         estimated && `Estimated: ${estimated}`,
         missing && `Not entered: ${missing}`,
       ].filter(Boolean);
-      return [
-        row(line, name, (sheet) => known(lineIn(sheet, line)), note.join('. ')),
-        ...(parts.length > 1 || line === OTHER_LINE ? parts : []).map((part) =>
-          row('', part.name, (sheet) => {
-            const its = lineIn(sheet, line)?.parts.find(({ name }) => name === part.name);
-            return dollars(its?.cents ?? 0);
-          }),
-        ),
-      ];
+      return withParts(its, (sheet) => lineIn(sheet, line), note.join('. '));
     }),
     row(TOTAL_LINE, 'Total expenses', ({ total }) => dollars(total.cents)),
     row(INCOME_LINE, 'Income or loss', ({ income }) => dollars(income.cents)),
     ...notes.map((note) => ['', note]),
   ]);
 }
+
+export type IncomeRow = {
+  day: string;
+  property: string;
+  /** The number of its home, where that is one of several. */
+  home: string | null;
+  category: IncomeCategoryValue;
+  cents: Cents;
+  payer: string | null;
+  description: string | null;
+};
+
+/** What came in besides the rent. */
+export const incomeCsv = (income: readonly IncomeRow[]): string =>
+  file([
+    ['Date', 'Property', 'Home', 'Category', 'Amount', 'Paid by', 'Description'],
+    ...income.map(({ day, property, home, category, cents, payer, description }) => [
+      day,
+      property,
+      home ?? '',
+      INCOME_CATEGORY_LABELS[category],
+      centsToDecimal(cents),
+      payer ?? '',
+      description ?? '',
+    ]),
+  ]);
 
 export type CostRow = {
   day: string;

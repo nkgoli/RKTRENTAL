@@ -8,10 +8,12 @@ import { getStorage } from '@/lib/storage/config';
 import type { StorageObject } from '@/lib/storage/types';
 import type { ZipEntry } from '@/lib/zip';
 import type { Taxes } from './core';
-import { costsCsv, summaryCsv, type CostRow } from './csv';
+import { costsCsv, incomeCsv, summaryCsv, type CostRow } from './csv';
 
 /** All receipts together; a larger file could not be opened everywhere. */
 const ROOM = 3_500_000_000;
+
+const isoDay = (date: Date) => date.toISOString().slice(0, 10);
 
 /** What every computer takes as a name. */
 const clean = (text: string) => text.replace(/[\\/:*?"<>|\s\p{Cc}]+/gu, ' ').trim();
@@ -26,7 +28,10 @@ function free(taken: Set<string>, start: string, ending: string): string {
   }
 }
 
-/** What goes to whoever prepares the tax return: the year by line, each cost, and the receipts. */
+/**
+ * What goes to whoever prepares the tax return: the year by line, each cost with its receipts, and
+ * whatever came in besides the rent.
+ */
 export async function* taxFiles(
   organizationId: string,
   taxes: Taxes,
@@ -41,11 +46,9 @@ export async function* taxFiles(
     room?: number;
   } = {},
 ): AsyncGenerator<ZipEntry> {
+  const inYear = { gte: new Date(`${year}-01-01`), lte: new Date(`${year}-12-31`) };
   const costs = await client.expense.findMany({
-    where: {
-      organizationId,
-      occurredOn: { gte: new Date(`${year}-01-01`), lte: new Date(`${year}-12-31`) },
-    },
+    where: { organizationId, occurredOn: inYear },
     select: {
       occurredOn: true,
       category: true,
@@ -60,12 +63,24 @@ export async function* taxFiles(
     },
     orderBy: [{ occurredOn: 'asc' }, { property: { name: 'asc' } }, { id: 'asc' }],
   });
+  const income = await client.otherIncome.findMany({
+    where: { organizationId, receivedOn: inYear },
+    select: {
+      receivedOn: true,
+      category: true,
+      amount: true,
+      payer: true,
+      description: true,
+      ...placeNames,
+    },
+    orderBy: [{ receivedOn: 'asc' }, { property: { name: 'asc' } }, { id: 'asc' }],
+  });
   const taken = new Set<string>();
   const rows: CostRow[] = [];
   let left = room;
   let missing = 0;
   for (const { occurredOn, amount, property, unit, receipts, ...cost } of costs) {
-    const day = occurredOn.toISOString().slice(0, 10);
+    const day = isoDay(occurredOn);
     const place = placeOf({ property, unit });
     const names: string[] = [];
     for (const receipt of receipts) {
@@ -96,4 +111,17 @@ export async function* taxFiles(
   const text = (name: string, csv: string) => ({ name, bytes: Buffer.from(csv), at: new Date() });
   yield text('Summary.csv', summaryCsv(taxes, year, missing ? [note] : []));
   yield text('Costs.csv', costsCsv(rows));
+  if (income.length)
+    yield text(
+      'Other income.csv',
+      incomeCsv(
+        income.map(({ receivedOn, amount, property, unit, ...its }) => ({
+          ...its,
+          day: isoDay(receivedOn),
+          property: property.name,
+          home: placeOf({ property, unit }).unitNumber,
+          cents: toCents(amount),
+        })),
+      ),
+    );
 }

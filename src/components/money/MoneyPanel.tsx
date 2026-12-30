@@ -1,42 +1,54 @@
 'use client';
 
 import { useEffect, useState, type CSSProperties } from 'react';
-import { loadCostsAction } from '@/app/(manager)/money/actions';
+import { loadCostsAction, loadIncomeAction } from '@/app/(manager)/money/actions';
 import { mayOpen } from '@/lib/auth/areas';
-import { EXPENSE_CATEGORY_LABELS, type ExpenseCategoryValue } from '@/lib/expenses/core';
+import type { EntryKind } from '@/lib/expenses/entry';
 import { INTERVAL_RATES } from '@/lib/expenses/repeating';
-import type { ExpenseView, RepeatingView } from '@/lib/expenses/view';
+import type { ExpenseView } from '@/lib/expenses/view';
+import { ANCHOR } from '@/lib/expenses/where';
 import { shortDay, usd } from '@/lib/homes/look';
 import { placeName } from '@/lib/homes/plan';
+import type { IncomeView } from '@/lib/income/view';
 import {
   isYear,
-  kindsOfCosts,
+  kindsIn,
   monthIn,
   monthsOf,
   returnsOf,
   sumsOf,
   yearAround,
   type Books,
+  type KindSum,
   type Money,
   type Span,
 } from '@/lib/money/books';
-import type { Costs } from '@/lib/money/costs';
+import type { Entries } from '@/lib/money/entries';
 import { percent, returnSpan, signed, spanBrief } from '@/lib/money/look';
 import type { MortgageView } from '@/lib/mortgages/view';
 import { unitName } from '@/lib/properties/format';
 import { cashInvestedCents } from '@/lib/returns/core';
 import look from '../look/look.module.css';
 import { Door, Panel } from '../look/Panel';
+import {
+  KINDS,
+  labelOf,
+  partyOf,
+  repeatOf,
+  type EntryView,
+  type RepeatingEntry,
+} from '../returns/kinds';
 import { Icon } from '../shell/Icons';
 import { useMember } from '../shell/member';
 import { cx } from '../ui/cx';
-import { CostForm, LoanForm, RepeatingForm, type Entered } from './forms';
+import { CostForm, IncomeForm, LoanForm, RepeatingForm, type Entered } from './forms';
 import styles from './money.module.css';
 
 /** What is being written down or put right. */
 export type MoneyForm =
   | { kind: 'cost'; entry?: ExpenseView }
-  | { kind: 'repeating'; entry: RepeatingView }
+  | { kind: 'income'; entry?: IncomeView }
+  | { kind: 'repeating'; entry: RepeatingEntry }
   | { kind: 'loan'; entry?: MortgageView };
 
 /** The money of one property, or of all of them, beside the table. */
@@ -69,17 +81,17 @@ export function MoneyPanel({
   reload: () => Promise<void>;
   close: () => void;
 }) {
-  const [kind, setKind] = useState<ExpenseCategoryValue | null>(null);
+  /** Those that are shown one by one. They stay when another property is opened. */
+  const [shown, setShown] = useState<Shown>({});
   const [version, setVersion] = useState(0);
   const books = one ? [one] : money.books;
   const months = monthsOf(span);
   const homes = books.reduce((sum, book) => sum + book.homes, 0);
   const loans = money.loans.filter(({ propertyId }) => !one || propertyId === one.id);
-  const repeating = money.repeating.filter(({ propertyId }) => !one || propertyId === one.id);
-  const its =
-    form?.kind === 'cost' && form.entry?.repeatingCostId
-      ? money.repeating.find(({ id }) => id === form.entry?.repeatingCostId)
-      : undefined;
+  const backOf = { cost: money.repeating, income: money.repeatingIncome };
+  const entered = form?.kind === 'cost' || form?.kind === 'income' ? form : null;
+  const its: RepeatingEntry | undefined =
+    entered?.entry && [...backOf[entered.kind]].find(({ id }) => id === repeatOf(entered.entry!));
   const changed = async () => {
     setVersion((count) => count + 1);
     await reload();
@@ -99,6 +111,13 @@ export function MoneyPanel({
     },
     cancel: () => setForm(null),
   };
+  const entering = {
+    ...entry,
+    month: isYear(span) ? monthIn(span, money) : span,
+    repeating: its,
+    change: () => its && setForm({ kind: 'repeating', entry: its }),
+  };
+  const behind = { one, span, version, month: money.month };
   const step = form ? `${form.kind} ${form.entry?.id ?? 'new'}` : '';
   const content = (
     <>
@@ -110,86 +129,60 @@ export function MoneyPanel({
         status={`${signed(sumsOf(books, months).left)} left`}
         close={opened ? close : undefined}
       />
-      {form?.kind === 'cost' && (
-        <CostForm
-          key={step}
-          cost={form.entry}
-          month={isYear(span) ? monthIn(span, money) : span}
-          repeating={its}
-          change={() => its && setForm({ kind: 'repeating', entry: its })}
-          {...entry}
-        />
-      )}
-      {form?.kind === 'repeating' && <RepeatingForm key={step} cost={form.entry} {...entry} />}
+      {form?.kind === 'cost' && <CostForm key={step} {...entering} entry={form.entry} />}
+      {form?.kind === 'income' && <IncomeForm key={step} {...entering} entry={form.entry} />}
+      {form?.kind === 'repeating' && <RepeatingForm key={step} {...entry} entry={form.entry} />}
       {form?.kind === 'loan' && <LoanForm key={step} loan={form.entry} {...entry} />}
       <EachMonth books={books} money={money} span={span} see={see} />
       <Price books={books} one={one} />
       <Return books={books} money={money} span={span} />
-      <section className={look.sec}>
-        <div className={look.head}>
-          <h2>Costs</h2>
-          <button type="button" className={look.text} onClick={() => setForm({ kind: 'cost' })}>
-            Add
-          </button>
-        </div>
-        {kindsOfCosts(books, months).map((cost) => (
-          <div key={cost.kind}>
-            <button
-              type="button"
-              className={cx(look.line, styles.kind)}
-              aria-expanded={kind === cost.kind}
-              onClick={() => setKind(kind === cost.kind ? null : cost.kind)}
-            >
-              <span>
-                {EXPENSE_CATEGORY_LABELS[cost.kind]}
-                <Icon name="chevron-right" size={16} />
-              </span>
-              <span>{signed(cost.cents)}</span>
-            </button>
-            {kind === cost.kind && (
-              <CostsOf
-                one={one}
-                kind={cost.kind}
-                span={span}
-                version={version}
-                month={money.month}
-                edit={(expense) => setForm({ kind: 'cost', entry: expense })}
-              />
-            )}
-          </div>
-        ))}
-      </section>
-      {repeating.length > 0 && (
-        <section className={look.sec}>
-          <div className={look.head}>
-            <h2>Repeating costs</h2>
-          </div>
-          <ul className={styles.entries}>
-            {repeating.map((cost) => {
-              const label = EXPENSE_CATEGORY_LABELS[cost.category];
-              const home = cost.unitNumber && unitName(cost.unitNumber);
-              const about = [one ? home : label, cost.vendor ?? cost.description].filter(Boolean);
-              return (
-                <li key={cost.id}>
-                  <button type="button" onClick={() => setForm({ kind: 'repeating', entry: cost })}>
-                    <b>{one ? label : placeName(cost)}</b>
-                    <span>
-                      {usd(cost.amountCents)} {INTERVAL_RATES[cost.everyMonths]}
-                    </span>
-                    <small>
-                      {[...about, `Next ${shortDay(cost.nextOn, money.month)}`].join(' · ')}
-                    </small>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      )}
+      <Kinds
+        kind="income"
+        sums={kindsIn(
+          books.map(({ otherIncome }) => otherIncome),
+          months,
+        )}
+        add={() => setForm({ kind: 'income' })}
+        load={loadIncomeAction}
+        edit={(income) => setForm({ kind: 'income', entry: income })}
+        shown={shown}
+        setShown={setShown}
+        {...behind}
+      />
+      <Repeating
+        kind="income"
+        entries={backOf.income}
+        edit={(income) => setForm({ kind: 'repeating', entry: income })}
+        {...behind}
+      />
+      <Kinds
+        kind="cost"
+        sums={kindsIn(
+          books.map(({ costs }) => costs),
+          months,
+        )}
+        add={() => setForm({ kind: 'cost' })}
+        load={loadCostsAction}
+        edit={(cost) => setForm({ kind: 'cost', entry: cost })}
+        shown={shown}
+        setShown={setShown}
+        {...behind}
+      />
+      <Repeating
+        kind="cost"
+        entries={backOf.cost}
+        edit={(cost) => setForm({ kind: 'repeating', entry: cost })}
+        {...behind}
+      />
       <section className={look.sec}>
         <div className={look.head}>
           <h2>Loans</h2>
-          <button type="button" className={look.text} onClick={() => setForm({ kind: 'loan' })}>
+          <button
+            type="button"
+            className={look.text}
+            aria-label="Add loan"
+            onClick={() => setForm({ kind: 'loan' })}
+          >
             Add
           </button>
         </div>
@@ -367,40 +360,140 @@ function Return({ books, money, span }: { books: Books[]; money: Money; span: Sp
   );
 }
 
-/** Each cost behind a sum. */
-function CostsOf({
-  one,
-  kind,
-  span,
-  version,
-  month,
-  edit,
-}: {
+type Behind = {
   one?: Books;
-  kind: ExpenseCategoryValue;
   span: Span;
   /** Counts up when something was saved. */
   version: number;
   /** This month. */
   month: string;
-  edit: (expense: ExpenseView) => void;
+};
+/** One category of the costs, and one of the other income. */
+type Shown = Partial<Record<EntryKind, string | null>>;
+/** Those of one property and category in a month or a year. */
+type Load<View> = (
+  propertyId: string | null,
+  category: string,
+  span: Span,
+) => Promise<Entries<View>>;
+
+/** What the costs or the other income come to by category, with the entries behind each sum. */
+function Kinds<View extends EntryView>({
+  kind,
+  sums,
+  add,
+  shown,
+  setShown,
+  ...behind
+}: Behind & {
+  kind: EntryKind;
+  sums: KindSum<string>[];
+  add: () => void;
+  shown: Shown;
+  setShown: (shown: Shown) => void;
+  load: Load<View>;
+  edit: (entry: View) => void;
+}) {
+  const { title, labels } = KINDS[kind];
+  const open = shown[kind];
+  return (
+    <section className={look.sec}>
+      <div className={look.head}>
+        <h2>{title}</h2>
+        <button type="button" className={look.text} aria-label={`Add ${kind}`} onClick={add}>
+          Add
+        </button>
+      </div>
+      {sums.map(({ kind: category, cents }) => (
+        <div key={category}>
+          <button
+            type="button"
+            className={cx(look.line, styles.kind)}
+            aria-expanded={open === category}
+            onClick={() => setShown({ ...shown, [kind]: open === category ? null : category })}
+          >
+            <span>
+              {labels[category]}
+              <Icon name="chevron-right" size={16} />
+            </span>
+            <span>{signed(cents)}</span>
+          </button>
+          {open === category && <EntriesOf kind={kind} category={category} {...behind} />}
+        </div>
+      ))}
+    </section>
+  );
+}
+
+/** Those that come back, with the day they are due next. */
+function Repeating<Entry extends RepeatingEntry>({
+  kind,
+  entries,
+  one,
+  month,
+  edit,
+}: Behind & { kind: EntryKind; entries: Entry[]; edit: (entry: Entry) => void }) {
+  const its = entries.filter(({ propertyId }) => !one || propertyId === one.id);
+  if (!its.length) return null;
+  return (
+    <section className={look.sec}>
+      <div className={look.head}>
+        <h2>{KINDS[kind].repeating}</h2>
+      </div>
+      <ul className={styles.entries}>
+        {its.map((entry) => {
+          const label = labelOf(entry);
+          const home = entry.unitNumber && unitName(entry.unitNumber);
+          const about = [one ? home : label, partyOf(entry) ?? entry.description].filter(Boolean);
+          return (
+            <li key={entry.id}>
+              <button type="button" onClick={() => edit(entry)}>
+                <b>{one ? label : placeName(entry)}</b>
+                <span>
+                  {usd(entry.amountCents)} {INTERVAL_RATES[entry.everyMonths]}
+                </span>
+                <small>{[...about, `Next ${shortDay(entry.nextOn, month)}`].join(' · ')}</small>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+/** Each cost behind a sum, or each time something came in. */
+function EntriesOf<View extends EntryView>({
+  one,
+  kind,
+  category,
+  span,
+  version,
+  month,
+  load,
+  edit,
+}: Behind & {
+  kind: EntryKind;
+  category: string;
+  load: Load<View>;
+  edit: (entry: View) => void;
 }) {
   const property = one?.id ?? null;
-  const [loaded, setLoaded] = useState<{ of: string; costs: Costs | null } | null>(null);
+  const [loaded, setLoaded] = useState<{ of: string; found: Entries<View> | null } | null>(null);
   const [again, setAgain] = useState(0);
-  const of = [property, kind, span, version, again].join('/');
+  const of = [property, category, span, version, again].join('/');
   useEffect(() => {
     let left = false;
-    loadCostsAction(property, kind, span).then(
-      (costs) => left || setLoaded({ of, costs }),
-      () => left || setLoaded({ of, costs: null }),
+    load(property, category, span).then(
+      (found) => left || setLoaded({ of, found }),
+      () => left || setLoaded({ of, found: null }),
     );
     return () => {
       left = true;
     };
-  }, [property, kind, span, of]);
+  }, [load, property, category, span, of]);
   if (!loaded) return <div className={cx(look.wait, styles.waiting)} />;
-  if (!loaded.costs)
+  if (!loaded.found)
     return (
       <p className={cx(look.line, look.mute)} role="alert">
         Could not be loaded
@@ -409,35 +502,36 @@ function CostsOf({
         </button>
       </p>
     );
-  const { costs, more } = loaded.costs;
+  const { entries, more } = loaded.found;
   const range = new URLSearchParams({
     ...(property && { property }),
     period: 'CUSTOM',
     from: monthsOf(span)[0],
     to: monthsOf(span).at(-1)!,
-    category: kind,
+    ...(kind === 'income' && { list: kind }),
+    category,
   });
   return (
     <ul className={styles.entries} aria-busy={loaded.of !== of}>
-      {costs.map((cost) => {
-        const about = [cost.vendor, cost.description].filter(Boolean);
-        const title = one ? (about.shift() ?? EXPENSE_CATEGORY_LABELS[kind]) : placeName(cost);
-        const home = one && cost.unitNumber && unitName(cost.unitNumber);
+      {entries.map((entry) => {
+        const about = [partyOf(entry), entry.description].filter(Boolean);
+        const title = one ? (about.shift() ?? labelOf(entry)) : placeName(entry);
+        const home = one && entry.unitNumber && unitName(entry.unitNumber);
         return (
-          <li key={cost.id}>
-            <button type="button" onClick={() => edit(cost)}>
+          <li key={entry.id}>
+            <button type="button" onClick={() => edit(entry)}>
               <b>{title}</b>
               <span>
-                {cost.receipts.length > 0 && (
+                {'receipts' in entry && entry.receipts.length > 0 && (
                   <>
                     <Icon name="clip" size={16} />
                     <span className="sr-only">Receipt, </span>
                   </>
                 )}
-                {usd(cost.amountCents)}
+                {usd(entry.amountCents)}
               </span>
               <small>
-                {[shortDay(cost.day, month), home, ...about].filter(Boolean).join(' · ')}
+                {[shortDay(entry.day, month), home, ...about].filter(Boolean).join(' · ')}
               </small>
             </button>
           </li>
@@ -445,7 +539,7 @@ function CostsOf({
       })}
       {more && (
         <li>
-          <a className={look.text} href={`/returns?${range}#expenses`}>
+          <a className={look.text} href={`/returns?${range}#${ANCHOR[kind]}`}>
             Show all
           </a>
         </li>

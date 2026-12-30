@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   keep: vi.fn(),
   note: vi.fn(),
   cost: vi.fn(),
+  income: vi.fn(),
 }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({}),
@@ -33,6 +34,8 @@ vi.mock('@/components/notes/actions', () => ({ addNoteAction: mocks.note }));
 vi.mock('@/app/(manager)/leases/paper-actions', () => ({ loadPapersAction: mocks.papers }));
 vi.mock('@/app/(manager)/returns/actions', () => ({
   saveExpenseAction: mocks.cost,
+  saveIncomeAction: mocks.income,
+  removeIncomeAction: vi.fn(),
   removeExpenseAction: vi.fn(),
 }));
 vi.mock('@/app/(manager)/payments/actions', () => ({ savePaymentAction: mocks.pay }));
@@ -791,6 +794,69 @@ describe('what was spent', () => {
       `/properties/maple/returns${query}#expenses`,
     );
     vi.useRealTimers();
+  });
+
+  describe('besides what came in', () => {
+    /** The section about it, which is there where something came in this year. */
+    const income = (name: string) =>
+      panel(name).queryByRole('heading', { name: 'Other income' })?.closest('section') ?? null;
+    const its = home('1a', { otherIncomeCents: 24_000 });
+    const homes = homesOf(building([its, home('1b')], { otherIncomeCents: 312_050 }));
+    const came = (name: string) => [
+      income(name)!.textContent,
+      within(income(name)!).getByRole('link').getAttribute('href'),
+    ];
+
+    it('has it by itself, with a home and with the building', () => {
+      show('/properties?home=1a', homes);
+      expect(came('Maple Court 1A')).toEqual([
+        'Other incomeAddThis year$240',
+        '/properties/maple/returns?unit=1a&list=income&period=YTD#income',
+      ]);
+      cleanup();
+      show('/properties?home=maple', homes);
+      expect(came(whole)).toEqual([
+        'Other incomeAddThis year$3,120.50',
+        '/properties/maple/returns?list=income&period=YTD#income',
+      ]);
+      cleanup();
+      // Most homes bring in nothing but their rent, and so do most buildings.
+      show('/properties?home=1b', homes);
+      expect(income('Maple Court 1B')).toBeNull();
+      cleanup();
+      show('/properties?home=maple', homesOf(building([home('1a'), home('1b')])));
+      expect(income(whole)).toBeNull();
+      cleanup();
+      show('/properties?home=1a', homes, { role: 'HELPER', areas: ['LEASING'] });
+      expect(income('Maple Court 1A')).toBeNull();
+    });
+
+    it('writes it down for the home, or for the building', async () => {
+      vi.useFakeTimers({ now: new Date(`${TODAY}T18:00:00Z`), toFake: ['Date'] });
+      mocks.income.mockResolvedValue({ saved: true });
+      const enter = async (name: string) => {
+        await userEvent.click(panel(name).getByRole('button', { name: 'Add income' }));
+        expect(panel(name).getByRole('heading', { name: 'New income' })).toBeTruthy();
+        const kinds = screen.getByRole('combobox', { name: 'Category' });
+        await userEvent.selectOptions(kinds, 'Laundry');
+        await userEvent.type(screen.getByRole('textbox', { name: 'Amount' }), '35');
+        await pressButton('Save income');
+        await screen.findByText('Income added');
+        expect(panel(name).queryByRole('heading', { name: 'New income' })).toBeNull();
+        return sent(mocks.income);
+      };
+      show('/properties?home=1a', homes);
+      expect(await enter('Maple Court 1A')).toMatchObject({
+        ...{ propertyId: 'maple', unitId: '1a', category: 'LAUNDRY', amount: '35' },
+        receivedOn: TODAY,
+      });
+      expect(address()).toBe('/properties?home=1a');
+      cleanup();
+      show('/properties?home=maple', homes);
+      expect(await enter(whole)).toMatchObject({ propertyId: 'maple', unitId: '' });
+      expect(mocks.cost).not.toHaveBeenCalled();
+      vi.useRealTimers();
+    });
   });
 
   it('can be begun by a link, and not without the books', () => {

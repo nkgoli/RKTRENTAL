@@ -6,6 +6,7 @@ import { taxFiles } from '@/lib/taxes/download';
 import { saveBuilding, saveInterest } from '@/lib/taxes/entries';
 import { TaxError } from '@/lib/taxes/input';
 import { loadTaxes } from '@/lib/taxes/load';
+import type { IncomeCategoryValue } from '@/lib/income/core';
 import { createLandlord, d } from './landlord';
 import { rolledBack } from './rolled-back';
 
@@ -45,6 +46,16 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('a year for the tax retu
           data: { organizationId, propertyId, category, amount, occurredOn: d(on), ...about },
         })
       ).id;
+    const earn = (
+      propertyId: string,
+      category: IncomeCategoryValue,
+      amount: string,
+      on: string,
+      about: { unitId?: string; payer?: string; description?: string } = {},
+    ) =>
+      client.otherIncome.create({
+        data: { organizationId, propertyId, category, amount, receivedOn: d(on), ...about },
+      });
     const borrow = async (over: object = {}) =>
       (
         await client.mortgage.create({
@@ -56,7 +67,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('a year for the tax retu
         })
       ).id;
     const load = () => loadTaxes(organizationId, now, client);
-    return { ...landlord, maple, mill, spend, borrow, load };
+    return { ...landlord, maple, mill, spend, earn, borrow, load };
   }
   const known = ({ books }: Taxes, id: string) => books.find((book) => book.id === id)!;
 
@@ -87,6 +98,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('a year for the tax retu
         address: '1 Maple St, Austin TX 78701',
         archivedOn: null,
         rent: { 2025: 185_000, 2026: 185_000 },
+        otherIncome: {},
         costs: {
           2021: { IMPROVEMENTS: 90_000 },
           2025: { REPAIRS: 12_050 },
@@ -95,8 +107,8 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('a year for the tax retu
         other: {
           2026: [
             { name: 'City of Austin', cents: 9_500 },
-            { name: 'Pest control', cents: 8_500 },
             { name: 'Other', cents: 500 },
+            { name: 'Pest control', cents: 8_500 },
           ],
         },
         improvements: { '2021-05': 90_000 },
@@ -105,6 +117,53 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('a year for the tax retu
         rentedSince: null,
       });
       expect(known(taxes, mill).costs).toEqual({ 2024: { TAXES: 30_000 } });
+    }));
+
+  it('has what came in besides the rent, by what it was for', () =>
+    rolledBack(prisma, async (client) => {
+      const { maple, mill, earn, load } = await start(client);
+      await earn(maple, 'LAUNDRY', '240.50', '2025-12-31');
+      await earn(maple, 'LAUNDRY', '200.00', '2026-01-01');
+      await earn(maple, 'LAUNDRY', '210.00', '2026-12-31', { payer: 'Coins' });
+      await earn(maple, 'VENDING', '35.00', '2026-02-01');
+      const payer = 'Riverside Films';
+      await earn(maple, 'OTHER', '500.00', '2026-03-01', { description: 'Film crew', payer });
+      await earn(maple, 'OTHER', '20.00', '2026-04-01', { payer });
+      await earn(maple, 'OTHER', '5.00', '2026-05-01');
+      // Of the mill there is nothing else, and it is the first of all.
+      await earn(mill, 'STORAGE', '70.00', '2023-06-30');
+      // Somebody else's doesn't make the years begin earlier.
+      const theirs = await createLandlord(client, now);
+      const { id: house } = await client.property.findFirstOrThrow({
+        where: { organizationId: theirs.organizationId },
+      });
+      await client.otherIncome.create({
+        data: {
+          ...{ organizationId: theirs.organizationId, propertyId: house, category: 'LAUNDRY' },
+          ...{ amount: '10.00', receivedOn: d('2019-06-30') },
+        },
+      });
+      const taxes = await load();
+      expect(taxes.first).toBe('2023');
+      const { otherIncome } = known(taxes, maple);
+      expect(otherIncome[2025]).toEqual([{ name: 'Laundry', cents: 24_050 }]);
+      expect(otherIncome[2026]).toHaveLength(5);
+      expect(otherIncome[2026]).toEqual(
+        expect.arrayContaining([
+          { name: 'Laundry', cents: 41_000 },
+          { name: 'Vending machines', cents: 3_500 },
+          { name: 'Film crew', cents: 50_000 },
+          { name: 'Riverside Films', cents: 2_000 },
+          { name: 'Other', cents: 500 },
+        ]),
+      );
+      expect(known(taxes, mill).otherIncome).toEqual({
+        2023: [{ name: 'Storage', cents: 7_000 }],
+      });
+      const sheets = sheetsOf(taxes, '2023');
+      expect(sheets.map(({ book, sheet }) => [book.id, sheet.received.cents])).toEqual([
+        [mill, 7_000],
+      ]);
     }));
 
   it('leaves out a deposit that is held for the tenant', () =>
@@ -121,7 +180,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('a year for the tax retu
       expect(known(await load(), maple).rent).toEqual({});
     }));
 
-  it('enters costs that are due by now first', () =>
+  it('enters whatever is due by now first', () =>
     rolledBack(prisma, async (client) => {
       const { organizationId, maple, load } = await start(client);
       await client.repeatingCost.create({
@@ -130,7 +189,16 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('a year for the tax retu
           ...{ everyMonths: 1, startsOn: d('2026-11-23'), nextOn: d('2026-11-23') },
         },
       });
-      expect(known(await load(), maple).costs).toEqual({ 2026: { HOA: 12_000 } });
+      await client.repeatingIncome.create({
+        data: {
+          ...{ organizationId, propertyId: maple, category: 'PARKING', amount: '80.00' },
+          ...{ everyMonths: 1, startsOn: d('2026-11-23'), nextOn: d('2026-11-23') },
+        },
+      });
+      expect(known(await load(), maple)).toMatchObject({
+        costs: { 2026: { HOA: 12_000 } },
+        otherIncome: { 2026: [{ name: 'Parking', cents: 16_000 }] },
+      });
     }));
 
   it('keeps what the lender reports by loan and year, until it is taken back', () =>
@@ -213,7 +281,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('a year for the tax retu
 
   it('goes out as one download, with every receipt that can be found', () =>
     rolledBack(prisma, async (client) => {
-      const { organizationId, maple, mill, spend, load } = await start(client);
+      const { organizationId, maple, mill, spend, earn, load } = await start(client);
       const stored = new Map<string, string>();
       const receipt = async (expenseId: string, name: string, text: string | null) => {
         const storageKey = `${expenseId}/${stored.size}/${name}`;
@@ -290,5 +358,20 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('a year for the tax retu
       ]);
       expect(named[4][1]).toContain('\r\n2025-05-03,Maple Court,4B,Improvements,18,900.00,');
       expect(named[3]).toEqual(all[3]);
+
+      // What else came in is a list of its own, where there is any.
+      await earn(maple, 'PARKING', '120.00', '2025-12-31', { unitId: home.id, payer: 'Bakery' });
+      await earn(mill, 'LAUNDRY', '40.50', '2025-01-01', { description: 'Coins' });
+      await earn(maple, 'LAUNDRY', '1.00', '2026-01-01');
+      await other.earn(other.maple, 'LAUNDRY', '77.00', '2025-01-02');
+      const more = await files();
+      expect(more.slice(3).map(([name]) => name)).toEqual([
+        ...['Summary.csv', 'Costs.csv', 'Other income.csv'],
+      ]);
+      expect(more[5][1].split('\r\n').slice(1)).toEqual([
+        '2025-01-01,Old Mill,,Laundry,40.50,,Coins',
+        '2025-12-31,Maple Court,4B,Parking,120.00,Bakery,',
+        '',
+      ]);
     }));
 });

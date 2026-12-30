@@ -2,6 +2,8 @@ import type { PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { EXPENSE_CATEGORY_LABELS, type ExpenseCategoryValue } from '@/lib/expenses/core';
 import { listRepeating, returningCosts } from '@/lib/expenses/repeats';
+import { INCOME_CATEGORY_LABELS, type IncomeCategoryValue } from '@/lib/income/core';
+import { listRepeatingIncome, returningIncome } from '@/lib/income/repeats';
 import { monthKey, toCents } from '@/lib/ledger/core';
 import { depositsIn } from '@/lib/ledger/deposits';
 import { currentLease } from '@/lib/leases/current';
@@ -15,6 +17,8 @@ import { computeScopedReturns, type ScopedReturns } from './scoped';
 
 export type PropertyWorkspaceReturns = {
   property: ScopedReturns;
+  /** The property in the report on all of them, where the rent of archived homes counts as well. */
+  report: ScopedReturns;
   units: ScopedReturns[];
   unitFacts: {
     id: string;
@@ -38,6 +42,11 @@ const placeOf = (of: { propertyId: string; unitId: string | null }) => of.unitId
 const isoDay = (date: Date) => date.toISOString().slice(0, 10);
 const monthStart = (month: string) =>
   new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1, 1));
+
+/** One kind of cost or other income of a month. */
+type Row<Kind> = { unitId: string | null; category: Kind; month: string; cents: bigint };
+const inCents = <Kind>(rows: Row<Kind>[]) =>
+  rows.map((row) => ({ ...row, cents: Number(row.cents) }));
 
 /** Loads property and unit returns using the portfolio's existing income/expense sources. */
 export async function loadPropertyWorkspaceReturns(
@@ -86,10 +95,11 @@ export async function loadPropertyWorkspaceReturns(
   if (!property) return null;
   const held = await depositsIn(organizationId, client, now);
 
-  // Settled rent per unit and month, and expenses per unit, category and month,
-  // summed in SQL so the row count is bounded by units x months.
+  // Settled rent per unit and month, and expenses and other income per unit, category
+  // and month, summed in SQL so the row count is bounded by units x months.
   const month = monthKey(now);
-  const [payments, expenses, mortgages, first, returning] = await Promise.all([
+  const until = isoDay(costsUntil(period, now));
+  const [payments, expenses, income, mortgages, first, costsBack, incomeBack] = await Promise.all([
     client.$queryRaw<{ unitId: string; month: string; cents: bigint }[]>`
       SELECT l."unitId" AS "unitId",
              to_char(date_trunc('month', p."paidAt"), 'YYYY-MM') AS month,
@@ -104,9 +114,7 @@ export async function loadPropertyWorkspaceReturns(
         AND p."paidAt" >= ${isoDay(period.start)}::timestamp
         AND p."paidAt" < ${isoDay(period.end)}::timestamp
       GROUP BY 1, 2`,
-    client.$queryRaw<
-      { unitId: string | null; category: ExpenseCategoryValue; month: string; cents: bigint }[]
-    >`
+    client.$queryRaw<Row<ExpenseCategoryValue>[]>`
       SELECT e."unitId" AS "unitId",
              e.category::text AS category,
              to_char(date_trunc('month', e."occurredOn"), 'YYYY-MM') AS month,
@@ -115,26 +123,43 @@ export async function loadPropertyWorkspaceReturns(
       WHERE e."organizationId" = ${organizationId}
         AND e."propertyId" = ${propertyId}
         AND e."occurredOn" >= ${isoDay(period.start)}::date
-        AND e."occurredOn" < ${isoDay(costsUntil(period, now))}::date
+        AND e."occurredOn" < ${until}::date
+      GROUP BY 1, 2, 3`,
+    client.$queryRaw<Row<IncomeCategoryValue>[]>`
+      SELECT i."unitId" AS "unitId",
+             i.category::text AS category,
+             to_char(date_trunc('month', i."receivedOn"), 'YYYY-MM') AS month,
+             (SUM(i.amount) * 100)::bigint AS cents
+      FROM "OtherIncome" i
+      WHERE i."organizationId" = ${organizationId}
+        AND i."propertyId" = ${propertyId}
+        AND i."receivedOn" >= ${isoDay(period.start)}::date
+        AND i."receivedOn" < ${until}::date
       GROUP BY 1, 2, 3`,
     listMortgages(organizationId, propertyId, client),
     firstRecords(client, organizationId, held, propertyId),
     listRepeating(organizationId, { propertyId }, client).then((costs) =>
       returningCosts(organizationId, costs, month, client, placeOf),
     ),
+    listRepeatingIncome(organizationId, { propertyId }, client).then((rows) =>
+      returningIncome(organizationId, rows, month, client, placeOf),
+    ),
   ]);
   const loans = await loansByMonth(organizationId, mortgages, now, client);
 
   const last = monthBucket(new Date(period.end.getTime() - 1));
-  const spent = expenses.map((row) => ({ ...row, cents: Number(row.cents) }));
-  const spentOn = Map.groupBy(spent, ({ unitId }) => placeOf({ propertyId, unitId }));
+  const at = ({ unitId }: { unitId: string | null }) => placeOf({ propertyId, unitId });
+  const spent = inCents(expenses);
+  const spentOn = Map.groupBy(spent, at);
+  const received = inCents(income);
+  const receivedFrom = Map.groupBy(received, at);
   const ahead = isNew(first.get(propertyId), month)
     ? aheadOf(
         property,
         property.units.flatMap((unit) => unit.leases),
         mortgages,
         month,
-        returning.get(propertyId),
+        { returning: costsBack.get(propertyId), returningIncome: incomeBack.get(propertyId) },
       )
     : undefined;
   const leases = new Map(property.units.map((unit) => [unit.id, currentLease(unit.leases, now)]));
@@ -146,7 +171,9 @@ export async function loadPropertyWorkspaceReturns(
     listedRentCents: unit.listedRent == null ? null : toCents(unit.listedRent),
     rentAhead: ahead && rentAhead(unit.leases, month),
     costs: byKind(spentOn.get(unit.id) ?? []),
-    returning: returning.get(unit.id),
+    returning: costsBack.get(unit.id),
+    otherIncome: byKind(receivedFrom.get(unit.id) ?? []),
+    returningIncome: incomeBack.get(unit.id),
   }));
   const unitFacts = property.units.map((unit) => ({
     id: unit.id,
@@ -170,6 +197,7 @@ export async function loadPropertyWorkspaceReturns(
       first: first.get(propertyId),
       ahead,
       costs: byKind(spentOn.get(propertyId) ?? []),
+      otherIncome: byKind(receivedFrom.get(propertyId) ?? []),
     },
     units,
     payments: payments.map((row) => ({
@@ -177,6 +205,15 @@ export async function loadPropertyWorkspaceReturns(
       amountCents: Number(row.cents),
       paidAt: monthStart(row.month),
     })),
+    otherIncome: received
+      .filter((row) => row.month <= last)
+      .map((row) => ({
+        unitId: row.unitId,
+        category: row.category,
+        label: INCOME_CATEGORY_LABELS[row.category],
+        amountCents: row.cents,
+        receivedOn: monthStart(row.month),
+      })),
     expenses: spent
       .filter((row) => row.month <= last)
       .map((row) => ({
@@ -192,6 +229,7 @@ export async function loadPropertyWorkspaceReturns(
   const summaries = units.map((unit) => computeScopedReturns({ ...input, unitId: unit.id }));
   return {
     property: computeScopedReturns(input),
+    report: computeScopedReturns({ ...input, archived: true }),
     units: summaries,
     unitFacts,
   };

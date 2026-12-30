@@ -101,7 +101,7 @@ for (const [width, height] of [
       });
       await signInTo(page, `/money?property=${propertyId}`, email, PASSWORD);
       const maple = beside(page, 'Maple Court');
-      await maple.getByRole('button', { name: 'Add' }).first().click();
+      await maple.getByRole('button', { name: 'Add cost' }).click();
       await maple.getByRole('combobox', { name: 'Home' }).selectOption('Unit 1B');
       await maple.getByRole('combobox', { name: 'Category' }).selectOption('Utilities');
       await maple.getByRole('textbox', { name: 'Amount' }).fill('45');
@@ -122,10 +122,9 @@ for (const [width, height] of [
       await maple.getByRole('button', { name: 'Close' }).click();
       if (width < 900) await page.goto('/money?property=all');
       const all = beside(page, 'All homes');
-      await expect(all.getByRole('button', { name: /^Maple Court 1B/ })).toContainText(
-        'Utilities · City Water',
-      );
-      await all.getByRole('button', { name: /^Maple Court 1B/ }).click();
+      const its = all.getByRole('button', { name: 'Maple Court 1B $45 a month' });
+      await expect(its).toContainText('Utilities · City Water');
+      await its.click();
       await expect(all.getByRole('combobox', { name: 'Property' })).toHaveValue(propertyId);
       await all.getByRole('combobox', { name: 'Home' }).selectOption('Whole building');
       await check(page);

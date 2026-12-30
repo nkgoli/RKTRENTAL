@@ -2,13 +2,7 @@
 
 import { useState } from 'react';
 import { Field, FormRow, Input, Select } from '@/components/ui';
-import {
-  EXPENSE_CATEGORIES,
-  EXPENSE_CATEGORY_LABELS,
-  type ExpenseCategoryValue,
-  type ExpenseProblems,
-  type RepeatingProblems,
-} from '@/lib/expenses/core';
+import type { EntryKind } from '@/lib/expenses/entry';
 import {
   daysDue,
   INTERVALS,
@@ -17,7 +11,6 @@ import {
   nextDue,
   type Interval,
 } from '@/lib/expenses/repeating';
-import type { ExpenseView, RepeatingView } from '@/lib/expenses/view';
 import { fullDay } from '@/lib/homes/look';
 import { formatMoney } from '@/lib/ledger/statement';
 import { localToday } from '@/lib/local-day';
@@ -25,38 +18,45 @@ import type { MortgageProblems } from '@/lib/mortgages/core';
 import type { MortgageView } from '@/lib/mortgages/view';
 import look from '../look/look.module.css';
 import type { Ending } from '../look/useEntry';
+import { KINDS, kindOf, partyOf, type EntryView, type RepeatingEntry } from './kinds';
 import styles from './entry.module.css';
+
+/** What is wrong with its fields, by their names. */
+export type Wrong = Partial<Record<string, string>>;
 
 /** An amount as somebody would type it: "1,850.00" */
 export const typed = (cents?: number | null) => (cents == null ? '' : formatMoney(cents).slice(1));
 
-/** Everything about a cost but the property it is for, and its receipts. */
-export function ExpenseFields({
-  expense,
+/** Everything about a cost or other income but the property it is for, and the receipts. */
+export function EntryFields({
+  kind,
+  entry,
   day: likely,
   repeating,
   change,
   problems,
 }: {
-  expense?: ExpenseView;
+  kind: EntryKind;
+  entry?: EntryView;
   /** The day a new one is most likely of, when that isn't today. */
   day?: string;
   /** What it is one time of, as long as there are more to come. */
-  repeating?: RepeatingView;
+  repeating?: RepeatingEntry;
   /** Opens that instead. */
   change?: () => void;
-  problems: ExpenseProblems;
+  problems: Wrong;
 }) {
   const [today] = useState(() => localToday());
-  const [day, setDay] = useState(expense?.day ?? likely ?? today);
+  const [day, setDay] = useState(entry?.day ?? likely ?? today);
+  const { day: dayField } = KINDS[kind];
   return (
     <>
-      <Category chosen={expense?.category} error={problems.category} />
+      <Category kind={kind} chosen={entry?.category} error={problems.category} />
       <FormRow>
-        <Amount cents={expense?.amountCents} error={problems.amount} />
-        <Field label="Date" error={problems.occurredOn}>
+        <Amount cents={entry?.amountCents} error={problems.amount} />
+        <Field label="Date" error={problems[dayField]}>
           <Input
-            name="occurredOn"
+            name={dayField}
             type="date"
             defaultValue={day}
             onChange={(event) => setDay(event.target.value)}
@@ -73,7 +73,7 @@ export function ExpenseFields({
               <button
                 type="button"
                 className={look.text}
-                aria-label="Change repeating cost"
+                aria-label={`Change repeating ${kind}`}
                 onClick={change}
               >
                 Change
@@ -83,14 +83,14 @@ export function ExpenseFields({
         ) : (
           <Repeats day={day} today={today} />
         )}
-        <Vendor name={expense?.vendor} error={problems.vendor} />
+        <Party kind={kind} name={entry && partyOf(entry)} problems={problems} />
       </FormRow>
-      <Description text={expense?.description} error={problems.description} />
+      <Description text={entry?.description} error={problems.description} />
     </>
   );
 }
 
-/** Whether a cost comes back, and what happens then. */
+/** Whether it comes back, and what happens then. */
 function Repeats({ day, today }: { day: string; today: string }) {
   const [everyMonths, setEveryMonths] = useState<Interval | null>(null);
   return (
@@ -126,55 +126,52 @@ function toCome(everyMonths: Interval, day: string, today: string): string | und
   return `Next ${fullDay(next.toISOString().slice(0, 10))}`;
 }
 
-/** A cost that repeats, from its next time on. */
-export function RepeatingFields({
-  cost,
-  problems,
-}: {
-  cost: RepeatingView;
-  problems: RepeatingProblems;
-}) {
+/** What comes back, from its next time on. */
+export function RepeatingFields({ entry, problems }: { entry: RepeatingEntry; problems: Wrong }) {
+  const kind = kindOf(entry);
   return (
     <>
-      <Category chosen={cost.category} error={problems.category} />
+      <Category kind={kind} chosen={entry.category} error={problems.category} />
       <FormRow>
-        <Amount cents={cost.amountCents} error={problems.amount} />
+        <Amount cents={entry.amountCents} error={problems.amount} />
         <Field label="Repeats" error={problems.everyMonths}>
-          <Select name="everyMonths" defaultValue={cost.everyMonths}>
+          <Select name="everyMonths" defaultValue={entry.everyMonths}>
             <Intervals />
           </Select>
         </Field>
       </FormRow>
       <FormRow>
         <Field label="Next" error={problems.nextOn}>
-          <Input name="nextOn" type="date" defaultValue={cost.nextOn} required />
+          <Input name="nextOn" type="date" defaultValue={entry.nextOn} required />
         </Field>
         <Field label="Last" optional error={problems.endsOn}>
-          <Input name="endsOn" type="date" defaultValue={cost.endsOn ?? ''} />
+          <Input name="endsOn" type="date" defaultValue={entry.endsOn ?? ''} />
         </Field>
       </FormRow>
-      <Vendor name={cost.vendor} error={problems.vendor} />
-      <Description text={cost.description} error={problems.description} />
+      <Party kind={kind} name={partyOf(entry)} problems={problems} />
+      <Description text={entry.description} error={problems.description} />
     </>
   );
 }
 
 /** It isn't removed. */
 export const STOPPED = 'What was entered so far stays.';
-export const STOPPING: Ending = {
+export const stopping = (kind: EntryKind): Ending => ({
   label: 'Stop repeating',
-  title: 'Stop repeating this cost?',
+  title: `Stop repeating this ${kind}?`,
   confirm: 'Stop repeating',
   pending: 'Stopping…',
   done: 'No longer repeats',
   failed: 'It could not be stopped. Try again.',
-};
+});
 
 const Category = ({
+  kind,
   chosen = '',
   error,
 }: {
-  chosen?: ExpenseCategoryValue | '';
+  kind: EntryKind;
+  chosen?: string;
   error?: string;
 }) => (
   <Field label="Category" error={error}>
@@ -182,9 +179,9 @@ const Category = ({
       <option value="" disabled>
         Choose a category
       </option>
-      {EXPENSE_CATEGORIES.map((category) => (
+      {KINDS[kind].categories.map((category) => (
         <option key={category} value={category}>
-          {EXPENSE_CATEGORY_LABELS[category]}
+          {KINDS[kind].labels[category]}
         </option>
       ))}
     </Select>
@@ -202,11 +199,23 @@ const Amount = ({ cents, error }: { cents?: number; error?: string }) => (
     />
   </Field>
 );
-const Vendor = ({ name, error }: { name?: string | null; error?: string }) => (
-  <Field label="Vendor" optional error={error}>
-    <Input name="vendor" autoComplete="off" maxLength={80} defaultValue={name ?? ''} />
-  </Field>
-);
+/** Who was paid, or who paid. */
+function Party({
+  kind,
+  name,
+  problems,
+}: {
+  kind: EntryKind;
+  name?: string | null;
+  problems: Wrong;
+}) {
+  const { party } = KINDS[kind];
+  return (
+    <Field label={party.label} optional error={problems[party.name]}>
+      <Input name={party.name} autoComplete="off" maxLength={80} defaultValue={name ?? ''} />
+    </Field>
+  );
+}
 const Description = ({ text, error }: { text?: string | null; error?: string }) => (
   <Field label="Description" optional error={error}>
     <Input name="description" autoComplete="off" maxLength={500} defaultValue={text ?? ''} />

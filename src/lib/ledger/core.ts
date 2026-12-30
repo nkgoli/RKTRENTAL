@@ -1201,20 +1201,22 @@ export type PayoutPlan = {
 };
 
 /**
- * Owner payout owed for a property in a month: rent collected (net of refunds) minus what was sent
- * or kept of it.
+ * Owner payout owed for a property in a month: rent collected (net of refunds) and whatever else came
+ * in, minus what was sent or kept of it.
  */
 export function planOwnerPayout(input: {
   propertyId: string;
   month: string;
   payments: LedgerPayment[];
+  /** What came in besides the rent. */
+  otherIncomeCents?: Cents;
   /** Those of this property and month, the latest at the end. */
   payouts: PaidOut[];
 }): PayoutPlan {
   const { propertyId, month, payouts } = input;
   const collectedCents = input.payments
     .filter((p) => p.status === 'SUCCEEDED' && p.paidAt && monthKey(p.paidAt) === month)
-    .reduce((sum, p) => sum + p.amountCents, 0);
+    .reduce((sum, p) => sum + p.amountCents, input.otherIncomeCents ?? 0);
   const arrived = payouts.filter(({ status }) => status !== 'failed');
   const paidOutCents = arrived.reduce((sum, { amountCents }) => sum + amountCents, 0);
   const keptCents = arrived.reduce((sum, { keptCents: kept }) => sum + kept, 0);

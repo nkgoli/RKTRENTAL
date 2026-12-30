@@ -22,10 +22,10 @@ vi.mock('@/app/(manager)/returns/actions', () => ({
   stopRepeatingAction: mocks.stop,
 }));
 
-import type { ExpenseList } from '@/components/returns/expense-view';
-import type { ExpenseView, RepeatingView } from '@/lib/expenses/view';
-import { Expenses } from '@/components/returns/Expenses';
+import { Entries } from '@/components/returns/Entries';
+import type { EntryList } from '@/components/returns/entry-list';
 import { ToastProvider } from '@/components/ui';
+import type { ExpenseView, RepeatingView } from '@/lib/expenses/view';
 import { localToday } from '@/lib/local-day';
 import { pressButton } from '../press';
 
@@ -63,9 +63,12 @@ const dues: RepeatingView = {
   nextOn: '2027-01-01',
   endsOn: null,
 };
-const listed = (expenses: ExpenseView[], over: Partial<ExpenseList> = {}): ExpenseList => ({
-  expenses,
-  total: expenses.length,
+type ExpenseList = Extract<EntryList, { kind: 'cost' }>;
+const listed = (entries: ExpenseView[], over: Partial<ExpenseList> = {}): ExpenseList => ({
+  kind: 'cost',
+  entries,
+  repeating: [],
+  total: entries.length,
   page: 1,
   size: 10,
   long: false,
@@ -76,21 +79,20 @@ const listed = (expenses: ExpenseView[], over: Partial<ExpenseList> = {}): Expen
   before: null,
   ...over,
 });
-const byCategory = [
+const spent = [
   { category: 'REPAIRS', label: 'Repairs', amountCents: 300_000 },
   { category: 'TAXES', label: 'Property taxes', amountCents: 100_000 },
 ];
 const show = (
   expenses: ExpenseView[],
   over: Partial<ExpenseList> = {},
-  props: Partial<Parameters<typeof Expenses>[0]> = {},
+  props: Partial<Parameters<typeof Entries>[0]> = {},
 ) =>
   render(
     <ToastProvider>
-      <Expenses
+      <Entries
         list={listed(expenses, over)}
-        repeating={[]}
-        byCategory={byCategory}
+        byCategory={{ cost: spent, income: [] }}
         properties={[elm, maple]}
         path="/returns"
         params={{ period: '12M' }}
@@ -228,7 +230,7 @@ describe('the expenses of a range', () => {
   });
 
   it('say so when there are none', () => {
-    show([], {}, { byCategory: [] });
+    show([], {}, { byCategory: { cost: [], income: [] } });
     expect(screen.getByText('No expenses this period.')).toBeTruthy();
     expect(screen.queryByRole('list')).toBeNull();
     expect(screen.queryByRole('table')).toBeNull();
@@ -453,7 +455,7 @@ describe('a new expense', () => {
     const entered = async (
       values: { property?: string; category?: string; day?: string },
       over: Partial<ExpenseList> = {},
-      props: Partial<Parameters<typeof Expenses>[0]> = {},
+      props: Partial<Parameters<typeof Entries>[0]> = {},
     ) => {
       show([], over, {
         propertyId: 'maple',
@@ -472,7 +474,7 @@ describe('a new expense', () => {
 
     /** One page of many, from its first day back to its last one. */
     const days = (first: string, last: string): Partial<ExpenseList> => ({
-      expenses: [expense({ id: 'first', day: first }), expense({ id: 'last', day: last })],
+      entries: [expense({ id: 'first', day: first }), expense({ id: 'last', day: last })],
       total: 40,
       size: 2,
       long: true,
@@ -665,7 +667,7 @@ describe('an expense that repeats', () => {
       ...{ category: 'INSURANCE' as const, amountCents: 145_000, vendor: null },
       ...{ nextOn: '2027-06-15', description: 'Landlord policy' },
     };
-    show([], {}, { repeating: [dues, yearly] });
+    show([], { repeating: [dues, yearly] });
     const lines = within(screen.getByRole('list', { name: 'Repeating costs' }));
     expect(lines.getAllByRole('listitem').map(({ textContent }) => textContent)).toEqual([
       'Maple CourtHOA fees · Maple HOA · Next Jan 1, 2027$120.00 a monthEdit',
@@ -706,7 +708,7 @@ describe('an expense that repeats', () => {
     ];
     const own = { ...dues, unitId: 'maple-4b', unitNumber: '4B' };
     const said = () => screen.getByRole('list', { name: 'Repeating costs' }).textContent;
-    show([], {}, { repeating: [own], properties: [elm, { ...maple, homes }] });
+    show([], { repeating: [own] }, { properties: [elm, { ...maple, homes }] });
     expect(said()).toBe('Maple Court 4BHOA fees · Maple HOA · Next Jan 1, 2027$120.00 a monthEdit');
     await userEvent.click(screen.getByRole('button', { name: /^Edit Maple Court 4B, HOA fees/ }));
     const form = box('Edit repeating cost');
@@ -717,15 +719,15 @@ describe('an expense that repeats', () => {
       ...{ propertyId: 'maple', unitId: 'maple-2' },
     });
     cleanup();
-    show([], {}, { repeating: [own], propertyId: 'maple' });
+    show([], { repeating: [own] }, { propertyId: 'maple' });
     expect(said()).toBe('HOA feesUnit 4B · Maple HOA · Next Jan 1, 2027$120.00 a monthEdit');
     cleanup();
-    show([], {}, { repeating: [own], propertyId: 'maple', unitId: 'maple-4b' });
+    show([], { repeating: [own] }, { propertyId: 'maple', unitId: 'maple-4b' });
     expect(said()).toBe('HOA feesMaple HOA · Next Jan 1, 2027$120.00 a monthEdit');
   });
 
   it('is named by its kind where there is one property', () => {
-    show([], {}, { repeating: [dues], propertyId: 'maple' });
+    show([], { repeating: [dues] }, { propertyId: 'maple' });
     expect(screen.getByRole('list', { name: 'Repeating costs' }).textContent).toBe(
       'HOA feesMaple HOA · Next Jan 1, 2027$120.00 a monthEdit',
     );
@@ -735,7 +737,7 @@ describe('an expense that repeats', () => {
   });
 
   it('leads from one time to all of them', async () => {
-    show([expense({ category: 'HOA', repeatingCostId: 'r1' })], {}, { repeating: [dues] });
+    show([expense({ category: 'HOA', repeatingCostId: 'r1' })], { repeating: [dues] });
     await userEvent.click(screen.getByRole('button', { name: /^Edit HOA fees/ }));
     // It repeats already.
     expect(within(dialog()).queryByRole('combobox', { name: 'Repeats' })).toBeNull();
@@ -752,7 +754,7 @@ describe('an expense that repeats', () => {
   });
 
   it('stops only after a yes', async () => {
-    show([], {}, { repeating: [dues], propertyId: 'maple' });
+    show([], { repeating: [dues] }, { propertyId: 'maple' });
     await userEvent.click(screen.getByRole('button', { name: /^Edit HOA fees/ }));
     const form = box('Edit repeating cost');
     await userEvent.click(form.getByRole('button', { name: 'Stop repeating' }));

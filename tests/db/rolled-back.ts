@@ -1,4 +1,35 @@
-import type { PrismaClient } from '@prisma/client';
+import type { Prisma, PrismaClient } from '@prisma/client';
+
+/**
+ * A client whose transactions are steps of the one it is in. They share its connection, so those that
+ * begin at the same time take turns.
+ */
+function within(tx: Prisma.TransactionClient, names: { last: number }): PrismaClient {
+  let before: Promise<unknown> = Promise.resolve();
+  const step = async (work: (client: PrismaClient) => Promise<unknown>) => {
+    const name = `nested_${++names.last}`;
+    await tx.$executeRawUnsafe(`SAVEPOINT ${name}`);
+    try {
+      const result = await work(within(tx, names));
+      await tx.$executeRawUnsafe(`RELEASE SAVEPOINT ${name}`);
+      return result;
+    } catch (error) {
+      await tx.$executeRawUnsafe(`ROLLBACK TO SAVEPOINT ${name}`);
+      throw error;
+    }
+  };
+  return new Proxy(tx, {
+    get(target, key) {
+      if (key !== '$transaction') return Reflect.get(target, key);
+      return (work: unknown) => {
+        if (typeof work !== 'function') return Promise.all(work as Promise<unknown>[]);
+        const result = before.then(() => step(work as Parameters<typeof step>[0]));
+        before = result.catch(() => undefined);
+        return result;
+      };
+    },
+  }) as unknown as PrismaClient;
+}
 
 /**
  * Runs a test in one transaction that is never committed: signing records cannot be deleted
@@ -9,29 +40,10 @@ export async function rolledBack(
   run: (client: PrismaClient) => Promise<void>,
 ): Promise<void> {
   const undo = new Error('undo');
-  let nested = 0;
   await client
     .$transaction(
       async (tx) => {
-        const inner = new Proxy(tx, {
-          get(target, key) {
-            if (key !== '$transaction') return Reflect.get(target, key);
-            return async (work: unknown) => {
-              if (typeof work !== 'function') return Promise.all(work as Promise<unknown>[]);
-              const name = `nested_${++nested}`;
-              await tx.$executeRawUnsafe(`SAVEPOINT ${name}`);
-              try {
-                const result = await work(inner);
-                await tx.$executeRawUnsafe(`RELEASE SAVEPOINT ${name}`);
-                return result;
-              } catch (error) {
-                await tx.$executeRawUnsafe(`ROLLBACK TO SAVEPOINT ${name}`);
-                throw error;
-              }
-            };
-          },
-        }) as unknown as PrismaClient;
-        await run(inner);
+        await run(within(tx, { last: 0 }));
         throw undo;
       },
       { maxWait: 10000, timeout: 60000 },

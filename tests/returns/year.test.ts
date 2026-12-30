@@ -15,6 +15,7 @@ import {
   twelveFrom,
   type Ahead,
   type Costs,
+  type OtherIncome,
   type Records,
 } from '@/lib/returns/year';
 
@@ -128,6 +129,30 @@ describe('the year of a property with fewer than twelve months of records', () =
     expect(spent({}, {}, { HOA: each(['2026-12', ...later], 12_000) })).toBe(10 * 12_000);
   });
 
+  it('goes on with what else comes in, as it does with costs', () => {
+    const three = ['2026-10', '2026-11', '2026-12'];
+    const later = twelveFrom('2027-01').slice(0, 11);
+    /** What the year brings in besides its rent. */
+    const earned = (otherIncome: OtherIncome, known: Partial<Ahead> = {}) =>
+      yearOf({ otherIncome, ahead: ahead(known) })!.incomeCents - 12 * 200_000;
+    expect(earned({})).toBe(0);
+    expect(earned({ LAUNDRY: { '2026-10': 8_000, '2026-11': 12_000 } })).toBe(12 * 10_000);
+    // Somebody paid one fee, and gives something next year.
+    expect(earned({ FEES: { '2026-11': 4_500 } })).toBe(4_500);
+    expect(earned({ FEES: { '2027-09': 4_500 }, OTHER: { '2027-10': 900 } })).toBe(4_500);
+    // A space that is let comes back until somebody gives it up.
+    const space = { PARKING: each(three, 12_000) };
+    const back = (due: OtherIncome) => ({ returningIncome: { entered: space, due } });
+    expect(earned(space, back({ PARKING: each(later, 12_000) }))).toBe(12 * 12_000);
+    expect(earned(space, back({}))).toBe(3 * 12_000);
+    // What a year was said to bring in counts as long as it is more than all of it together.
+    const all = { ...space, FEES: { '2026-11': 4_500 } };
+    expect(earned(all, { ...back({}), otherIncome: 40_000 })).toBe(40_500);
+    expect(earned(all, { ...back({}), otherIncome: 41_000 })).toBe(41_000);
+    // None of it is a cost.
+    expect(yearOf({ otherIncome: all })).toMatchObject({ expensesCents: 0 });
+  });
+
   it('leaves improvements out', () => {
     const costs = { IMPROVEMENTS: { '2026-10': 900_000, '2026-11': 900_000 } };
     expect(yearOf({ costs })?.expensesCents).toBe(0);
@@ -162,6 +187,13 @@ describe('the year of a property with fewer than twelve months of records', () =
     expect(yearOf(bill)).toMatchObject({ incomeCents: 12 * 200_000, expensesCents: 30_000 });
     const empty = { ...none, ahead: ahead({ rent: each(twelveFrom(NOW), 0) }) };
     expect(yearOf(empty)).toBeNull();
+    // A space is let there from January on.
+    const space = {
+      entered: {},
+      due: { PARKING: each(twelveFrom('2027-01').slice(0, 11), 5_000) },
+    };
+    const let_ = { ...none, ahead: { ...empty.ahead, returningIncome: space } };
+    expect(yearOf(let_)).toMatchObject({ incomeCents: 11 * 5_000 });
     // What it cost before anybody rented it is known.
     const early = { ...empty, first: '2026-11', costs: { REPAIRS: { '2026-11': 400_000 } } };
     expect(yearOf(early)).toMatchObject({ incomeCents: 0, expensesCents: 400_000 });
@@ -228,6 +260,7 @@ describe('what is known of the next months', () => {
       roiInputs: {
         version: 1,
         input: {
+          income: { otherMonthlyIncome: 45.5 },
           expenses: {
             propertyTax: 4800,
             insurance: 1500.5,
@@ -261,8 +294,13 @@ describe('what is known of the next months', () => {
       COMMISSIONS: 0,
       OTHER: 6_000,
     });
+    expect(known.otherIncome).toBe(12 * 4_550);
     const nothing = aheadOf({ ...property, roiInputs: null }, [], [], NOW);
     expect(Object.values(nothing.costs)).toEqual(Array(8).fill(0));
+    expect(nothing.otherIncome).toBe(0);
+    // What comes back is known from the entries themselves.
+    const back = { returning: { entered: {}, due: {} }, returningIncome: { entered: {}, due: {} } };
+    expect(aheadOf(property, [], [], NOW, back)).toMatchObject(back);
   });
 
   it('is put together from sums by month', () => {

@@ -82,6 +82,8 @@ const TABLE: Record<string, Whose | ((row: Row, rows: Rows) => Whose)> = {
   Payout: MONEY,
   Expense: MONEY,
   RepeatingCost: MONEY,
+  OtherIncome: MONEY,
+  RepeatingIncome: MONEY,
   Mortgage: MONEY,
   LoanInterest: MONEY,
   DepositReturn: MONEY,

@@ -97,8 +97,9 @@ export type Home = Noted & {
   /** The last twelve months, this one last. */
   year: MonthMark[];
   autopay: Autopay[];
-  /** What was spent on it alone this year. */
+  /** What was spent on it alone this year, and what came in for it besides the rent. */
   spentCents: Cents;
+  otherIncomeCents: Cents;
   lease: HomeLease | null;
   /** Let again: the lease that starts on a vacant home. */
   starts: { id: string; from: string; who: string } | null;
@@ -138,8 +139,9 @@ export type Site = Noted & {
   /** Something can be about all of it. A house is no more than its one home. */
   whole: boolean;
   repairs: OpenRepair[];
-  /** What was spent on it this year, and on its homes. */
+  /** What was spent on it and on its homes this year, and what came in for them besides the rent. */
   spentCents: Cents;
+  otherIncomeCents: Cents;
 };
 
 export type Building = Site & {

@@ -257,6 +257,59 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
       });
     });
 
+    it('have what else came in for the property that month, once it is there', async () => {
+      await rolledBack(prisma, async (client) => {
+        const { organizationId, propertyId, record, run } = await house(client);
+        const { id: other } = await client.property.create({
+          data: {
+            ...{ organizationId, name: 'Elm House', type: 'SINGLE_UNIT', street: '5 Elm St' },
+            ...{ city: 'Austin', state: 'TX', postalCode: '78701' },
+          },
+        });
+        const earn = (amount: string, on: string, of = propertyId) =>
+          client.otherIncome.create({
+            data: {
+              ...{ organizationId, propertyId: of, category: 'LAUNDRY', amount },
+              receivedOn: d(on),
+            },
+          });
+        await earn('0.01', '2026-10-31');
+        await earn('40.00', '2026-11-30');
+        await earn('120.50', '2026-12-01');
+        await earn('9.50', '2026-12-22');
+        await earn('33.00', '2026-12-02', other);
+        // It is only the 22nd.
+        await earn('999.00', '2026-12-23');
+        const plans = async (month: string) => {
+          const overview = await loadPaymentsOverview(organizationId, month, now, client);
+          return overview.payouts.map(({ propertyName, readyCents }) => [propertyName, readyCents]);
+        };
+        expect(await plans(DECEMBER)).toEqual([
+          ['Elm House', 3_300],
+          ['Maple Court', 185_000 + 12_050 + 950],
+        ]);
+        expect(await plans(NOVEMBER)).toEqual([
+          ['Elm House', 0],
+          ['Maple Court', 189_000],
+        ]);
+
+        // One who was paid before is told what came in since.
+        const unsent = () => unsentPayouts(organizationId, now, {}, client);
+        expect(await unsent()).toEqual([]);
+        await record({ month: NOVEMBER, amountCents: 185_000, keptCents: 0 });
+        expect(await unsent()).toEqual([
+          { month: DECEMBER, readyCents: 198_000 },
+          { month: NOVEMBER, readyCents: 4_000 },
+        ]);
+        expect(await run(NOVEMBER)).toEqual({ sent: 1, totalCents: 4_000 });
+        expect(await unsent()).toEqual([{ month: DECEMBER, readyCents: 198_000 }]);
+        // Before the first payout they settled it between themselves.
+        await client.payout.deleteMany({ where: { organizationId } });
+        await record({ amountCents: 198_000, keptCents: 0 });
+        expect(await unsent()).toEqual([]);
+      });
+    });
+
     it('are listed by the day they were sent, also of a property that is archived', async () => {
       await rolledBack(prisma, async (client) => {
         const { organizationId, propertyId, record, sent } = await house(client);

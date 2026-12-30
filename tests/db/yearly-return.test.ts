@@ -3,6 +3,9 @@ import type { PrismaClient } from '@prisma/client';
 import { connect } from '@/lib/db/connect';
 import { listRepeating, stopRepeating } from '@/lib/expenses/repeats';
 import { saveExpense } from '@/lib/expenses/service';
+import type { IncomeInput } from '@/lib/income/core';
+import { listRepeatingIncome, stopRepeatingIncome } from '@/lib/income/repeats';
+import { saveIncome } from '@/lib/income/service';
 import { depositsIn } from '@/lib/ledger/deposits';
 import { loadPropertyWorkspaceReturns } from '@/lib/metrics/queries';
 import { returnsOf } from '@/lib/money/books';
@@ -61,7 +64,18 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
         client.expense.create({
           data: { organizationId, propertyId, category, amount, occurredOn: d(on) },
         });
-      return { ...books, propertyId, unitId: await books.home(), spend };
+      const earn = (amountCents: number, on: string, over: Partial<IncomeInput> = {}) =>
+        saveIncome(
+          organizationId,
+          null,
+          {
+            ...{ propertyId, unitId: null, category: 'PARKING', payer: null, description: null },
+            ...{ amountCents, receivedOn: d(on), ...over },
+          },
+          client,
+          now,
+        );
+      return { ...books, propertyId, unitId: await books.home(), spend, earn };
     }
 
     /** The deposit came in September, the rent of $2,000 since October, and there was one repair. */
@@ -270,6 +284,49 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
         await says(30_000 + 30_000 + 90_000 + 16_000, 30_000 + 30_000 + 90_000 + 8_000);
       }));
 
+    it('knows what else comes in, once or time and again', () =>
+      rolledBack(prisma, async (client) => {
+        const books = await start(client);
+        const { organizationId, propertyId, earn } = books;
+        const says = async (yearlyIncomeCents: number, receivedCents: number) => {
+          for (const metrics of await today(client, books))
+            expect(metrics).toMatchObject({
+              incomeCents: 600_000 + receivedCents,
+              estimated: 'all',
+              capRate: expect.closeTo((2_370_000 + yearlyIncomeCents) / 24_000_000, 8),
+            });
+          const range = resolvePeriod('CUSTOM', now, { from: '2026-08', to: '2026-12' });
+          const { actual } = await strict(client, books, range);
+          for (const metrics of await shown(client, books, range)) {
+            expect(metrics.cashFlowCents).toBe(actual.cashFlow.value);
+            expect(metrics.noiCents).toBe(actual.noi.value);
+          }
+        };
+        // Nobody knows whether a fee comes once more.
+        await earn(4_500, '2026-11-20', { category: 'FEES' });
+        await says(4_500, 4_500);
+        // $100 a month from October to September: three are entered, nine are still to come.
+        await earn(10_000, '2026-10-05', { everyMonths: 1 });
+        await says(4_500 + 120_000, 4_500 + 30_000);
+        // Dated ahead, and in the year that began with the first rent.
+        await earn(7_000, '2027-04-01', { category: 'STORAGE' });
+        await earn(9_900, '2027-10-01', { category: 'STORAGE' });
+        await says(4_500 + 120_000 + 7_000, 4_500 + 30_000);
+        // The bakery gives the space back.
+        const [space] = await listRepeatingIncome(organizationId, { propertyId }, client);
+        expect(space).toMatchObject({ category: 'PARKING', nextOn: d('2027-01-05') });
+        await stopRepeatingIncome(organizationId, space!.id, client, now);
+        await says(4_500 + 30_000 + 7_000, 4_500 + 30_000);
+        // More was said to come in when the property was entered.
+        await client.property.update({
+          where: { id: propertyId },
+          data: {
+            roiInputs: { version: 1, input: { income: { otherMonthlyIncome: 50 } }, options: {} },
+          },
+        });
+        await says(60_000, 4_500 + 30_000);
+      }));
+
     it('is not less for an improvement, which still was paid', () =>
       rolledBack(prisma, async (client) => {
         const books = await start(client);
@@ -391,6 +448,31 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
         );
       }));
 
+    it('has what one home brings in besides its rent with that home alone', () =>
+      rolledBack(prisma, async (client) => {
+        const { organizationId, propertyId, lease, unitId, earn } = await start(client);
+        const other = await lease({
+          ...{ startDate: d('2027-01-01'), endDate: d('2027-12-31'), monthlyRent: '1000.00' },
+        });
+        // Once for the second one, every month for the first one, and every month for both.
+        await earn(50_000, '2026-12-01', { unitId: other.unitId });
+        await earn(10_000, '2026-12-01', { unitId, everyMonths: 1 });
+        await earn(3_000, '2026-12-01', { category: 'LAUNDRY', everyMonths: 1 });
+        const own = await loadPropertyWorkspaceReturns(
+          ...([organizationId, propertyId, resolvePeriod('12M', now), client, now] as const),
+        );
+        const home = (id: string) => own!.units.find((unit) => unit.unitId === id)!.metrics;
+        const shared = 10 * 3_000 - 30_000;
+        const rates = [own!.property.metrics, home(unitId), home(other.unitId)].map(
+          ({ capRate }) => capRate,
+        );
+        expect(rates).toEqual([
+          expect.closeTo((3_300_000 + shared + 50_000 + 100_000) / 24_000_000, 8),
+          expect.closeTo((2_400_000 + (shared * 2) / 3 + 100_000) / 16_000_000, 8),
+          expect.closeTo((900_000 + shared / 3 + 50_000) / 8_000_000, 8),
+        ]);
+      }));
+
     it('is not estimated once there are records of twelve months', () =>
       rolledBack(prisma, async (client) => {
         const books = await start(client);
@@ -406,14 +488,16 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
           });
       }));
 
-    it('begins with the first rent or cost', () =>
+    it('begins with the first rent, other income or cost', () =>
       rolledBack(prisma, async (client) => {
-        const { organizationId, propertyId, spend } = await start(client);
+        const { organizationId, propertyId, spend, earn } = await start(client);
         const held = await depositsIn(organizationId, client, now);
         const first = () => firstRecords(client, organizationId, held, propertyId);
         expect(await first()).toEqual(new Map([[propertyId, '2026-10']]));
         await spend('12.00', '2026-08-31');
         expect(await first()).toEqual(new Map([[propertyId, '2026-08']]));
+        await earn(100, '2026-07-31');
+        expect(await first()).toEqual(new Map([[propertyId, '2026-07']]));
 
         const other = await start(client);
         const empty = await client.property.create({

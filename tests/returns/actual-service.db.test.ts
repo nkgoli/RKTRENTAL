@@ -155,6 +155,22 @@ describe.skipIf(process.env.RUN_ACTUAL_RETURNS_DB !== '1')(
           },
         ],
       });
+      const income = { organizationId: org, propertyId };
+      await prisma.otherIncome.createMany({
+        data: [
+          { ...income, category: 'LAUNDRY', amount: '61.25', receivedOn: d('2026-01-01') },
+          { ...income, category: 'LAUNDRY', amount: '58.75', receivedOn: d('2026-01-31') },
+          { ...income, category: 'PARKING', amount: '200.00', receivedOn: d('2026-01-15') },
+          { ...income, category: 'STORAGE', amount: '40.00', receivedOn: d('2026-02-01') },
+          {
+            organizationId: otherOrg,
+            propertyId: otherPropertyId,
+            category: 'LAUNDRY',
+            amount: '6666.66',
+            receivedOn: d('2026-01-15'),
+          },
+        ],
+      });
     });
 
     afterAll(async () => {
@@ -171,7 +187,19 @@ describe.skipIf(process.env.RUN_ACTUAL_RETURNS_DB !== '1')(
       expect(r.income.excluded.failedCount).toBe(1);
       expect(r.expenses.total).toMatchObject({ status: 'recorded', cents: 49_720 });
       expect(r.debtService.actual).toMatchObject({ status: 'zero', cents: 0 });
-      expect(r.actual.cashFlow).toMatchObject({ status: 'derived', value: 300_050 - 49_720 });
+      // The first and the last day of the month belong to it, and nobody else's laundry money does.
+      expect(r.income.entered).toEqual({
+        cents: 32_000,
+        byCategory: [
+          { category: 'PARKING', cents: 20_000, count: 1 },
+          { category: 'LAUNDRY', cents: 12_000, count: 2 },
+        ],
+      });
+      expect(r.actual.operatingIncome.value).toBe(300_050 + 32_000);
+      expect(r.actual.cashFlow).toMatchObject({
+        status: 'derived',
+        value: 300_050 + 32_000 - 49_720,
+      });
     });
 
     it('classifies the February receipt after allocating January history', async () => {

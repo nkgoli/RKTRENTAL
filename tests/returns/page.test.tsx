@@ -24,6 +24,11 @@ vi.mock('@/lib/expenses/repeats', () => ({
   enterDueCosts: async () => undefined,
   listRepeating: async () => [],
 }));
+vi.mock('@/lib/income/service', () => ({ countIncome: async () => 0, listIncome: async () => [] }));
+vi.mock('@/lib/income/repeats', () => ({
+  enterDueIncome: async () => undefined,
+  listRepeatingIncome: async () => [],
+}));
 vi.mock('@/lib/properties/places', () => ({ entryProperties: async () => [] }));
 vi.mock('@/app/(manager)/returns/actions', () => ({}));
 
@@ -66,6 +71,7 @@ async function show(...properties: (typeof old)[]) {
     monthly: bucketSeries(period, new Map(), new Map()),
     yearly: yearlyTotals(new Map(), new Map(), period),
     expenseBreakdown: [],
+    otherIncome: [],
   });
   render(await ReturnsPage({ searchParams: Promise.resolve({}) }));
   const table = screen.getByRole('table', { name: 'Returns by property' });

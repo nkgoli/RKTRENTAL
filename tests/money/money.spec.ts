@@ -64,7 +64,7 @@ for (const [width, height] of [
       await expect(maple.getByText('$3,700 left')).toBeVisible();
       await check(page);
 
-      await maple.getByRole('button', { name: 'Add' }).first().click();
+      await maple.getByRole('button', { name: 'Add cost' }).click();
       await maple.getByRole('button', { name: 'Save cost' }).click();
       await expect(maple.getByText('Choose a category.')).toBeVisible();
       await maple.getByRole('combobox', { name: 'Category' }).selectOption('Utilities');
@@ -109,7 +109,7 @@ for (const [width, height] of [
       const month = monthKey(new Date());
       await signInTo(page, `/money?property=${house}`, email, PASSWORD);
       const elm = beside(page, 'Elm House');
-      await elm.getByRole('button', { name: 'Add' }).first().click();
+      await elm.getByRole('button', { name: 'Add cost' }).click();
       await elm.getByRole('combobox', { name: 'Category' }).selectOption('HOA fees');
       await elm.getByRole('textbox', { name: 'Amount' }).fill('120');
       await elm.getByLabel('Date').fill(`${addMonths(month, -2)}-01`);
@@ -174,7 +174,7 @@ for (const [width, height] of [
       await signInTo(page, `/money?property=${house}`, email, PASSWORD);
       const elm = beside(page, 'Elm House');
       await expect(elm.getByText('$0 left')).toBeVisible();
-      await elm.getByRole('button', { name: 'Add' }).last().click();
+      await elm.getByRole('button', { name: 'Add loan' }).click();
       await elm.getByRole('textbox', { name: 'Monthly payment' }).fill('850');
       await elm.getByRole('textbox', { name: /^Lender/ }).fill('Lone Oak Bank');
       await elm.getByLabel('First payment').fill(`${addMonths(month, -2)}-01`);

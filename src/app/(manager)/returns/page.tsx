@@ -7,17 +7,15 @@ import { Card, CardHeader } from '@/components/ui/Card';
 import { Dots } from '@/components/ui/Dots';
 import { Alert } from '@/components/ui/Feedback';
 import { requireArea } from '@/lib/auth/access';
-import { enterDueCosts, listRepeating } from '@/lib/expenses/repeats';
-import { repeatingView } from '@/lib/expenses/view';
+import { enterDueMoney } from '@/lib/money/due';
 import { listMortgages } from '@/lib/mortgages/service';
 import { formatDollars } from '@/lib/properties/format';
 import { entryProperties } from '@/lib/properties/places';
 import { AutoSubmitSelect } from '@/components/ui/AutoSubmitSelect';
 import { cardSeries } from '@/components/returns/card-series';
 import { CollectionChart } from '@/components/returns/CollectionChart';
-import { loadExpenseList } from '@/components/returns/expense-view';
-import { Expenses } from '@/components/returns/Expenses';
-import { propertyReportActivity } from '@/components/returns/report-activity';
+import { Entries } from '@/components/returns/Entries';
+import { loadEntries } from '@/components/returns/entry-list';
 import { loadPropertyWorkspaceReturns } from '@/lib/metrics';
 import { IncomeExpenseChart } from '@/components/returns/IncomeExpenseChart';
 import { mortgageViews } from '@/lib/mortgages/view';
@@ -49,11 +47,12 @@ type SearchParams = Promise<{
   from?: string;
   to?: string;
   property?: string;
-  /** What to list of the expenses. */
+  /** What to list: the expenses, or the other income. */
+  list?: string;
   category?: string;
   q?: string;
   page?: string;
-  /** Opens the form for a new expense or mortgage. */
+  /** Opens the form for a new entry of the list, or a new mortgage. */
   add?: string;
   mortgage?: string;
 }>;
@@ -62,7 +61,7 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Sear
   const session = await requireArea('MONEY');
   const params = await searchParams;
   const now = new Date();
-  await enterDueCosts({ organizationId: session.organizationId, now });
+  await enterDueMoney({ organizationId: session.organizationId, now });
   const period = await resolveReturnsPeriod(session.organizationId, params, now);
   const range = periodParams(period);
   const [overview, everyMortgage] = await Promise.all([
@@ -72,10 +71,9 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Sear
   const selected = overview.properties.find((p) => p.propertyId === params.property) ?? null;
   const propertyId = selected?.propertyId;
   const running = period.end > now;
-  const [scoped, expenses, repeating, properties, collected] = await Promise.all([
+  const [scoped, entries, properties, collected] = await Promise.all([
     propertyId ? loadPropertyWorkspaceReturns(session.organizationId, propertyId, period) : null,
-    loadExpenseList(session.organizationId, period, params, { propertyId, now }),
-    listRepeating(session.organizationId, { propertyId }),
+    loadEntries(session.organizationId, period, params, { propertyId, now }),
     entryProperties(session.organizationId),
     loadCollectionSeries(
       session.organizationId,
@@ -85,8 +83,8 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Sear
       propertyId,
     ),
   ]);
-  const activity = scoped ? propertyReportActivity(scoped) : overview;
-  const { monthly, yearly, expenseBreakdown } = activity;
+  const activity = scoped?.report ?? overview;
+  const { monthly, yearly } = activity;
   const shownProperties = selected ? [selected] : overview.properties;
   const choices = overview.properties.map((p) => ({ id: p.propertyId, name: p.propertyName }));
   const homes = selected ? choices.filter(({ id }) => id === propertyId) : choices;
@@ -139,12 +137,12 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Sear
         <RangePicker
           period={period}
           basePath="/returns"
-          // What is looked for among the expenses goes along to another range or property.
-          extra={{ ...scopeParams, ...expenses.asked }}
+          // What is listed and looked for goes along to another range or property.
+          extra={{ ...scopeParams, ...entries.asked }}
           now={now}
         />
         <form method="get" className="row">
-          {Object.entries({ ...range, ...expenses.asked }).map(([name, value]) => (
+          {Object.entries({ ...range, ...entries.asked }).map(([name, value]) => (
             <input key={name} type="hidden" name={name} value={value} />
           ))}
           <span className="field">
@@ -421,10 +419,9 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Sear
       </section>
 
       {choices.length > 0 && (
-        <Expenses
-          list={expenses}
-          repeating={repeating.map(repeatingView)}
-          byCategory={expenseBreakdown}
+        <Entries
+          list={entries}
+          byCategory={{ cost: activity.expenseBreakdown, income: activity.otherIncome }}
           properties={properties}
           propertyId={selected?.propertyId}
           path="/returns"

@@ -24,6 +24,7 @@ import {
   rentStartsOn,
   rentStatus,
   rentTerms,
+  startOfUtcDay,
   toCents,
   type Cents,
   type LeaseTerms,
@@ -450,10 +451,15 @@ export type OwnerPayoutRow = PayoutPlan & {
   ownerName: string | null;
 };
 
-async function payoutPlans(organizationId: string, month: string, client: Client) {
+async function payoutPlans(
+  organizationId: string,
+  month: string,
+  client: Client,
+  asOf = new Date(),
+) {
   const start = monthStart(month);
   const end = monthStart(addMonths(month, 1));
-  const [properties, payouts] = await Promise.all([
+  const [properties, otherIncome, payouts] = await Promise.all([
     client.property.findMany({
       where: { organizationId, archivedAt: null },
       include: {
@@ -472,12 +478,21 @@ async function payoutPlans(organizationId: string, month: string, client: Client
       },
       orderBy: { name: 'asc' },
     }),
+    // What is dated ahead hasn't come in yet.
+    client.otherIncome.groupBy({
+      by: ['propertyId'],
+      where: { organizationId, receivedOn: { gte: start, lt: end, lte: startOfUtcDay(asOf) } },
+      _sum: { amount: true },
+    }),
     client.payout.findMany({
       where: { organizationId, month },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     }),
   ]);
   const paidOut = Map.groupBy(payouts, ({ propertyId }) => propertyId);
+  const others = new Map(
+    otherIncome.map(({ propertyId, _sum }) => [propertyId, toCents(_sum.amount ?? 0)]),
+  );
   return properties.map((property): OwnerPayoutRow => {
     const payments = property.units.flatMap((u) =>
       u.leases.flatMap((l) => l.payments.map(toLedgerPayment)),
@@ -486,6 +501,7 @@ async function payoutPlans(organizationId: string, month: string, client: Client
       propertyId: property.id,
       month,
       payments,
+      otherIncomeCents: others.get(property.id),
       payouts: (paidOut.get(property.id) ?? []).map(({ id, amount, keptAmount, status }) => ({
         id,
         amountCents: toCents(amount),
@@ -524,23 +540,35 @@ export async function unsentPayouts(
   );
   if (!payouts.length) return [];
   const now = monthKey(asOf);
+  const since = monthStart(addMonths(now, -12));
   const first = new Map<string, string>();
   for (const { propertyId, month } of payouts)
     first.set(propertyId, [first.get(propertyId) ?? month, month].sort()[0]);
-  const payments = await client.payment.findMany({
-    where: {
-      organizationId,
-      status: 'SUCCEEDED',
-      paidAt: { gte: monthStart(addMonths(now, -12)), lt: monthStart(addMonths(now, 1)) },
-      lease: { unit: { propertyId: { in: [...first.keys()] } } },
-      ...cameIn,
-    },
-    select: {
-      amount: true,
-      paidAt: true,
-      lease: { select: { unit: { select: { propertyId: true } } } },
-    },
-  });
+  const paidBefore = { propertyId: { in: [...first.keys()] } };
+  const [payments, otherIncome] = await Promise.all([
+    client.payment.findMany({
+      where: {
+        organizationId,
+        status: 'SUCCEEDED',
+        paidAt: { gte: since, lt: monthStart(addMonths(now, 1)) },
+        lease: { unit: paidBefore },
+        ...cameIn,
+      },
+      select: {
+        amount: true,
+        paidAt: true,
+        lease: { select: { unit: { select: { propertyId: true } } } },
+      },
+    }),
+    client.otherIncome.findMany({
+      where: {
+        organizationId,
+        ...paidBefore,
+        receivedOn: { gte: since, lte: startOfUtcDay(asOf) },
+      },
+      select: { propertyId: true, amount: true, receivedOn: true },
+    }),
+  ]);
   const left = new Map<string, { month: string; cents: Cents }>();
   const add = (propertyId: string, month: string, cents: Cents) => {
     if (month < first.get(propertyId)!) return;
@@ -549,6 +577,8 @@ export async function unsentPayouts(
   };
   for (const { amount, paidAt, lease } of payments)
     add(lease.unit.propertyId, monthKey(paidAt!), toCents(amount));
+  for (const { propertyId, receivedOn, amount } of otherIncome)
+    add(propertyId, monthKey(receivedOn), toCents(amount));
   for (const { propertyId, month, cents } of payouts) add(propertyId, month, -cents);
   const months = new Map<string, Cents>();
   for (const { month, cents } of left.values())
@@ -752,7 +782,7 @@ export async function loadPaymentsOverview(
 
   const withPayouts = options.payouts !== false;
   const payouts = withPayouts
-    ? (await payoutPlans(organizationId, month, client)).filter(
+    ? (await payoutPlans(organizationId, month, client, asOf)).filter(
         (plan) => !scope.propertyId || plan.propertyId === scope.propertyId,
       )
     : [];

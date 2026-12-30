@@ -6,6 +6,7 @@ import type { Office } from './landlord';
 import { form, keepsLandlordsApart, suite } from './suite';
 
 const expense = { category: 'UTILITIES', amount: '80', vendor: 'Plain Power' };
+const income = { category: 'LAUNDRY', amount: '80', payer: 'Plain Laundry' };
 const loan = { monthlyPayment: '900', lender: 'Plain Bank' };
 const payout = { amount: '100', kept: '10', paidWith: 'CASH' };
 const storage = { name: 'Storage', amount: '25', from: 'start', key: 'e'.repeat(24) };
@@ -18,6 +19,10 @@ keepsLandlordsApart([
     loadCostsAction: [
       { send: (of) => [of.property.court, 'REPAIRS', of.month.late as `${number}-${number}`] },
       { send: (of) => [null, 'REPAIRS', of.month.late as `${number}-${number}`] },
+    ],
+    loadIncomeAction: [
+      { send: (of) => [of.property.court, 'STORAGE', of.month.late as `${number}-${number}`] },
+      { send: (of) => [null, 'STORAGE', of.month.late as `${number}-${number}`] },
     ],
   }),
   suite('payments', () => import('@/app/(manager)/payments/actions'), ['books'], {
@@ -223,6 +228,60 @@ keepsLandlordsApart([
       },
     ],
     stopRepeatingAction: { send: (of) => [of.repeating] },
+    saveIncomeAction: [
+      {
+        send: (of) => [
+          null,
+          form({ ...income, propertyId: of.property.court, receivedOn: of.day.today }),
+        ],
+      },
+      {
+        send: (of) => [
+          of.income,
+          form({ ...income, propertyId: of.property.house, receivedOn: of.day.today }),
+        ],
+      },
+      {
+        send: (of) => [
+          of.income,
+          form({
+            ...{ ...income, everyMonths: '1' },
+            ...{ propertyId: of.property.house, receivedOn: `${of.month.paid}-01` },
+          }),
+        ],
+      },
+      ...[() => null, (of: Office) => of.income].map((id) => ({
+        send: (of: Office): [string | null, FormData] => [
+          id(of),
+          form({
+            ...{ ...income, propertyId: of.property.court, unitId: of.unit.vacant },
+            receivedOn: of.day.today,
+          }),
+        ],
+      })),
+    ],
+    removeIncomeAction: { send: (of) => [of.income] },
+    saveRepeatingIncomeAction: [
+      {
+        send: (of) => [
+          of.incomeBack,
+          form({
+            ...{ ...income, everyMonths: '1' },
+            ...{ propertyId: of.property.house, nextOn: of.day.today },
+          }),
+        ],
+      },
+      {
+        send: (of) => [
+          of.incomeBack,
+          form({
+            ...{ ...income, everyMonths: '1', nextOn: of.day.today },
+            ...{ propertyId: of.property.court, unitId: of.unit.vacant },
+          }),
+        ],
+      },
+    ],
+    stopRepeatingIncomeAction: { send: (of) => [of.incomeBack] },
     saveMortgageAction: [
       {
         send: (of) => [

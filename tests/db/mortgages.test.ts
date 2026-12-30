@@ -75,7 +75,10 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('mortgages', () => {
       await save(entered({ firstPaymentOn: d('2026-11-24'), monthlyCents: 1 }));
       expect((await paid())!.payments.filter((cents) => cents === 1)).toHaveLength(1);
 
-      // Rent or an expense entered for an earlier day moves the beginning.
+      // What came in or went out on an earlier day moves the beginning.
+      const laundry = { organizationId, propertyId, category: 'LAUNDRY' as const, amount: '10' };
+      await client.otherIncome.create({ data: { ...laundry, receivedOn: d('2026-05-31') } });
+      expect((await paid())!.since).toEqual(d('2026-05-01'));
       await client.expense.create({
         data: {
           organizationId,

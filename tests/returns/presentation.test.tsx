@@ -6,7 +6,6 @@ import { hydrateRoot } from 'react-dom/client';
 import { IncomeExpenseChart } from '@/components/returns/IncomeExpenseChart';
 import { RangePicker } from '@/components/returns/RangePicker';
 import { cardSeries } from '@/components/returns/card-series';
-import { propertyReportActivity } from '@/components/returns/report-activity';
 import { computeScopedReturns } from '@/lib/metrics/scoped';
 import { resolvePeriod } from '@/lib/returns/period';
 
@@ -180,11 +179,7 @@ describe('returns presentation', () => {
       expenses: [{ category: 'REPAIRS', label: 'Repairs', amountCents: 2345, occurredOn: now }],
       period,
     };
-    const result = propertyReportActivity({
-      property: computeScopedReturns(input),
-      units: input.units.map((u) => computeScopedReturns({ ...input, unitId: u.id })),
-      unitFacts: [],
-    });
+    const result = computeScopedReturns({ ...input, archived: true });
     expect(result.monthly[0]).toMatchObject({ incomeCents: 110001, expensesCents: 2345 });
     expect(result.yearly[0]).toMatchObject({
       incomeCents: 110001,

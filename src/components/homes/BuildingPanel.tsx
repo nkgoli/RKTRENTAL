@@ -9,10 +9,10 @@ import look from '../look/look.module.css';
 import { Door, MoreMenu, Panel } from '../look/Panel';
 import { LatestNotes } from '../notes/Notes';
 import { useMember } from '../shell/member';
-import { Costs, NewCost } from './Costs';
 import type { HomeForm } from './HomePanel';
 import { RepairForm } from './RepairForm';
 import { NextRepair, Repairs } from './Repairs';
+import { NewEntry, ThisYear } from './ThisYear';
 
 /** Everybody who lives in a building, by name. */
 const residents = (site: Site | Building): Person[] =>
@@ -77,8 +77,15 @@ export function BuildingPanel({
           done={done}
           cancel={cancel}
         />
-      ) : form?.kind === 'cost' ? (
-        <NewCost place={place} homes={homes} reload={reload} done={done} cancel={cancel} />
+      ) : form?.kind === 'cost' || form?.kind === 'income' ? (
+        <NewEntry
+          kind={form.kind}
+          place={place}
+          homes={homes}
+          reload={reload}
+          done={done}
+          cancel={cancel}
+        />
       ) : (
         <div className={look.acts}>
           <NextRepair repairs={repairs} start={start} />
@@ -96,10 +103,19 @@ export function BuildingPanel({
         </div>
       )}
       <Repairs repairs={repairs} start={start} />
-      {money && (
-        <Costs
+      {money && site.otherIncomeCents > 0 && (
+        <ThisYear
+          kind="income"
           place={place}
-          spentCents={site.spentCents}
+          cents={site.otherIncomeCents}
+          add={() => setForm({ kind: 'income', home: id })}
+        />
+      )}
+      {money && (
+        <ThisYear
+          kind="cost"
+          place={place}
+          cents={site.spentCents}
           add={() => setForm({ kind: 'cost', home: id })}
         />
       )}

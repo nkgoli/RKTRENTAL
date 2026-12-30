@@ -77,7 +77,7 @@ describe('a year for the tax return', () => {
     show();
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Taxes 2025');
     expect(table()).toEqual([
-      ['Property', 'Rent', 'Costs', 'Interest', 'Depreciation', 'Income'],
+      ['Property', 'Received', 'Costs', 'Interest', 'Depreciation', 'Income'],
       ['Maple Court', '$24,000', '$1,650', '$11,000', '$13,150', '−$1,800'],
       ['18 Elm Street', '$18,000', '$0', 'Add', 'Add', '≈$6,205'],
       ['Old MillArchived', '$3,000', '$0', '$0', '$2,500', '$500'],
@@ -108,6 +108,19 @@ describe('a year for the tax return', () => {
     expect(all.getByRole('link', { name: 'See costs' }).getAttribute('href')).toBe(
       '/money?when=2025',
     );
+  });
+
+  it('says what else came in with the rent', () => {
+    const [maple, ...others] = taxes().books;
+    const otherIncome = { 2025: [{ name: 'Laundry', cents: 90_000 }] };
+    show('/taxes?year=2025', taxes({ books: [{ ...maple, otherIncome }, ...others] }));
+    expect(table()[1].slice(0, 2)).toEqual(['Maple Court', '$24,900']);
+    expect(sheet().slice(1, 4)).toEqual([
+      ['3', 'Rents received', '$45,900'],
+      ['', 'Rent', '$45,000'],
+      ['', 'Laundry', '$900'],
+    ]);
+    expect(beside('All homes').getByText('≈$5,805 income')).toBeTruthy();
   });
 
   it('opens a property, and closes it again', async () => {

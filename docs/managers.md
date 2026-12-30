@@ -23,15 +23,16 @@ The bar has four places. On a phone they are at the bottom of the screen.
   click a number above to see only those homes. A home opens beside the others
   with its tenants, rent, lease, repairs, files and photos.
 - **Money** (`/money`) — what came in, what it cost and what is left, for a
-  month or a year. Click a property for its costs, loans and return.
+  month or a year. Click a property for its other income, costs, loans and
+  return.
 - **Leasing** (`/leasing`) — the homes to find tenants for and the leases that
   end, each with how far it is and a button for the next step. Templates,
   applications and all leases are at the top.
 
 **Find** (press `/`) looks for people, homes, files and pages. **Add** records a
-payment, a repair or a cost, adds tenants, starts or uploads a lease or adds a
-home, wherever you are. The speech bubble between them is **Messages**, with how
-many wait for you.
+payment, a repair, a cost or other income, adds tenants, starts or uploads a
+lease or adds a home, wherever you are. The speech bubble between them is
+**Messages**, with how many wait for you.
 Your team, owners, reminders, automatic emails, payment settings and connected
 services are in the menu under your initials. **Your details** there has your
 name and your phone number. It also changes your email and your password. The
@@ -359,12 +360,12 @@ somebody else who knew your password.
   over. **Waive** takes it down to nothing and keeps it on the ledger, so it
   isn't charged again. What it was and your reason are in the lease's activity,
   which tenants don't see.
-- **Owner payouts** say what each property took in that month and what its owner
-  still gets of it. **Mark as sent** takes all of it at once. **Record payout** is
-  for a single one: the amount, the day, how you paid, and what you kept for your
-  fee or for costs. **Edit** corrects or removes it, and the money is ready to
-  send again. What you kept isn't a cost yet: enter it under Money, and Returns
-  and Taxes count it.
+- **Owner payouts** say what each property took in that month, rent and other
+  income, and what its owner still gets of it. **Mark as sent** takes all of it
+  at once. **Record payout** is for a single one: the amount, the day, how you
+  paid, and what you kept for your fee or for costs. **Edit** corrects or
+  removes it, and the money is ready to send again. What you kept isn't a cost
+  yet: enter it under Money, and Returns and Taxes count it.
 - **Autopay** — tenants turn it on themselves, on their Payments page, as soon
   as you take payments online. It takes a month's rent on the day it is due or up
   to five days before, or a part of it where people share the home, and never
@@ -440,10 +441,20 @@ somebody else who knew your password.
 - **Money** (`/money`) — what came in, what it cost and what is left, for a
   month or a year. **Return** is the cap rate of the last twelve months, with
   **≈** when some of them are estimated. Click a property to see its months,
-  costs, loans and purchase price; click a kind of cost to see each one, and one
-  of those to change or remove it. **Add** in the panel, or at the top of any
-  page, enters a cost or a loan. **⋯** leads to taxes, returns, ROI analysis and
+  other income, costs, loans and purchase price; click a kind of cost or income
+  to see each one, and one of those to change or remove it. **Add** in the panel
+  enters one of them or a loan. **⋯** leads to taxes, returns, ROI analysis and
   owner payouts, and exports what you are looking at.
+- **Other income** — what comes in besides the rent: from the laundry or a
+  vending machine, for storage, or for a parking space or a garage that somebody
+  rents who doesn't live there. Enter it with **Add**, for the **Whole
+  building** or for one home, and with **Paid by** if you like. It counts
+  wherever the rent does: in Money, Returns, Taxes, owner payouts and ROI
+  analysis. **Repeats** brings it back by itself, like a cost. If somebody
+  didn't pay once, remove that one entry; if they gave it up, open it under
+  **Repeating income** and stop it. What tenants pay with their rent, such as
+  pet rent or their own parking space, belongs under **Monthly charges** on
+  their lease. It counts already: don't enter it here too.
 - **What a home costs** — a cost is for the **Whole building** or for one home.
   Pick it under **Home** in the form, or open the home on **Homes** and press
   **Add** beside **Costs**. It says there what the home took this year; **This
@@ -451,9 +462,9 @@ somebody else who knew your password.
   in full, and **Shared costs** are the home's part of what was spent on the
   whole building, by its rent. A home that is archived keeps its costs.
 - **Taxes** (`/taxes`) — a year for your tax return, property by property, by the
-  lines of Schedule E. Rent and costs count in the year the money came in or went
-  out, also for homes you have archived since. Click a property for its lines,
-  and its interest or depreciation there to enter what only you know.
+  lines of Schedule E. Income and costs count in the year the money came in or
+  went out, also for homes you have archived since. Click a property for its
+  lines, and its interest or depreciation there to enter what only you know.
   **Interest** is what the lender's Form 1098 says for that year. Until you enter
   it, it is worked out from the loan's amount and rate, which you enter under
   Money, and marked **≈**. **Depreciation** needs what the building cost without
@@ -461,33 +472,35 @@ somebody else who knew your password.
   27½ years. For one you have archived it ends on that day, or on the one you
   enter. **Improvements** are written off the same way from the month you paid
   them. What you keep of a deposit counts as rent, in the year its statement was
-  sent. **Download** is one ZIP file with a summary by line, every cost and the
-  receipts, for whoever prepares the return. None of this is tax advice.
+  sent. **Download** is one ZIP file with a summary by line, each cost and other
+  income, and the receipts, for whoever prepares the return. None of this is tax
+  advice.
 - **Expenses and returns** (`/returns`) — record expenses per property and
   review NOI, cash flow, cap rate, cash-on-cash return, ROI and yield. The rates
   are per year, whatever range you look at, and leave out the time before a
-  property's first rent or cost. **≈** marks an estimate: with less than a year
-  of records, the rest of the year has the rent of today's leases, the loan
-  payments to come and the costs that keep coming back. Taxes and insurance
-  count from the start if you enter them under **ROI details** when you edit the
-  property. **Rent collected** compares what came in each month with the rent
-  that was due. A deposit counts as neither rent nor income, here or under
-  **Money**, until its statement is sent: what you keep of it does. **Expenses**
-  lists what was spent, here and on each property's **Returns** tab. Click a
-  category or search to find one, then **Edit** to put it right, move it to
-  another property or home, or remove it. An expense dated after this month is
-  **Upcoming**: it counts once its month begins, and in an estimate before that.
-  With **Repeats** a cost comes back every month, every 3 or 6 months, or every
-  year. It is entered by itself on the day it is due, and stands under
-  **Repeating costs**, here and under **Money**: open it there to change it from
-  its next time on, or to stop it. What was entered so far stays as it is. **Add
-  receipt** keeps PDFs and photos with a cost; the paper clip opens them. A new
-  roof or a new furnace goes under **Improvements**: it counts in cash flow, and
-  not in NOI or the yearly rates. Enter each loan under **Mortgages** with its
-  monthly payment (without escrow) and the day of its first payment: cash flow
-  then counts every payment that has come due since the property's records in
-  RocketRental begin. For a refinanced loan, enter the last payment of the old
-  one and add the new one.
+  property's first income or cost. **≈** marks an estimate: with less than a
+  year of records, the rest of the year has the rent of today's leases, the loan
+  payments to come, and the costs and other income that keep coming back. Taxes,
+  insurance and other monthly income count from the start if you enter them
+  under **ROI details** when you edit the property. **Rent collected** compares
+  what came in each month with the rent that was due. A deposit counts as
+  neither rent nor income, here or under **Money**, until its statement is sent:
+  what you keep of it does. **Expenses** lists what was spent, here and on each
+  property's **Returns** tab. Click a category or search to find one, then
+  **Edit** to put it right, move it to another property or home, or remove it.
+  **Other income**, beside it, lists what came in besides the rent in the same
+  way. An expense dated after this month is **Upcoming**: it counts once its
+  month begins, and in an estimate before that. With **Repeats** a cost comes
+  back every month, every 3 or 6 months, or every year. It is entered by itself
+  on the day it is due, and stands under **Repeating costs**, here and under
+  **Money**: open it there to change it from its next time on, or to stop it.
+  What was entered so far stays as it is. **Add receipt** keeps PDFs and photos
+  with a cost; the paper clip opens them. A new roof or a new furnace goes under
+  **Improvements**: it counts in cash flow, and not in NOI or the yearly rates.
+  Enter each loan under **Mortgages** with its monthly payment (without escrow)
+  and the day of its first payment: cash flow then counts every payment that has
+  come due since the property's records in RocketRental begin. For a refinanced
+  loan, enter the last payment of the old one and add the new one.
 - **ROI analysis** (`/roi-analysis`) — what a property returns with numbers you
   assume. **Save** keeps it with its cases, benchmarks and tax estimate.
   **Delete analysis**, under **⋯**, starts it again from the property's details.

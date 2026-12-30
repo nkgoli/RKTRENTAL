@@ -675,6 +675,31 @@ export async function completeLandlord(
       nextOn: first(1),
     },
   });
+  const { id: income } = await client.otherIncome.create({
+    data: {
+      ...own,
+      propertyId: court,
+      unitId: units.signed,
+      category: 'STORAGE',
+      amount: amount(55),
+      receivedOn: first(-1),
+      payer: `Neighbor of ${word}`,
+      description: `Attic of ${word}`,
+    },
+  });
+  const { id: incomeBack } = await client.repeatingIncome.create({
+    data: {
+      ...own,
+      propertyId: court,
+      category: 'PARKING',
+      amount: amount(85),
+      payer: `Bakery of ${word}`,
+      description: `Space of ${word}`,
+      everyMonths: 3,
+      startsOn: first(-2),
+      nextOn: first(1),
+    },
+  });
   await client.loanInterest.create({
     data: {
       ...own,
@@ -1167,6 +1192,8 @@ export async function completeLandlord(
     method: { card: savedCard, bank: savedBank },
     expense,
     repeating,
+    income,
+    incomeBack,
     mortgage,
     file: {
       lease: paper.id,

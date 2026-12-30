@@ -10,6 +10,7 @@ import { receiptPdf } from '../scripts/demo-seed/receipt';
 import { hashPassword } from '../src/lib/auth/password';
 import { connect } from '../src/lib/db/connect';
 import { buildLeasePdf } from '../src/lib/esign/pdf';
+import { daysDue, nextDue } from '../src/lib/expenses/repeating';
 import { monthKey, rentKey } from '../src/lib/ledger/core';
 import { PHOTO_WIDTHS, slugOf, type PhotoSize } from '../src/lib/listings/core';
 import { photoKey } from '../src/lib/listings/photos';
@@ -310,6 +311,32 @@ const sampleCosts = (days: SampleDays) => [
   {
     ...{ home: 'harbor-8', category: 'REPAIRS' as const, amount: 210, on: days.ago(4) },
     ...{ vendor: 'Keyline Services', description: 'Entry door lock replaced' },
+  },
+];
+
+/** What comes in besides the rent: from the laundry room of the lofts, and once for an application. */
+const laundry = [318, 296, 341, 327, 305, 352, 338, 361, 329, 344, 312, 335];
+const sampleIncome = (days: SampleDays) => [
+  ...laundry.map((amount, index) => ({
+    ...{ place: 'harbor', category: 'LAUNDRY' as const, amount },
+    ...{ on: days.past(days.months[index], 8), payer: null, description: 'Coins' },
+  })),
+  {
+    ...{ place: 'maple-7', category: 'FEES' as const, amount: 45, on: days.ago(7) },
+    ...{ payer: 'Olivia Reed', description: 'Application fee' },
+  },
+];
+/** Some of it repeats by itself: somebody next door has a parking space, or a garage. */
+const returningIncome = (days: SampleDays) => [
+  {
+    ...{ place: 'maple', category: 'PARKING' as const, amount: 120 },
+    ...{ payer: 'Sunrise Bakery', description: 'Space 9' },
+    ...{ everyMonths: 1, startsOn: days.before(days.first(-11), -4), endsOn: null },
+  },
+  {
+    ...{ place: 'cedar-4', category: 'STORAGE' as const, amount: 240 },
+    ...{ payer: 'Nadia Brandt', description: 'Garage' },
+    ...{ everyMonths: 3, startsOn: days.before(days.first(-10), -4), endsOn: null },
   },
 ];
 
@@ -790,6 +817,28 @@ async function createSample(
   await tx.payment.createMany({ data: payments });
   await tx.paymentMethod.createMany({ data: methods });
   await tx.expense.createMany({ data: expenses });
+  const income: Prisma.OtherIncomeCreateManyInput[] = [];
+  /** A property, or one of its homes. */
+  const at = (place: string) => ({
+    ...{ organizationId, propertyId: `seed-property-${place.split('-')[0]}` },
+    unitId: place.includes('-') ? `seed-unit-${place}` : null,
+  });
+  for (const [index, { place, on: receivedOn, ...entry }] of sampleIncome(days).entries())
+    if (receivedOn)
+      income.push({ id: `seed-income-${place}-${index + 1}`, ...at(place), ...entry, receivedOn });
+  for (const { place, ...entry } of returningIncome(days)) {
+    const [id, today] = [`seed-returning-${place}`, days.ago(0)];
+    const { everyMonths, startsOn, endsOn, ...each } = entry;
+    await tx.repeatingIncome.create({
+      data: { id, ...at(place), ...entry, nextOn: nextDue(entry, today) },
+    });
+    for (const receivedOn of daysDue({ everyMonths, startsOn, endsOn }, startsOn, today))
+      income.push({
+        ...{ id: `${id}-${monthKey(receivedOn)}`, ...at(place), ...each },
+        ...{ repeatingIncomeId: id, receivedOn },
+      });
+  }
+  await tx.otherIncome.createMany({ data: income });
   const lastMonth = days.month(-1);
   // The owner of the small house got a check, less a fee.
   const byCheck = {

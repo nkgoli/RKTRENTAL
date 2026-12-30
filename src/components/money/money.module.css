@@ -51,6 +51,9 @@
 .lane [data-bar='rent'] {
   background: #7fd0a2;
 }
+.lane [data-bar='other'] {
+  background: #bfe5cf;
+}
 .lane [data-bar='costs'] {
   background: #c9ccd3;
 }
@@ -256,6 +259,7 @@
   white-space: nowrap;
 }
 .entries small {
+  grid-column: 1 / -1;
   overflow: hidden;
   color: var(--design-muted);
   font-size: 13px;
@@ -287,6 +291,18 @@
   margin-top: 8px;
 }
 
+/* With a column more there is little room for each of them beside the panel. */
+@media (min-width: 1001px) and (max-width: 1240px) {
+  .tight {
+    font-size: 14px;
+  }
+  .tight thead th:first-child {
+    width: 24%;
+  }
+  .tight thead th:last-child {
+    width: 10%;
+  }
+}
 @media (max-width: 1000px) {
   .far {
     display: none;

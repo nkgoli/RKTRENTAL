@@ -37,7 +37,7 @@ describe('the lines of a year', () => {
       '2025',
       TODAY,
     );
-    expect(sheet.rent).toBe(1_000_000);
+    expect(sheet.received.cents).toBe(1_000_000);
     expect(sheet.lines.map(({ line, name, cents }) => `${line} ${name} ${cents / 100}`)).toEqual([
       '5 Advertising 1',
       '6 Auto and travel 2',
@@ -62,8 +62,8 @@ describe('the lines of a year', () => {
         { name: 'Improvements', cents: 1_200_000 },
       ],
       [
-        { name: 'HOA fees', cents: 1_200 },
         { name: 'Pest control', cents: 1_300 },
+        { name: 'HOA fees', cents: 1_200 },
       ],
     ]);
     // The improvement itself is no cost of this year.
@@ -88,7 +88,7 @@ describe('the lines of a year', () => {
       '2026',
       TODAY,
     );
-    expect(sheet.rent).toBe(185_000);
+    expect(sheet.received.cents).toBe(185_000);
     expect(amounts(sheet)).toEqual([
       [14, 10_100],
       [15, 10_100],
@@ -96,6 +96,35 @@ describe('the lines of a year', () => {
       [18, 0],
     ]);
     expect(sheet.income.cents).toBe(185_000 - 20_200);
+  });
+
+  it('count whatever came in on the line of the rent, and say what it was', () => {
+    const received = (over: Parameters<typeof book>[0]) =>
+      sheetOf(book({ buildingCents: 0, ...over }), '2026', TODAY).received;
+    const other = [
+      { name: 'Laundry', cents: 24_020 },
+      { name: 'Parking', cents: 144_040 },
+      // Two kinds can be called the same.
+      { name: 'Laundry', cents: 10_030 },
+      { name: 'Coins', cents: 49 },
+    ];
+    expect(received({ rent: { 2026: 185_049 }, otherIncome: { 2026: other } })).toEqual({
+      line: 3,
+      name: 'Rents received',
+      // Each is whole dollars, and the largest comes first.
+      parts: [
+        { name: 'Rent', cents: 185_000 },
+        { name: 'Parking', cents: 144_000 },
+        { name: 'Laundry', cents: 34_100 },
+      ],
+      cents: 363_100,
+      estimated: false,
+      missing: false,
+    });
+    // Another year has nothing of it.
+    expect(received({ otherIncome: { 2025: other } })).toMatchObject({ cents: 0, parts: [] });
+    const alone = sheetOf(book({ buildingCents: 0, otherIncome: { 2026: other } }), '2026', TODAY);
+    expect(alone.income.cents).toBe(178_100);
   });
 
   it('can be a loss', () => {
@@ -216,6 +245,7 @@ it('adds properties up, line by line and name by name', () => {
   const maple = sheetOf(
     book({
       rent: { 2026: 200_000 },
+      otherIncome: { 2026: [{ name: 'Laundry', cents: 2_000 }] },
       costs: { 2026: { HOA: 12_000, REPAIRS: 5_000, OTHER: 700 } },
       other: { 2026: [{ name: 'Pest control', cents: 700 }] },
     }),
@@ -225,6 +255,12 @@ it('adds properties up, line by line and name by name', () => {
   const elm = sheetOf(
     book({
       rent: { 2026: 100_000 },
+      otherIncome: {
+        2026: [
+          { name: 'Parking', cents: 4_000 },
+          { name: 'Laundry', cents: 3_000 },
+        ],
+      },
       costs: { 2026: { HOA: 3_000, ADVERTISING: 900, OTHER: 1_000 } },
       other: {
         2026: [
@@ -239,7 +275,12 @@ it('adds properties up, line by line and name by name', () => {
     TODAY,
   );
   const both = addUp([maple, elm]);
-  expect(both.rent).toBe(300_000);
+  expect(both.received).toMatchObject({ line: 3, cents: 309_000 });
+  expect(both.received.parts).toEqual([
+    { name: 'Rent', cents: 300_000 },
+    { name: 'Laundry', cents: 5_000 },
+    { name: 'Parking', cents: 4_000 },
+  ]);
   expect(amounts(both)).toEqual([
     [5, 900],
     [12, 40_000],
@@ -256,7 +297,7 @@ it('adds properties up, line by line and name by name', () => {
   expect(both.income.cents).toBe(maple.income.cents + elm.income.cents);
   // The sheets themselves stay as they were.
   expect(maple.lines.at(-1)!.cents).toBe(12_700);
-  expect(addUp([])).toMatchObject({ rent: 0, lines: [], income: { cents: 0 } });
+  expect(addUp([])).toMatchObject({ received: { cents: 0 }, lines: [], income: { cents: 0 } });
 });
 
 describe('the properties and the years there are', () => {
@@ -264,6 +305,10 @@ describe('the properties and the years there are', () => {
     book({ id: 'rented', rent: { 2026: 100 } }),
     book({ id: 'empty', buildingCents: null }),
     book({ id: 'sold', archivedOn: '2025-03-04', costs: { 2025: { TAXES: 100 } } }),
+    book({
+      ...{ id: 'lot', archivedOn: '2024-06-30', buildingCents: null },
+      otherIncome: { 2024: [{ name: 'Parking', cents: 100 }] },
+    }),
     book({ id: 'owing', buildingCents: null, loans: [loan({ rate: null })] }),
   ];
   const shown = (year: string) =>
@@ -273,6 +318,8 @@ describe('the properties and the years there are', () => {
     expect(shown('2026')).toEqual(['rented', 'empty', 'owing']);
     // The building was written off, a loan was paid.
     expect(shown('2025')).toEqual(['rented', 'sold', 'owing']);
+    // All that came in there was for parking.
+    expect(shown('2024')).toEqual(['rented', 'sold', 'lot', 'owing']);
     expect(shown('2023')).toEqual(['rented', 'sold']);
   });
 

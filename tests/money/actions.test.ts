@@ -1,11 +1,19 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ session: vi.fn(), money: vi.fn(), costs: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  session: vi.fn(),
+  money: vi.fn(),
+  costs: vi.fn(),
+  income: vi.fn(),
+}));
 vi.mock('@/lib/auth/access', () => ({ requireArea: mocks.session }));
 vi.mock('@/lib/money/load', () => ({ loadMoney: mocks.money }));
-vi.mock('@/lib/money/costs', () => ({ loadCosts: mocks.costs }));
+vi.mock('@/lib/money/entries', () => ({
+  loadCosts: mocks.costs,
+  loadOtherIncome: mocks.income,
+}));
 
-import { loadCostsAction, loadMoneyAction } from '@/app/(manager)/money/actions';
+import { loadCostsAction, loadIncomeAction, loadMoneyAction } from '@/app/(manager)/money/actions';
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -34,21 +42,38 @@ it('loads the costs behind a sum', async () => {
   });
 });
 
+it('loads the other income behind one', async () => {
+  mocks.income.mockResolvedValue('laundry');
+  expect(await loadIncomeAction('maple', 'LAUNDRY', '2026-12')).toBe('laundry');
+  expect(mocks.income).toHaveBeenCalledExactlyOnceWith('mine', {
+    propertyId: 'maple',
+    kind: 'LAUNDRY',
+    span: '2026-12',
+  });
+  expect(mocks.costs).not.toHaveBeenCalled();
+});
+
 it('looks for nothing that cannot be there', async () => {
+  const none = { entries: [], more: false };
   for (const [kind, span] of [
     ['CASH', '2026-12'],
     ['TAXES', '2026-13'],
     ['TAXES', ''],
     ['TAXES', "2026' OR 1"],
   ])
-    expect(await loadCostsAction(null, kind, span)).toEqual({ costs: [], more: false });
+    expect(await loadCostsAction(null, kind, span)).toEqual(none);
+  // Each has kinds of its own.
+  expect(await loadCostsAction(null, 'LAUNDRY', '2026')).toEqual(none);
+  expect(await loadIncomeAction(null, 'TAXES', '2026')).toEqual(none);
+  expect(await loadIncomeAction(null, 'LAUNDRY', '2026-13')).toEqual(none);
   expect(mocks.costs).not.toHaveBeenCalled();
+  expect(mocks.income).not.toHaveBeenCalled();
 });
 
 it('is for managers only', async () => {
   mocks.session.mockRejectedValue(new Error('not a manager'));
   await expect(loadMoneyAction()).rejects.toThrow('not a manager');
   await expect(loadCostsAction(null, 'TAXES', '2026')).rejects.toThrow('not a manager');
-  expect(mocks.money).not.toHaveBeenCalled();
-  expect(mocks.costs).not.toHaveBeenCalled();
+  await expect(loadIncomeAction(null, 'LAUNDRY', '2026')).rejects.toThrow('not a manager');
+  for (const load of [mocks.money, mocks.costs, mocks.income]) expect(load).not.toHaveBeenCalled();
 });

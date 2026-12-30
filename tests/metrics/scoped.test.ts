@@ -65,6 +65,56 @@ describe('computeScopedReturns', () => {
     expect(of('unit-b')).toEqual([150_000, 120_000, 50_000]);
   });
 
+  it('does the same with what comes in besides the rent', () => {
+    const income = (cents: number, unitId: string | null, category = 'LAUNDRY', month = 7) => ({
+      ...{ unitId, category, label: category.toLowerCase(), amountCents: cents },
+      receivedOn: new Date(Date.UTC(2026, month - 1, 8)),
+    });
+    const otherIncome = [
+      ...[income(30_000, null), income(9_000, null, 'PARKING', 8), income(12_000, 'unit-b')],
+      income(4_500, 'unit-b', 'FEES'),
+    ];
+    const of = (unitId?: string) => {
+      const returns = computeScopedReturns({ ...base, otherIncome, unitId });
+      const at = (key: string) => returns.monthly.find(({ month }) => month === key)!.incomeCents;
+      return {
+        ...{ all: returns.metrics.incomeCents, rent: returns.collectedCents },
+        shared: returns.sharedIncomeCents,
+        own: returns.otherIncome.map(({ category, amountCents }) => `${category} ${amountCents}`),
+        months: [at('2026-07'), at('2026-08')],
+        year: returns.yearly.reduce((sum, { incomeCents }) => sum + incomeCents, 0),
+      };
+    };
+    expect(of()).toEqual({
+      ...{ all: 1_855_500, rent: 1_800_000, shared: 0, year: 1_855_500 },
+      ...{ own: ['LAUNDRY 42000', 'PARKING 9000', 'FEES 4500'], months: [46_500, 9_000] },
+    });
+    // Two thirds of the rent are A's, and so are two thirds of the laundry.
+    expect(of('unit-a')).toEqual({
+      ...{ all: 1_226_000, rent: 1_200_000, shared: 26_000, year: 1_226_000 },
+      ...{ own: [], months: [20_000, 6_000] },
+    });
+    expect(of('unit-b')).toEqual({
+      ...{ all: 629_500, rent: 600_000, shared: 13_000, year: 629_500 },
+      ...{ own: ['LAUNDRY 12000', 'FEES 4500'], months: [26_500, 3_000] },
+    });
+  });
+
+  it('adds the rent of archived homes only where it is asked for', () => {
+    const units = base.units.map((unit) =>
+      unit.id === 'unit-b' ? { ...unit, status: 'ARCHIVED' } : unit,
+    );
+    const got = (archived?: boolean) => {
+      const { collectedCents, metrics, monthly, totalUnits } = computeScopedReturns({
+        ...{ ...base, units, archived },
+      });
+      const june = monthly.find(({ month }) => month === '2026-06')!.incomeCents;
+      return [collectedCents, metrics.incomeCents, june, totalUnits];
+    };
+    expect(got()).toEqual([1_200_000, 1_200_000, 0, 1]);
+    expect(got(true)).toEqual([1_800_000, 1_800_000, 600_000, 1]);
+  });
+
   it('counts the yearly rates from the first record of the property, for each home too', () => {
     // From May to October, half the year.
     const half = { ...base, property: { ...base.property, first: '2026-05' } };
@@ -117,6 +167,47 @@ describe('computeScopedReturns', () => {
     expect(whole).toBeCloseTo((2_400_000 - 600_000) / 30_000_000, 8);
     expect(one).toBeCloseTo((2_400_000 - 400_000) / 20_000_000, 8);
     expect(two).toBeCloseTo(-200_000 / 10_000_000, 8);
+
+    // The laundry comes back every month and is for both, and B's locker is for B alone.
+    const back = (cents: number, kind: 'LAUNDRY' | 'STORAGE') => ({
+      entered: { [kind]: { '2026-10': cents } },
+      due: { [kind]: Object.fromEntries(Object.entries(each(cents)).slice(1)) },
+    });
+    const more = {
+      ...input,
+      property: {
+        ...input.property,
+        otherIncome: { LAUNDRY: { '2026-10': 30_000 } },
+        ahead: { ...input.property.ahead, returningIncome: back(30_000, 'LAUNDRY') },
+      },
+      units: input.units.map((unit) => ({
+        ...unit,
+        ...(unit.id === 'unit-b' && {
+          otherIncome: { STORAGE: { '2026-10': 6_000 } },
+          returningIncome: back(6_000, 'STORAGE'),
+        }),
+      })),
+    };
+    const rates = [undefined, 'unit-a', 'unit-b'].map(
+      (unitId) => computeScopedReturns({ ...more, unitId }).metrics.capRate,
+    );
+    // The year began in September, so it is eleven times until August.
+    expect(rates).toEqual([
+      expect.closeTo((2_100_000 + 11 * 36_000) / 30_000_000, 8),
+      expect.closeTo((2_200_000 + 11 * 20_000) / 20_000_000, 8),
+      expect.closeTo((-100_000 + 11 * 16_000) / 10_000_000, 8),
+    ]);
+    // What a year is said to bring in is shared as well.
+    const promised = { ...input.property.ahead, otherIncome: 90_000 };
+    const [together, first, second] = [undefined, 'unit-a', 'unit-b'].map(
+      (unitId) =>
+        computeScopedReturns({
+          ...{ ...input, property: { ...input.property, ahead: promised }, unitId },
+        }).metrics.capRate,
+    );
+    expect(together).toBeCloseTo((2_100_000 + 90_000) / 30_000_000, 8);
+    expect(first).toBeCloseTo((2_200_000 + 60_000) / 20_000_000, 8);
+    expect(second).toBeCloseTo((-100_000 + 30_000) / 10_000_000, 8);
   });
 
   it('rejects a unit outside the property and handles no-unit occupancy', () => {

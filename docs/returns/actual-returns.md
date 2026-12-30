@@ -1,8 +1,8 @@
-# Actual returns contract (v4)
+# Actual returns contract (v5)
 
 Recorded, period-scoped returns for **one property**, for comparison with ROI projections.
-It reads the rent ledger and expense records only, never writes, and never fills a gap with
-an assumption. The returns screen (`computeReturns` / `loadReturnsOverview` in
+It reads the rent ledger and the records of other income and expenses only, never writes, and never
+fills a gap with an assumption. The returns screen (`computeReturns` / `loadReturnsOverview` in
 `src/lib/returns/core.ts` and `queries.ts`) counts the same loan payments, but takes a property
 without a mortgage for one without a loan and assumes 3% appreciation a year. Those two must not be
 presented as actual results.
@@ -49,7 +49,8 @@ propagate; they are never disguised as missing data. DTOs are plain JSON (ISO st
   midnight does not. Bounds are validated, never clamped or swapped; at most 50 years.
   `wholeMonths` is set when the range is whole calendar months, else `null`.
 - **As-of**: days after `now()` are not observable; coverage reports them as a gap.
-- **Basis: cash.** Income is dated by `Payment.paidAt`, expenses by `Expense.occurredOn`.
+- **Basis: cash.** Income is dated by `Payment.paidAt` or `OtherIncome.receivedOn`, expenses by
+  `Expense.occurredOn`.
   Rent billed in the period is reported separately under `scheduled.billedRent`.
 
 ## Source decisions
@@ -61,9 +62,10 @@ propagate; they are never disguised as missing data. DTOs are plain JSON (ISO st
 | `Payment` PENDING / FAILED / REFUNDED | Excluded from income; summarized in `income.excluded`. Partial refunds already shrink the SUCCEEDED row (ledger rule), so receipts are net of refunds. Settled rows without `paidAt` belong to no period (`undatedCount`).                                                                                                                                                 |
 | `Payment` with a `depositReturnId`    | From a deposit whose statement was sent. What was kept is a SUCCEEDED row of that day (`kept:…`), classified like any other receipt by what it paid: rent, fees, deductions. What went back is REFUNDED. The settled DEPOSIT charge takes no money any more.                                                                                                               |
 | `Charge` RENT due in period           | `scheduled.billedRent`: billed, not collected.                                                                                                                                                                                                                                                                                                                             |
+| `OtherIncome`                         | Summed per category as `income.entered` (since contract version 5). Entered by hand, or by income that repeats. None entered means that there was none: it leaves no gap in the coverage, and says nothing about the rent.                                                                                                                                                 |
 | `Expense`                             | Summed per category in SQL over the **full** period (no 1000-row cap, unlike the analysis draft facts). Improvements are kept apart: they count in cash flow, not in NOI. Entered by hand, or by a cost that repeats; completeness is not verified.                                                                                                                        |
 | `Property.loanAmount`                 | Explicit `0` states that there is no debt → actual debt service `zero`, unless a mortgage is entered. Missing or positive without a mortgage → `unavailable`.                                                                                                                                                                                                              |
-| `Mortgage`                            | Entered by a manager under Returns: one payment a month from the first to the last. Counted once due, from the month the records of the property begin (added, first settled rent or first expense), also on the returns screen. Its amount and rate are only used for `/taxes`.                                                                                           |
+| `Mortgage`                            | Entered by a manager under Returns: one payment a month from the first to the last. Counted once due, from the month the records of the property begin (added, first settled rent, first other income or first expense), also on the returns screen. Its amount and rate are only used for `/taxes`.                                                                       |
 | `purchasePrice`, `downPayment`        | Denominators only. Cash invested = down payment, else the price less a known loan amount; unknown while nobody said how much was borrowed.                                                                                                                                                                                                                                 |
 | Never used                            | Appreciation, projected/forecast rent (`roiInputs`), listed/market rent, vacancy, assumed debt, zero-filled expenses (`excludedAssumptions`).                                                                                                                                                                                                                              |
 
@@ -116,7 +118,7 @@ A missing input makes the value `null` and is listed; incomplete coverage keeps 
 
 | Metric (period, not annualized) | Formula / requirement                                                                |
 | ------------------------------- | ------------------------------------------------------------------------------------ |
-| `actual.operatingIncome`        | confirmed rent + other income (needs rent not unavailable)                           |
+| `actual.operatingIncome`        | confirmed rent + fees + entered income (needs rent not unavailable)                  |
 | `actual.noi`                    | operating income − recorded expenses (needs expenses recorded or zero)               |
 | `actual.cashFlow`               | NOI − actual debt service − improvements (needs a mortgage or a loan amount of zero) |
 | `actual.expenseRatio`           | expenses ÷ operating income (needs positive income)                                  |
@@ -125,7 +127,7 @@ A missing input makes the value `null` and is listed; incomplete coverage keeps 
 
 Separately labelled, never mixed into `actual`: `scheduled.billedRent`, `estimates.annualizedNoi`
 and `estimates.annualizedCapRate` (`basis: 'annualized'`, ×12÷months or ×365÷days, no seasonality
-adjustment). When the first rent or cost of the property falls inside the period, only the time from
+adjustment). When the first income or cost of the property falls inside the period, only the time from
 the first of that month on is counted; a deposit is neither. `debtService.financed` says whether
 there is a loan at all; `null` when nobody said.
 

@@ -2,9 +2,11 @@ import { afterAll, describe, expect, it } from 'vitest';
 import type { PrismaClient } from '@prisma/client';
 import { connect } from '@/lib/db/connect';
 import { saveExpense } from '@/lib/expenses/service';
+import type { IncomeCategoryValue } from '@/lib/income/core';
+import { saveIncome } from '@/lib/income/service';
 import { addMonths } from '@/lib/ledger/core';
 import { monthsOf, returnsOf, sumsOf, type Money } from '@/lib/money/books';
-import { loadCosts, MOST_COSTS } from '@/lib/money/costs';
+import { loadCosts, loadOtherIncome, MOST_ENTRIES } from '@/lib/money/entries';
 import { loadMoney } from '@/lib/money/load';
 import { loanPayments, listMortgages, loansByMonth, saveMortgage } from '@/lib/mortgages/service';
 import { entryProperties } from '@/lib/properties/places';
@@ -65,6 +67,16 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('money', () => {
     await spend(maple, 'REPAIRS', '80.00', '2026-12-04', { vendor: 'Keyline Services' });
     await spend(elm.id, 'REPAIRS', '45.00', '2026-12-05', { description: 'Door handle' });
     await spend(elm.id, 'TAXES', '10.00', '2027-02-01');
+    const earn = (
+      propertyId: string,
+      category: IncomeCategoryValue,
+      amount: string,
+      on: string,
+      more: { payer?: string; description?: string } = {},
+    ) =>
+      client.otherIncome.create({
+        data: { organizationId, propertyId, category, amount, receivedOn: d(on), ...more },
+      });
     await saveMortgage(
       organizationId,
       null,
@@ -79,7 +91,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('money', () => {
       },
       client,
     );
-    return { organizationId, maple, elm: elm.id, spend };
+    return { organizationId, maple, elm: elm.id, spend, earn };
   }
   const load = (client: PrismaClient, organizationId: string) =>
     loadMoney(organizationId, now, client);
@@ -95,6 +107,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('money', () => {
       ]);
       expect(money.books[1]).toMatchObject({
         rent: { '2025-10': 185_000, '2026-12': 275_050 },
+        otherIncome: {},
         costs: { TAXES: { '2026-12': 30_000 }, REPAIRS: { '2026-11': 12_025, '2026-12': 8_000 } },
         purchase: { purchasePriceCents: 40_000_000, mortgaged: true },
       });
@@ -112,10 +125,30 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('money', () => {
       ]);
     }));
 
+  it('has what came in besides the rent, by its kind', () =>
+    rolledBack(prisma, async (client) => {
+      const { organizationId, maple, elm, earn } = await start(client);
+      await earn(maple, 'LAUNDRY', '210.50', '2026-12-01');
+      await earn(maple, 'LAUNDRY', '39.50', '2026-12-31');
+      await earn(maple, 'PARKING', '90.00', '2026-11-30');
+      // Before any rent, and after today.
+      await earn(elm, 'STORAGE', '40.00', '2025-08-31');
+      await earn(elm, 'OTHER', '15.00', '2027-03-01');
+      const money = await load(client, organizationId);
+      expect(money).toMatchObject({ first: '2025-08', last: '2027-03' });
+      expect(money.books.map(({ otherIncome }) => otherIncome)).toEqual([
+        { STORAGE: { '2025-08': 4_000 }, OTHER: { '2027-03': 1_500 } },
+        { LAUNDRY: { '2026-12': 25_000 }, PARKING: { '2026-11': 9_000 } },
+      ]);
+      expect(sumsOf(money.books, ['2026-12'])).toMatchObject({ rent: 275_050, other: 25_000 });
+    }));
+
   it('has the sums and the rates of the returns', () =>
     rolledBack(prisma, async (client) => {
-      const { organizationId, maple, spend } = await start(client);
+      const { organizationId, maple, spend, earn } = await start(client);
       await spend(maple, 'IMPROVEMENTS', '9000.00', '2026-12-10');
+      await earn(maple, 'LAUNDRY', '210.50', '2026-12-31');
+      await earn(maple, 'PARKING', '90.00', '2026-11-01');
       const money = await load(client, organizationId);
       const same = async (span: string, from: string, to: string) => {
         const period = resolvePeriod('CUSTOM', now, { from, to });
@@ -126,11 +159,11 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('money', () => {
           now,
         );
         for (const { propertyId, metrics } of properties) {
-          const { rent, costs, loans, left } = sumsOf(
+          const { rent, other, costs, loans, left } = sumsOf(
             money.books.filter(({ id }) => id === propertyId),
             monthsOf(span),
           );
-          expect([span, rent, costs, loans, left]).toEqual([
+          expect([span, rent + other, costs, loans, left]).toEqual([
             span,
             metrics.incomeCents,
             metrics.expensesCents + metrics.improvementsCents,
@@ -191,14 +224,78 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('money', () => {
       ]);
       // That of December was due since somebody looked the last time.
       expect(money.books[1].costs.HOA).toEqual({ '2026-11': 12_000, '2026-12': 12_000 });
-      const { costs } = await loadCosts(
+      const { entries } = await loadCosts(
         organizationId,
         { propertyId: maple, kind: 'HOA', span: '2026-12' },
         client,
       );
-      expect(costs).toMatchObject([
+      expect(entries).toMatchObject([
         { day: '2026-12-15', repeatingCostId: money.repeating[0].id, receipts: [] },
       ]);
+    }));
+
+  it('knows the income that repeats, and enters what is due', () =>
+    rolledBack(prisma, async (client) => {
+      const { organizationId, maple } = await start(client);
+      await saveIncome(
+        organizationId,
+        null,
+        {
+          ...{ propertyId: maple, unitId: null, category: 'PARKING', amountCents: 9_000 },
+          ...{ receivedOn: d('2026-11-05'), everyMonths: 1 },
+          ...{ payer: 'Corner Bakery', description: 'Space 7' },
+        },
+        client,
+        d('2026-11-20'),
+      );
+      const money = await load(client, organizationId);
+      expect(money.repeating).toEqual([]);
+      expect(money.repeatingIncome).toEqual([
+        {
+          id: expect.any(String),
+          propertyId: maple,
+          propertyName: 'Maple Court',
+          unitId: null,
+          unitNumber: null,
+          category: 'PARKING',
+          amountCents: 9_000,
+          payer: 'Corner Bakery',
+          description: 'Space 7',
+          everyMonths: 1,
+          startsOn: '2026-11-05',
+          nextOn: '2027-01-05',
+          endsOn: null,
+        },
+      ]);
+      expect(money.books[1].otherIncome).toEqual({
+        PARKING: { '2026-11': 9_000, '2026-12': 9_000 },
+      });
+      expect(
+        await loadOtherIncome(
+          organizationId,
+          { propertyId: maple, kind: 'PARKING', span: '2026-12' },
+          client,
+        ),
+      ).toEqual({
+        entries: [
+          {
+            id: expect.any(String),
+            propertyId: maple,
+            propertyName: 'Maple Court',
+            unitId: null,
+            unitNumber: null,
+            category: 'PARKING',
+            amountCents: 9_000,
+            day: '2026-12-05',
+            date: 'Dec 5, 2026',
+            upcoming: false,
+            payer: 'Corner Bakery',
+            description: 'Space 7',
+            repeatingIncomeId: money.repeatingIncome[0].id,
+          },
+        ],
+        more: false,
+      });
     }));
 
   it('counts loans by month as the returns count them in a range', () =>
@@ -261,6 +358,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('money', () => {
         books: [],
         places: [],
         repeating: [],
+        repeatingIncome: [],
         loans: [],
       } satisfies Money);
     }));
@@ -310,13 +408,13 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('money', () => {
     rolledBack(prisma, async (client) => {
       const { organizationId, maple, elm, spend } = await start(client);
       const costs = async (span: string, propertyId?: string) => {
-        const { costs, more } = await loadCosts(
+        const { entries, more } = await loadCosts(
           organizationId,
           { propertyId, kind: 'REPAIRS', span },
           client,
         );
         return [
-          ...costs.map(({ day, propertyName, vendor, description, amountCents }) =>
+          ...entries.map(({ day, propertyName, vendor, description, amountCents }) =>
             [day, propertyName, vendor, description, amountCents].join(' | '),
           ),
           ...(more ? ['more'] : []),
@@ -338,10 +436,40 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('money', () => {
           { propertyId: maple, kind: 'REPAIRS', span: '2026' },
           client,
         ),
-      ).toEqual({ costs: [], more: false });
-      for (let n = 0; n < MOST_COSTS; n++) await spend(elm, 'REPAIRS', '1.00', '2026-12-20');
+      ).toEqual({ entries: [], more: false });
+      for (let n = 0; n < MOST_ENTRIES; n++) await spend(elm, 'REPAIRS', '1.00', '2026-12-20');
       const many = await costs('2026-12');
-      expect(many).toHaveLength(MOST_COSTS + 1);
+      expect(many).toHaveLength(MOST_ENTRIES + 1);
       expect(many.at(-1)).toBe('more');
+    }));
+
+  it('shows the other income behind a sum the same way', () =>
+    rolledBack(prisma, async (client) => {
+      const { organizationId, maple, elm, earn } = await start(client);
+      await earn(maple, 'LAUNDRY', '210.50', '2026-12-04', { payer: 'Wash & Go' });
+      await earn(elm, 'LAUNDRY', '12.00', '2026-12-05', { description: 'Dryer' });
+      await earn(maple, 'LAUNDRY', '9.00', '2026-11-30');
+      await earn(maple, 'PARKING', '90.00', '2026-12-05');
+      const laundry = async (span: string, propertyId?: string, by = organizationId) => {
+        const { entries, more } = await loadOtherIncome(
+          by,
+          { propertyId, kind: 'LAUNDRY', span },
+          client,
+        );
+        expect(more).toBe(false);
+        return entries.map(({ day, propertyName, payer, description, amountCents }) =>
+          [day, propertyName, payer, description, amountCents].join(' | '),
+        );
+      };
+      const december = [
+        '2026-12-05 | Elm House |  | Dryer | 1200',
+        '2026-12-04 | Maple Court | Wash & Go |  | 21050',
+      ];
+      expect(await laundry('2026-12')).toEqual(december);
+      expect(await laundry('2026-12', maple)).toEqual(december.slice(1));
+      expect(await laundry('2026')).toEqual([...december, '2026-11-30 | Maple Court |  |  | 900']);
+      expect(await laundry('2025')).toEqual([]);
+      const other = await createLandlord(client, now);
+      expect(await laundry('2026', maple, other.organizationId)).toEqual([]);
     }));
 });

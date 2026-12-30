@@ -10,6 +10,15 @@ import {
 } from '@/lib/expenses/core';
 import { saveRepeating, stopRepeating } from '@/lib/expenses/repeats';
 import { removeExpense, saveExpense } from '@/lib/expenses/service';
+import {
+  IncomeError,
+  parseIncomeInput,
+  parseRepeatingIncomeInput,
+  type IncomeProblems,
+  type RepeatingIncomeProblems,
+} from '@/lib/income/core';
+import { saveRepeatingIncome, stopRepeatingIncome } from '@/lib/income/repeats';
+import { removeIncome, saveIncome } from '@/lib/income/service';
 import { startOfUtcDay } from '@/lib/ledger/core';
 import { parseMortgageInput, type MortgageProblems } from '@/lib/mortgages/core';
 import { MortgageError, removeMortgage, saveMortgage } from '@/lib/mortgages/service';
@@ -56,6 +65,50 @@ export async function saveRepeatingAction(
 export async function stopRepeatingAction(repeatingId: string): Promise<void> {
   const { organizationId } = await requireArea('MONEY');
   await stopRepeating(organizationId, String(repeatingId));
+}
+
+/** Adds what came in besides the rent, or saves what changed about it. */
+export async function saveIncomeAction(
+  incomeId: string | null,
+  data: FormData,
+): Promise<{ saved: true } | { problems: IncomeProblems; message?: string }> {
+  const { organizationId } = await requireArea('MONEY');
+  const parsed = parseIncomeInput(data);
+  if (!parsed.ok) return { problems: parsed.problems };
+  try {
+    await saveIncome(organizationId, incomeId === null ? null : String(incomeId), parsed.data);
+    return { saved: true };
+  } catch (error) {
+    if (error instanceof IncomeError) return { problems: {}, message: error.message };
+    throw error;
+  }
+}
+
+export async function removeIncomeAction(incomeId: string): Promise<void> {
+  const { organizationId } = await requireArea('MONEY');
+  await removeIncome(organizationId, String(incomeId));
+}
+
+/** Changes income that repeats, from its next time on. */
+export async function saveRepeatingIncomeAction(
+  repeatingId: string | null,
+  data: FormData,
+): Promise<{ saved: true } | { problems: RepeatingIncomeProblems; message?: string }> {
+  const { organizationId } = await requireArea('MONEY');
+  const parsed = parseRepeatingIncomeInput(data, startOfUtcDay(new Date()));
+  if (!parsed.ok) return { problems: parsed.problems };
+  try {
+    await saveRepeatingIncome(organizationId, String(repeatingId), parsed.data);
+    return { saved: true };
+  } catch (error) {
+    if (error instanceof IncomeError) return { problems: {}, message: error.message };
+    throw error;
+  }
+}
+
+export async function stopRepeatingIncomeAction(repeatingId: string): Promise<void> {
+  const { organizationId } = await requireArea('MONEY');
+  await stopRepeatingIncome(organizationId, String(repeatingId));
 }
 
 /** Adds a mortgage, or saves what changed about one. */

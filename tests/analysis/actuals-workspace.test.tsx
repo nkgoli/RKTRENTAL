@@ -41,7 +41,11 @@ const facts = {
 const d = (value: string) => new Date(`${value}T00:00:00.000Z`);
 
 /** Recorded actuals for the requested window, as the server action would serialize them. */
-function recorded(request: { propertyId: string; from: string; to: string }, empty = false) {
+function recorded(
+  request: { propertyId: string; from: string; to: string },
+  empty = false,
+  over: Partial<Parameters<typeof computeActualReturns>[0]> = {},
+) {
   const p = actualPeriod(request.from, request.to);
   if (!p.ok) throw new Error('bad period');
   const month = request.from.slice(0, 7);
@@ -90,6 +94,7 @@ function recorded(request: { propertyId: string; from: string; to: string }, emp
     expenses: [],
     expenseDays: [],
     earliestExpenseOn: null,
+    ...over,
   });
   return { ok: true as const, data: JSON.parse(JSON.stringify(data)) };
 }
@@ -174,6 +179,33 @@ describe('actual versus projected in the ROI workspace', () => {
     // The shared period stays in the address on other tabs, so a reload keeps it.
     fireEvent.click(screen.getByRole('tab', { name: 'Summary' }));
     expect(window.location.search).toBe('?property=a&period=YTD');
+  });
+
+  it('says what else came in, and what it was for', async () => {
+    const enteredIncome = [
+      { category: 'FEES', amountCents: 4_500, count: 1 },
+      { category: 'LAUNDRY', amountCents: 24_000, count: 3 },
+    ];
+    vi.mocked(loadActualReturnsAction).mockImplementation(async (request) =>
+      recorded(request as Parameters<typeof recorded>[0], false, { enteredIncome }),
+    );
+    await open('property=a&view=actual&period=YTD');
+    const table = within(await panel().findByRole('table'));
+    // $1,234 of rent, and $285 besides.
+    const income = within(table.getByRole('row', { name: /Operating income/ }));
+    expect(income.getByText('$1,519')).toBeTruthy();
+    const kinds = panel().getByText('Other income by category').nextElementSibling as HTMLElement;
+    const lines = within(kinds).getAllByRole('listitem');
+    expect(lines.map((one) => one.textContent)).toEqual(['laundry$240 (3)', 'fees$45 (1)']);
+    cleanup();
+
+    // Where there is nothing of it, nothing is said about it.
+    vi.mocked(loadActualReturnsAction).mockImplementation(async (request) =>
+      recorded(request as Parameters<typeof recorded>[0]),
+    );
+    await open('property=a&view=actual&period=YTD');
+    expect(await panel().findByText('Expenses by category')).toBeTruthy();
+    expect(panel().queryByText('Other income by category')).toBeNull();
   });
 
   it('keeps the actual view and period when switching properties', async () => {

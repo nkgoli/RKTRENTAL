@@ -308,6 +308,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - The large demo has deposit statements of the last to leave, one of them still open.
 - Both samples have a helper for repairs, Robin Hale.
 - Both samples have a company with an address and a logo.
+- Both samples have other income: the laundry of a building, and a parking space or a garage that somebody rents who doesn't live there.
 - Both samples have conversations with tenants, and a message to everybody in a building.
 - Both samples have house rules: one for every home, one that starts in a building in three weeks, and one with a photo for a single home.
 - The large demo lost its renewal offers and most of the tenants who are leaving when it was made on the last day of a month.
@@ -388,6 +389,17 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - `Costs.csv` in the tax download says which home a cost is for, and so does the name of its receipt.
 - A repeating cost rests while its home is archived. A home that has costs can be archived, but not deleted.
 - New migration `20270116000000_costs_of_homes`.
+
+### Other income
+
+- What comes in besides the rent has its place: money from the laundry or a vending machine, for storage, or for a parking space or a garage that somebody rents who doesn't live there. The app knew rent alone, and what tenants pay with it.
+- Enter it with **Add**, on any page or under Money, for a whole property or for one home. **Other income**, next to **Expenses** on Returns, lists it by category. Each entry can be searched for, put right, moved and removed.
+- **Repeats** brings it back every month, every 3 or 6 months, or every year. **Repeating income**, under Money and on Returns, lists it with the day it is due next. Change it from its next time on, or stop it.
+- It counts wherever the rent does: in Money, Returns and their exports, Taxes, owner payouts and the actual returns of ROI analysis, and in the estimate for a property with less than a year of records.
+- In the return of a home its own other income counts in full, and that of the building by its share of the rent. The panels of homes and buildings say what came in this year.
+- The tax download has an `Other income.csv` where there is any.
+- **Other income** under a property's ROI details counts in the estimate for its first year, like the yearly costs there.
+- New migration `20270117000000_other_income`.
 
 ### Mortgages
 
@@ -566,7 +578,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 
 - Archived properties are out of the portfolio's chart, years and expense categories too. The figures at the top left them out already, so the two didn't match.
 - Cap rate, cash-on-cash, ROI and yield on Returns are per year for every range, and say so. A single month's figures looked twelve times too low.
-- The yearly return of a property counts from the month of its first rent or cost, on Money, on Returns and in its export, on the Returns tab of a property and in ROI analysis. Earlier months counted as empty ones, which made the return of a new property too low.
+- The yearly return of a property counts from the month of its first income or cost, on Money, on Returns and in its export, on the Returns tab of a property and in ROI analysis. Earlier months counted as empty ones, which made the return of a new property too low.
 - With less than a year of records, Money and Returns estimate the rest of the year: the rent of today's leases, the loan payments to come, and costs that keep coming back. Repairs count once they are recorded, and yearly costs from a property's **ROI details** from the start. An estimate is marked **≈**, and in the export with a column of its own. A new property has a return as soon as it has a lease. ROI analysis only uses what is recorded.
 - Returns says when it knows of no loan payments, and what is missing for a comparison with the estimate.
 - Pointing at a month in the Returns chart shows its amounts next to their names. They were printed on top of each other.

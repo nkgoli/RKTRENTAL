@@ -33,13 +33,14 @@ const ALL = 'all';
 const HOME = '/money';
 const BARS: { key: keyof Sums; label: string }[] = [
   { key: 'rent', label: 'Rent' },
+  { key: 'other', label: 'Other' },
   { key: 'costs', label: 'Costs' },
   { key: 'loans', label: 'Loans' },
   { key: 'left', label: 'Left' },
 ];
 
 const asked = (add: string): MoneyForm | null =>
-  add === 'cost' || add === 'loan' ? { kind: add } : null;
+  add === 'cost' || add === 'income' || add === 'loan' ? { kind: add } : null;
 
 /** What comes in, what goes out and what is left: of all homes, and of each property. */
 export function MoneyView({ money: given }: { money: Money }) {
@@ -49,6 +50,8 @@ export function MoneyView({ money: given }: { money: Money }) {
   // Back closes a form with the panel it is in.
   const form = values.property || values.add ? entry : null;
   const { books } = money;
+  // Most have nothing but their rent.
+  const others = books.some(({ otherIncome }) => Object.keys(otherIncome).length > 0);
   const span = spanFrom(values.when, money);
   const months = monthsOf(span);
   const year = isYear(span);
@@ -102,7 +105,7 @@ export function MoneyView({ money: given }: { money: Money }) {
     (opened ? show : open)({ property });
   };
   const row = (id: string, label: string, list: Books[]) => {
-    const { rent, costs, loans, left } = sumsOf(list, months);
+    const { rent, other, costs, loans, left } = sumsOf(list, months);
     const rates = returnsOf(list, span, money);
     const query = new URLSearchParams({ ...(values.when && at(span)), property: id });
     return (
@@ -122,6 +125,7 @@ export function MoneyView({ money: given }: { money: Money }) {
           </a>
         </th>
         <td>{signed(rent)}</td>
+        {others && <td className={styles.far}>{signed(other)}</td>}
         <td className={styles.far}>{signed(costs)}</td>
         <td className={styles.far}>{signed(loans)}</td>
         <td data-short={left < 0 || undefined}>
@@ -197,12 +201,17 @@ export function MoneyView({ money: given }: { money: Money }) {
             </MoreMenu>
           </div>
         </div>
-        <Bars of={books.length > 1 ? 'All homes' : name} sums={all} />
-        <table className={styles.table}>
+        <Bars of={books.length > 1 ? 'All homes' : name} sums={all} others={others} />
+        <table className={cx(styles.table, others && styles.tight)}>
           <thead>
             <tr>
               <th scope="col">Property</th>
               <th scope="col">Rent</th>
+              {others && (
+                <th scope="col" className={styles.far}>
+                  Other
+                </th>
+              )}
               <th scope="col" className={styles.far}>
                 Costs
               </th>
@@ -240,11 +249,11 @@ export function MoneyView({ money: given }: { money: Money }) {
   );
 }
 
-function Bars({ of, sums }: { of: string; sums: Sums }) {
+function Bars({ of, sums, others }: { of: string; sums: Sums; others: boolean }) {
   const bars = barsOf(sums);
   return (
     <ul className={styles.fall} aria-label={of}>
-      {BARS.map(({ key, label }) => (
+      {BARS.filter(({ key }) => others || key !== 'other').map(({ key, label }) => (
         <li key={key}>
           <span>{label}</span>
           <span className={styles.lane} aria-hidden="true">

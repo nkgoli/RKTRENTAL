@@ -9,6 +9,7 @@ export const book = (over: Partial<TaxBooks> = {}): TaxBooks => ({
   address: '128 Maple Ave, Austin, TX 78704',
   archivedOn: null,
   rent: {},
+  otherIncome: {},
   costs: {},
   other: {},
   improvements: {},

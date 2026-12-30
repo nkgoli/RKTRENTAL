@@ -1,6 +1,17 @@
 .head {
   flex-wrap: wrap;
 }
+/* As tall as the small button at the end. */
+.kinds > a {
+  height: 28px;
+  padding: 0 12px;
+  font-size: 14px;
+}
+@media (pointer: coarse) {
+  .kinds > a {
+    height: 38px;
+  }
+}
 /* As tall as the small button beside it. */
 .head > :global(.search) {
   flex: 0 1 240px;

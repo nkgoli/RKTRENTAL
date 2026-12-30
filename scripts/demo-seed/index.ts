@@ -5,6 +5,7 @@ import {
   centsToDecimal, computeBalance, monthKey, addMonths, rentDueDate,
   rentKey, type LedgerCharge, type LedgerPayment,
 } from '../../src/lib/ledger/core';
+import { daysDue, nextDue } from '../../src/lib/expenses/repeating';
 import { assessLateFee } from '../../src/lib/ledger/late-fees';
 import { planSetupCharges, type SetupFees } from '../../src/lib/ledger/lease-setup';
 import { feesFromDraft } from '../../src/lib/lease-create/fees';
@@ -399,6 +400,25 @@ async function seedDatabase() {
         vendor: vendorName, description: title });
   await createManyInChunks(expenses, (data) => prisma.expense.createMany({ data }));
 
+  // What comes in besides the rent: the coins of a laundry room, and at one house a garage that is let to a neighbor.
+  const incomeRandom = prng(seed ^ 0x2b7e1516);
+  const otherIncome: Prisma.OtherIncomeCreateManyInput[] = [];
+  for (const { slug, count } of properties.filter(({ hasSharedLaundry }) => hasSharedLaundry))
+    for (let month = addMonths(plan.currentMonth, -60); month <= plan.currentMonth; month = addMonths(month, 1)) {
+      const amount = count * pickInt(incomeRandom, 9, 14);
+      if (costOn(month) <= now)
+        otherIncome.push({ id: `demo-income-${slug}-${month}`, organizationId, propertyId: propertyId(slug),
+          category: 'LAUNDRY', amount, receivedOn: costOn(month), description: 'Coins' });
+    }
+  const garage = { organizationId, propertyId: propertyId('oak'), category: 'STORAGE' as const, amount: 110,
+    payer: 'Nadia Brandt', description: 'Garage' };
+  const rhythm = { everyMonths: 1, startsOn: costOn(addMonths(plan.currentMonth, -14)), endsOn: null };
+  const { id: repeatingIncomeId } = await prisma.repeatingIncome.create({
+    data: { id: 'demo-returning-oak', ...garage, ...rhythm, nextOn: nextDue(rhythm, now) } });
+  for (const receivedOn of daysDue(rhythm, rhythm.startsOn, now))
+    otherIncome.push({ id: `demo-income-oak-${monthKey(receivedOn)}`, ...garage, receivedOn, repeatingIncomeId });
+  await createManyInChunks(otherIncome, (data) => prisma.otherIncome.createMany({ data }));
+
   const storage = createStorageAdapter(process.env);
   const limits = photoLimits(process.env);
   if (limits.perProperty < 7 || limits.perUnit < 3)
@@ -525,7 +545,7 @@ async function seedDatabase() {
   const elapsed = Math.round(performance.now() - started);
   console.log(`Demo seed ${seed}: ${properties.length} properties, ${plan.units.length} units, ${plan.leases.length} leases, ${payments.length} payments, ${groups.length} application groups, ${applications.length} applicants, ${maintenance.length} maintenance requests, ${photos.length} photos, ${free.length} listings, ${conditions.length} condition reports, ${deposits.length} deposit statements, ${messages.length} messages, ${rules.length} house rules in ${elapsed} ms.`);
   console.log(`Pictures: ${photos.filter((photo) => photo.propertyId).length} property, ${photos.filter((photo) => photo.unitId).length} unit, ${photoAttachments.length} maintenance across ${maintenancePhotoTargets.length} requests (${Math.round(maintenancePhotoTargets.length / maintenance.length * 100)}%).`);
-  console.log(`Charges: ${charges.length}; expenses: ${expenses.length}; partial deposit refunds: ${Math.min(refunds.length, 8)}.`);
+  console.log(`Charges: ${charges.length}; expenses: ${expenses.length}; other income: ${otherIncome.length}; partial deposit refunds: ${Math.min(refunds.length, 8)}.`);
   console.log('Property | Year | Leases | Charges | Payments | Groups | Applicants');
   const unitProperty = new Map(plan.units.map((unit) => [unit.id, unit.propertySlug]));
   const leaseProperty = new Map(plan.leases.map((lease) => [lease.id, unitProperty.get(lease.unitId)]));

@@ -5,6 +5,8 @@ import {
   isOperating,
   type ExpenseCategoryValue,
 } from '@/lib/expenses/core';
+import { INCOME_CATEGORY_LABELS, type IncomeCategoryValue } from '@/lib/income/core';
+import { listRepeatingIncome, returningIncome } from '@/lib/income/repeats';
 import { addMonths, monthKey, monthStart, toCents } from '@/lib/ledger/core';
 import { depositsIn } from '@/lib/ledger/deposits';
 import { cameIn } from '@/lib/ledger/held-deposit';
@@ -41,7 +43,8 @@ type Range = Pick<ResolvedPeriod, 'start' | 'end'>;
 /** Since the first record, and also what is dated ahead. */
 export const EVER: Range = { start: new Date('1900-01-01'), end: new Date('9999-01-01') };
 type IncomeRow = { propertyId: string; month: string; cents: number };
-type ExpenseRow = { propertyId: string; category: ExpenseCategoryValue; month: string; cents: number };
+type OtherIncomeRow = IncomeRow & { category: IncomeCategoryValue };
+type ExpenseRow = IncomeRow & { category: ExpenseCategoryValue };
 
 /** Homes that are archived are left out, unless a sum of an earlier time is asked for. */
 type Homes = { archived?: boolean };
@@ -76,6 +79,27 @@ export async function aggregateIncome(
   return rows.map((row) => ({ ...row, cents: Number(row.cents) }));
 }
 
+/** The same for what came in besides the rent, by category. */
+export async function aggregateOtherIncome(
+  client: PrismaClient,
+  organizationId: string,
+  period: Range,
+  homes: Homes = {},
+): Promise<OtherIncomeRow[]> {
+  const rows = await client.$queryRaw<(Omit<OtherIncomeRow, 'cents'> & { cents: bigint })[]>`
+    SELECT i."propertyId" AS "propertyId",
+           i.category::text AS category,
+           to_char(date_trunc('month', i."receivedOn"), 'YYYY-MM') AS month,
+           (SUM(i.amount) * 100)::bigint AS cents
+    FROM "OtherIncome" i
+    JOIN "Property" home ON home.id = i."propertyId" ${among(homes)}
+    WHERE i."organizationId" = ${organizationId}
+      AND i."receivedOn" >= ${isoDay(period.start)}::date
+      AND i."receivedOn" < ${isoDay(period.end)}::date
+    GROUP BY 1, 2, 3`;
+  return rows.map((row) => ({ ...row, cents: Number(row.cents) }));
+}
+
 /** The same for what was spent, by category. */
 export async function aggregateExpenses(
   client: PrismaClient,
@@ -100,9 +124,9 @@ export async function aggregateExpenses(
 }
 
 /**
- * The month (YYYY-MM) of the first rent or cost of every property that has any, or of one of them:
- * its yearly rates count from there. A deposit is no rent, and may be paid long before; so may what
- * is done to a home before anybody moves in.
+ * The month (YYYY-MM) of the first rent, other income or cost of every property that has any, or of
+ * one of them: its yearly rates count from there. A deposit is no rent, and may be paid long before;
+ * so may what is done to a home before anybody moves in.
  */
 export async function firstRecords(
   client: PrismaClient,
@@ -127,6 +151,10 @@ export async function firstRecords(
       FROM "Expense" e
       WHERE e."organizationId" = ${organizationId} AND e.amount <> 0
         AND e.category <> 'IMPROVEMENTS'
+      UNION ALL
+      SELECT i."propertyId", i."receivedOn"
+      FROM "OtherIncome" i
+      WHERE i."organizationId" = ${organizationId} AND i.amount <> 0
     ) record
     WHERE ${propertyId}::text IS NULL OR "propertyId" = ${propertyId}
     GROUP BY 1`;
@@ -151,15 +179,15 @@ export const listActiveLeases = (client: PrismaClient, organizationId: string) =
   });
 
 /**
- * Until when costs are looked for: one that is dated ahead doesn't belong to a period that ends with
- * this month, but to the year that a new property is estimated for.
+ * Until when costs and other income are looked for: one that is dated ahead doesn't belong to a period
+ * that ends with this month, but to the year that a new property is estimated for.
  */
 export const costsUntil = (period: Range, now: Date): Date =>
   period.end > monthStart(monthKey(now)) ? monthStart(addMonths(monthKey(now), 12)) : period.end;
 
 /**
- * Month of the oldest settled payment or expense, for the "All" range: of one
- * property when given, or of all that aren't archived. Two index-backed MIN aggregates.
+ * Month of the oldest settled payment, other income or expense, for the "All" range: of one
+ * property when given, or of all that aren't archived. Three index-backed MIN aggregates.
  */
 export async function loadEarliestActivity(
   organizationId: string,
@@ -167,7 +195,7 @@ export async function loadEarliestActivity(
   client: PrismaClient = db,
 ): Promise<Date | null> {
   const property = propertyId ? undefined : { archivedAt: null };
-  const [payment, expense] = await Promise.all([
+  const [payment, expense, other] = await Promise.all([
     client.payment.aggregate({
       _min: { paidAt: true },
       where: {
@@ -181,8 +209,14 @@ export async function loadEarliestActivity(
       _min: { occurredOn: true },
       where: { organizationId, propertyId, property },
     }),
+    client.otherIncome.aggregate({
+      _min: { receivedOn: true },
+      where: { organizationId, propertyId, property },
+    }),
   ]);
-  const dates = [payment._min.paidAt, expense._min.occurredOn].filter((d): d is Date => !!d);
+  const dates = [payment._min.paidAt, expense._min.occurredOn, other._min.receivedOn].filter(
+    (d): d is Date => !!d,
+  );
   if (!dates.length) return null;
   const first = new Date(Math.min(...dates.map((d) => d.getTime())));
   return new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth(), 1));
@@ -211,6 +245,8 @@ export type ReturnsOverview = {
   monthly: MonthlyPoint[];
   yearly: YearlyPoint[];
   expenseBreakdown: { category: ExpenseCategoryValue; label: string; amountCents: number }[];
+  /** What came in besides the rent. */
+  otherIncome: { category: IncomeCategoryValue; label: string; amountCents: number }[];
   totalUnits: number;
   occupiedUnits: number;
 };
@@ -219,11 +255,12 @@ export type ReturnsOverview = {
  * Loads the returns overview for one organization and period. Archived
  * properties are in none of its figures. Income is the rent ledger: SUCCEEDED
  * payments whose paidAt falls in the period, without what went to a deposit,
- * attributed to a property through lease -> unit. Costs are the Expense rows in
+ * attributed to a property through lease -> unit; and the OtherIncome rows in
+ * the period. Costs are the Expense rows in
  * the period, with improvements for themselves, and debt service is what fell
  * due on the property's mortgages in it. Scheduled rent takes the active leases for the length of the period. The
- * yearly rates of a property count from its first rent or cost on, and as long
- * as that is less than a year ago, the rest of the year is estimated.
+ * yearly rates of a property count from its first rent, other income or cost on,
+ * and as long as that is less than a year ago, the rest of the year is estimated.
  */
 export async function loadReturnsOverview(
   organizationId: string,
@@ -241,29 +278,37 @@ export async function loadReturnsOverview(
   ]);
 
   const month = monthKey(now);
-  const [incomeRows, everyCost, mortgages, first, leases, returning] = await Promise.all([
-    aggregateIncome(client, organizationId, period, held),
-    aggregateExpenses(client, organizationId, {
-      start: period.start,
-      end: costsUntil(period, now),
-    }),
-    listMortgages(organizationId, undefined, client),
-    firstRecords(client, organizationId, held),
-    listActiveLeases(client, organizationId),
-    listRepeating(organizationId, {}, client).then((costs) =>
-      returningCosts(organizationId, costs, month, client),
-    ),
-  ]);
+  const known = { start: period.start, end: costsUntil(period, now) };
+  const [rents, everyIncome, everyCost, mortgages, first, leases, costsBack, incomeBack] =
+    await Promise.all([
+      aggregateIncome(client, organizationId, period, held),
+      aggregateOtherIncome(client, organizationId, known),
+      aggregateExpenses(client, organizationId, known),
+      listMortgages(organizationId, undefined, client),
+      firstRecords(client, organizationId, held),
+      listActiveLeases(client, organizationId),
+      listRepeating(organizationId, {}, client).then((costs) =>
+        returningCosts(organizationId, costs, month, client),
+      ),
+      listRepeatingIncome(organizationId, {}, client).then((income) =>
+        returningIncome(organizationId, income, month, client),
+      ),
+    ]);
   const loans = await loansByMonth(organizationId, mortgages, now, client);
   const months = monthsIn(period);
-  const expenseRows = everyCost.filter((row) => row.month <= months[months.length - 1]);
+  const inPeriod = (row: { month: string }) => row.month <= months[months.length - 1];
+  const expenseRows = everyCost.filter(inPeriod);
+  const otherRows = everyIncome.filter(inPeriod);
 
   const incomeByProperty = new Map<string, number>();
   const monthlyIncome = new Map<string, number>();
-  for (const row of incomeRows) {
+  for (const row of [...rents, ...otherRows]) {
     incomeByProperty.set(row.propertyId, (incomeByProperty.get(row.propertyId) ?? 0) + row.cents);
     monthlyIncome.set(row.month, (monthlyIncome.get(row.month) ?? 0) + row.cents);
   }
+  const incomeByCategory = new Map<IncomeCategoryValue, number>();
+  for (const { category, cents } of otherRows)
+    incomeByCategory.set(category, (incomeByCategory.get(category) ?? 0) + cents);
 
   const expensesByProperty = new Map<string, number>();
   const improvementsByProperty = new Map<string, number>();
@@ -286,7 +331,8 @@ export async function loadReturnsOverview(
     );
   }
 
-  const incomeOf = Map.groupBy(incomeRows, ({ propertyId }) => propertyId);
+  const rentOf = Map.groupBy(rents, ({ propertyId }) => propertyId);
+  const incomeOf = Map.groupBy(everyIncome, ({ propertyId }) => propertyId);
   const costsOf = Map.groupBy(everyCost, ({ propertyId }) => propertyId);
   const leasesOf = Map.groupBy(leases, ({ unit }) => unit.propertyId);
   const mortgagesOf = Map.groupBy(mortgages, ({ propertyId }) => propertyId);
@@ -299,17 +345,15 @@ export async function loadReturnsOverview(
       improvementsCents: improvementsByProperty.get(id) ?? 0,
       ...ratesOver(months, {
         first: first.get(id),
-        rent: byMonth(incomeOf.get(id) ?? []),
+        rent: byMonth(rentOf.get(id) ?? []),
+        otherIncome: byKind(incomeOf.get(id) ?? []),
         costs: byKind(costsOf.get(id) ?? []),
         loans: loans.get(id),
         ahead: isNew(first.get(id), month)
-          ? aheadOf(
-              property,
-              leasesOf.get(id) ?? [],
-              mortgagesOf.get(id) ?? [],
-              month,
-              returning.get(id),
-            )
+          ? aheadOf(property, leasesOf.get(id) ?? [], mortgagesOf.get(id) ?? [], month, {
+              returning: costsBack.get(id),
+              returningIncome: incomeBack.get(id),
+            })
           : undefined,
       }),
       ...purchaseOf(property),
@@ -344,6 +388,13 @@ export async function loadReturnsOverview(
       .map(([category, amountCents]) => ({
         category,
         label: EXPENSE_CATEGORY_LABELS[category],
+        amountCents,
+      }))
+      .sort((a, b) => b.amountCents - a.amountCents),
+    otherIncome: [...incomeByCategory.entries()]
+      .map(([category, amountCents]) => ({
+        category,
+        label: INCOME_CATEGORY_LABELS[category],
         amountCents,
       }))
       .sort((a, b) => b.amountCents - a.amountCents),

@@ -6,7 +6,6 @@ import {
   DEPRECIATION_LINE,
   INCOME_LINE,
   INTEREST_LINE,
-  RENT_LINE,
   TOTAL_LINE,
   type Sheet,
   type SheetLine,
@@ -64,6 +63,23 @@ export function TaxPanel({
     },
     cancel: () => setForm(null),
   };
+  const rowsOf = (line: SheetLine) => (
+    <Fragment key={line.line}>
+      <tr>
+        <td>{line.line}</td>
+        <th scope="row">{line.name}</th>
+        <td>{amount(line)}</td>
+      </tr>
+      {line.parts.length > 1 &&
+        line.parts.map((part) => (
+          <tr key={part.name} className={styles.part}>
+            <td />
+            <th scope="row">{part.name}</th>
+            <td>{signed(part.cents)}</td>
+          </tr>
+        ))}
+    </Fragment>
+  );
   const amount = (line: SheetLine) => {
     const form = FORMS[line.line];
     if (!book || !form) return lineAbout(line);
@@ -103,32 +119,8 @@ export function TaxPanel({
               <th scope="col">Amount</th>
             </tr>
           </thead>
-          <tbody>
-            <tr>
-              <td>{RENT_LINE}</td>
-              <th scope="row">Rents received</th>
-              <td>{signed(sheet.rent)}</td>
-            </tr>
-          </tbody>
-          <tbody>
-            {sheet.lines.map((line) => (
-              <Fragment key={line.line}>
-                <tr>
-                  <td>{line.line}</td>
-                  <th scope="row">{line.name}</th>
-                  <td>{amount(line)}</td>
-                </tr>
-                {line.parts.length > 1 &&
-                  line.parts.map((part) => (
-                    <tr key={part.name} className={styles.part}>
-                      <td />
-                      <th scope="row">{part.name}</th>
-                      <td>{signed(part.cents)}</td>
-                    </tr>
-                  ))}
-              </Fragment>
-            ))}
-          </tbody>
+          <tbody>{rowsOf(sheet.received)}</tbody>
+          <tbody>{sheet.lines.map(rowsOf)}</tbody>
           <tfoot>
             <tr>
               <td>{TOTAL_LINE}</td>

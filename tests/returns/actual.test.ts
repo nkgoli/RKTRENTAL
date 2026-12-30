@@ -168,7 +168,7 @@ describe('recorded rent and expenses', () => {
     expect(r.estimates.annualizedCapRate.value).toBeCloseTo((299_950 * 4) / 30_000_000);
   });
 
-  it('makes a year of the months since the first rent or cost', () => {
+  it('makes a year of the months since the first income or cost', () => {
     const deposit = {
       ...rent('held', '2026-01', 200_000),
       kind: 'DEPOSIT' as const,
@@ -203,17 +203,26 @@ describe('recorded rent and expenses', () => {
     // A deposit in January is no rent, so there are two months.
     const { noi, annualizedNoi } = begun();
     expect(annualizedNoi.value).toBe(noi * 6);
-    expect(annualizedNoi.note).toMatch(/^Period NOI × 12 ÷ 2 months since the first rent or cost;/);
+    expect(annualizedNoi.note).toMatch(
+      /^Period NOI × 12 ÷ 2 months since the first income or cost;/,
+    );
     // A cost before the rent counts like one, and one from before the period makes it whole.
     expect(begun({ earliestExpenseOn: d('2026-01-31') }).annualizedNoi.value).toBe(noi * 4);
     const whole = begun({ earliestExpenseOn: d('2024-05-01') }).annualizedNoi;
     expect(whole.value).toBe(noi * 4);
     expect(whole.note).toMatch(/^Period NOI × 12 ÷ 3 months;/);
+    // So does something else that came in, whichever of the two was earlier.
+    const early = { earliestExpenseOn: d('2026-02-15'), earliestIncomeOn: d('2026-01-31') };
+    const late = { earliestExpenseOn: d('2026-01-31'), earliestIncomeOn: d('2026-02-15') };
+    const alone = { earliestExpenseOn: null, earliestIncomeOn: d('2026-01-31') };
+    for (const over of [early, late, alone])
+      expect(begun(over).annualizedNoi.note).toMatch(/12 ÷ 3 months;/);
+    expect(begun({ earliestIncomeOn: d('2026-02-10') }).annualizedNoi.value).toBe(noi * 6);
     // From the first of February until the 20th of March there are 48 days.
     const days = begun({ period: period('2026-01-10', '2026-03-20') });
     expect(days.period.wholeMonths).toBeNull();
     expect(days.annualizedNoi.value).toBe(Math.round((days.noi * 365) / 48));
-    expect(days.annualizedNoi.note).toMatch(/365 ÷ 48 days since the first rent or cost;/);
+    expect(days.annualizedNoi.note).toMatch(/365 ÷ 48 days since the first income or cost;/);
     // Records that begin after a period say nothing about it.
     const before = begun({
       period: period('2025-07-01', '2025-12-31'),
@@ -222,6 +231,32 @@ describe('recorded rent and expenses', () => {
       expenseDays: [],
     });
     expect(before.annualizedNoi.note).toMatch(/12 ÷ 6 months;/);
+  });
+
+  it('adds what was entered of other income, and knows it by its kind', () => {
+    const [fees, laundry, parking] = [
+      { category: 'FEES', amountCents: 4_500, count: 1 },
+      { category: 'LAUNDRY', amountCents: 24_050, count: 3 },
+      { category: 'PARKING', amountCents: 4_500, count: 1 },
+    ];
+    const r = computeActualReturns(input({ enteredIncome: [parking, fees, laundry] }));
+    const shown = ({ category, amountCents: cents, count }: typeof fees) => ({
+      ...{ category, cents, count },
+    });
+    expect(r.income.entered).toEqual({
+      cents: 33_050,
+      byCategory: [shown(laundry), shown(fees), shown(parking)],
+    });
+    // What tenants paid is still known for itself.
+    expect(r.income.confirmedRent.cents).toBe(450_000);
+    expect(r.income.otherIncome.cents).toBe(0);
+    expect(r.actual.operatingIncome).toMatchObject({ status: 'derived', value: 483_050 });
+    expect(r.actual.noi.value).toBe(299_950 + 33_050);
+    expect(computeActualReturns(input()).income.entered).toEqual({ cents: 0, byCategory: [] });
+    // It doesn't say that no rent came in where nobody knows of any.
+    const unknown = { leases: [], charges: [], payments: [] };
+    const alone = computeActualReturns(input({ ...unknown, enteredIncome: [laundry] }));
+    expect(alone.actual.operatingIncome).toMatchObject({ status: 'unavailable', value: null });
   });
 
   it('takes a missing mortgage for unknown, not for no loan', () => {

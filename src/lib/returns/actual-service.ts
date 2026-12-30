@@ -86,10 +86,13 @@ export function actualReturnsService(
     const today = now();
     // An improvement is no operating expense: it counts for itself.
     const operating = { organizationId, propertyId, category: { not: 'IMPROVEMENTS' as const } };
+    const other = { organizationId, propertyId };
     const [
       charges,
       payments,
       excludedPayments,
+      incomeGroups,
+      earliestIncome,
       expenseGroups,
       expenseDays,
       earliestExpense,
@@ -131,6 +134,13 @@ export function actualReturnsService(
         },
         select: { status: true, amount: true },
       }),
+      client.otherIncome.groupBy({
+        by: ['category'],
+        where: { ...other, receivedOn: inPeriod },
+        _sum: { amount: true },
+        _count: { _all: true },
+      }),
+      client.otherIncome.aggregate({ where: other, _min: { receivedOn: true } }),
       client.expense.groupBy({
         by: ['category'],
         where: { ...operating, occurredOn: inPeriod },
@@ -178,6 +188,12 @@ export function actualReturnsService(
           status: p.status as 'PENDING' | 'FAILED' | 'REFUNDED',
           amountCents: toCents(p.amount),
         })),
+        enteredIncome: incomeGroups.map((g) => ({
+          category: g.category,
+          amountCents: toCents(g._sum.amount ?? 0),
+          count: g._count._all,
+        })),
+        earliestIncomeOn: earliestIncome._min.receivedOn,
         expenses: expenseGroups.map((g) => ({
           category: g.category,
           amountCents: g._sum.amount ? toCents(g._sum.amount) : 0,

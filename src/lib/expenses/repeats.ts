@@ -1,15 +1,15 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { addMonths, centsToDecimal, startOfUtcDay, toCents } from '@/lib/ledger/core';
-import { entryPlace, placeNames, placeOf } from '@/lib/properties/places';
-import { byKind, twelveFrom, type Returning } from '@/lib/returns/year';
+import { entryPlace, notArchived, placeNames, placeOf } from '@/lib/properties/places';
+import { returningOf, type Returning } from '@/lib/returns/year';
 import {
   ExpenseError,
   type CostInput,
   type ExpenseCategoryValue,
   type RepeatingInput,
 } from './core';
-import { daysDue, dueInMonths, nextDue, type Interval } from './repeating';
+import { countsFrom, daysMissing, nextDue, type Interval } from './repeating';
 
 /** A cost that comes back, as long as there are more to come. */
 export type RepeatingRow = CostInput & {
@@ -35,37 +35,29 @@ export async function enterDue(
 ): Promise<void> {
   await hold(tx, id);
   const cost = await tx.repeatingCost.findUnique({ where: { id } });
-  if (!cost?.nextOn || cost.nextOn > today) return;
+  const nextOn = cost?.nextOn;
+  if (!cost || !nextOn || nextOn > today) return;
   const { organizationId, propertyId, unitId, category, amount, vendor, description } = cost;
-  // Somebody who saves a form of yesterday brings back a day that was entered this morning.
   const there = await tx.expense.findMany({
-    where: { repeatingCostId: id, occurredOn: { gte: cost.nextOn } },
+    where: { repeatingCostId: id, occurredOn: { gte: nextOn } },
     select: { occurredOn: true },
   });
-  const entered = new Set(there.map(({ occurredOn }) => occurredOn.getTime()));
+  const entered = there.map(({ occurredOn }) => occurredOn);
   await tx.expense.createMany({
-    data: daysDue(cost, cost.nextOn, today)
-      .filter((day) => !entered.has(day.getTime()))
-      .map((occurredOn) => ({
-        organizationId,
-        propertyId,
-        unitId,
-        category,
-        amount,
-        vendor,
-        description,
-        occurredOn,
-        repeatingCostId: id,
-      })),
+    data: daysMissing({ ...cost, nextOn }, entered, today).map((occurredOn) => ({
+      organizationId,
+      propertyId,
+      unitId,
+      category,
+      amount,
+      vendor,
+      description,
+      occurredOn,
+      repeatingCostId: id,
+    })),
   });
   await tx.repeatingCost.update({ where: { id }, data: { nextOn: nextDue(cost, today) } });
 }
-
-/** What is archived has no costs, until it is back. */
-const notArchived = {
-  property: { archivedAt: null },
-  OR: [{ unitId: null }, { unit: { status: { not: 'ARCHIVED' } } }],
-} satisfies Prisma.RepeatingCostWhereInput;
 
 /** Enters whatever has come due, for one landlord or for all of them. */
 export async function enterDueCosts({
@@ -145,10 +137,6 @@ export async function saveRepeating(
     if (!cost) throw new ExpenseError('This cost no longer repeats.');
     const place = await entryPlace(tx, organizationId, entered);
     if ('message' in place) throw new ExpenseError(place.message);
-    // One of the 31st stays one, also when a shorter month comes next.
-    const same =
-      everyMonths === cost.everyMonths &&
-      daysDue({ ...cost, endsOn: null }, nextOn, nextOn).length > 0;
     await tx.repeatingCost.update({
       where: { id },
       data: {
@@ -156,7 +144,7 @@ export async function saveRepeating(
         ...place,
         amount: centsToDecimal(amountCents),
         everyMonths,
-        startsOn: same ? cost.startsOn : nextOn,
+        startsOn: countsFrom(cost, everyMonths, nextOn),
         nextOn,
         endsOn,
       },
@@ -180,16 +168,13 @@ export async function stopRepeating(
 
 type Where = { propertyId: string; unitId: string | null };
 
-/**
- * What each property has of them: entered since eleven months ago, also of those that have stopped, and
- * due from this month on. `of` can tell the homes apart from what is for all of a property.
- */
+/** What each property has of them since eleven months ago, and from this month on: see `returningOf`. */
 export async function returningCosts(
   organizationId: string,
   running: readonly RepeatingRow[],
   month: string,
   client: PrismaClient = db,
-  of: (where: Where) => string = ({ propertyId }) => propertyId,
+  of?: (where: Where) => string,
 ): Promise<Map<string, Returning>> {
   const entered = await client.$queryRaw<
     (Where & { category: ExpenseCategoryValue; month: string; cents: bigint })[]
@@ -200,23 +185,6 @@ export async function returningCosts(
     WHERE "organizationId" = ${organizationId} AND "repeatingCostId" IS NOT NULL
       AND "occurredOn" >= ${`${addMonths(month, -11)}-01`}::date
     GROUP BY 1, 2, 3, 4`;
-  const enteredOf = Map.groupBy(
-    entered.map((row) => ({ ...row, cents: Number(row.cents) })),
-    of,
-  );
-  const dueOf = Map.groupBy(
-    running.flatMap((cost) =>
-      Object.entries(dueInMonths(cost, twelveFrom(month))).map(([key, cents]) => ({
-        ...{ propertyId: cost.propertyId, unitId: cost.unitId, category: cost.category },
-        ...{ month: key, cents },
-      })),
-    ),
-    of,
-  );
-  return new Map(
-    [...new Set([...enteredOf.keys(), ...dueOf.keys()])].map((key) => [
-      key,
-      { entered: byKind(enteredOf.get(key) ?? []), due: byKind(dueOf.get(key) ?? []) },
-    ]),
-  );
+  const rows = entered.map((row) => ({ ...row, cents: Number(row.cents) }));
+  return returningOf(rows, running, month, of);
 }

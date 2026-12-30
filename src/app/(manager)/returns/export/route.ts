@@ -1,5 +1,5 @@
 import { requireArea } from '@/lib/auth/access';
-import { enterDueCosts } from '@/lib/expenses/repeats';
+import { enterDueMoney } from '@/lib/money/due';
 import {
   buildReturnsCsv,
   loadReturnsOverview,
@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
   const session = await requireArea('MONEY');
-  await enterDueCosts({ organizationId: session.organizationId });
+  await enterDueMoney({ organizationId: session.organizationId });
   const url = new URL(request.url);
   const period = await resolveReturnsPeriod(
     session.organizationId,

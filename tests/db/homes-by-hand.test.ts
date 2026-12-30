@@ -217,7 +217,8 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('homes by hand (PostgreS
           const { buildings, bare } = await loadHomes(manager(organizationId), now, { client });
           return [buildings.map(({ name, homes }) => [name, homes.length]), bare];
         };
-        const nothing = { repairs: [], spentCents: 0, notes: [], noteCount: 0 };
+        const money = { otherIncomeCents: 0, spentCents: 0 };
+        const nothing = { repairs: [], ...money, notes: [], noteCount: 0 };
         const maple = { id: property.id, name: 'Maple Court', whole: true, ...nothing };
         expect(await seen()).toEqual([[], [maple]]);
         const homes = async () =>
@@ -606,6 +607,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('homes by hand (PostgreS
         };
         const its = { organizationId, propertyId: property.id };
         const cost = { ...its, category: 'REPAIRS', amount: '80' } as const;
+        const income = { ...its, category: 'LAUNDRY', amount: '80' } as const;
         const ended = { unitId, status: 'ENDED' } as const;
         const about: [string, () => Promise<unknown>][] = [
           ['2 leases', () => lease(ended).then(() => lease({ ...ended, status: 'TERMINATED' }))],
@@ -625,6 +627,17 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('homes by hand (PostgreS
             '1 repeating cost',
             () => client.repeatingCost.create({ data: { ...cost, everyMonths: 1, startsOn: now } }),
           ],
+          [
+            '1 income entry',
+            () => client.otherIncome.create({ data: { ...income, receivedOn: now } }),
+          ],
+          [
+            '1 repeating income entry',
+            () =>
+              client.repeatingIncome.create({
+                data: { ...income, everyMonths: 1, startsOn: now },
+              }),
+          ],
           ['1 loan', () => client.mortgage.create({ data: { ...its, monthlyPayment: '900' } })],
           [
             '1 owner payout',
@@ -639,24 +652,27 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('homes by hand (PostgreS
           kept.push(said);
           expect(await h.removal(building)).toEqual({ kept, gone: ['1 unit', '1 photo'] });
         }
-        // What was spent on one of them keeps that one as well.
+        // What was spent on one of them, or came in for it, keeps that one as well.
         expect((await h.removal(unit))!.kept).toEqual(kept.slice(0, about.length));
         await client.expense.create({ data: { ...cost, unitId, occurredOn: now } });
         await client.repeatingCost.create({
           data: { ...cost, unitId, everyMonths: 1, startsOn: now },
         });
-        expect((await h.removal(unit))!.kept.slice(about.length)).toEqual([
-          ...['1 cost', '1 repeating cost'],
-        ]);
-        kept.splice(about.length, 2, '2 costs', '2 repeating costs');
+        await client.otherIncome.create({ data: { ...income, unitId, receivedOn: now } });
+        await client.repeatingIncome.create({
+          data: { ...income, unitId, everyMonths: 1, startsOn: now },
+        });
+        const own = ['1 cost', '1 repeating cost', '1 income entry', '1 repeating income entry'];
+        expect((await h.removal(unit))!.kept.slice(about.length)).toEqual(own);
+        kept.splice(
+          ...([about.length, own.length, '2 costs', '2 repeating costs'] as const),
+          ...['2 income entries', '2 repeating income entries'],
+        );
         // What is broken in none of its homes counts with the others, and keeps no home.
         await h.repair(client, null);
         const [homes, both] = [kept, kept.map((one) => (one === '1 repair' ? '2 repairs' : one))];
         expect(await h.removal(building)).toMatchObject({ kept: both });
-        expect((await h.removal(unit))!.kept).toEqual([
-          ...homes.slice(0, about.length),
-          ...['1 cost', '1 repeating cost'],
-        ]);
+        expect((await h.removal(unit))!.kept).toEqual([...homes.slice(0, about.length), ...own]);
         for (const [place, gone] of [
           [unit, ['1 photo']],
           [building, ['1 unit', '1 photo']],

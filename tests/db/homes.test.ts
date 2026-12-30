@@ -513,6 +513,45 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('homes (PostgreSQL)', ()
       expect(await spent(manager(other.organizationId))).toMatchObject({ [theirs]: 0 });
     }));
 
+  it('has what came in besides the rent this year, in the same way', () =>
+    test(async ({ home, organizationId, client }) => {
+      const [first, second] = [await home(), await home()];
+      const { propertyId } = await client.unit.findUniqueOrThrow({ where: { id: first } });
+      const elm = await client.property.create({
+        data: {
+          ...{ organizationId, name: 'Elm House', type: 'SINGLE_UNIT' },
+          ...{ street: '18 Elm St', city: 'Austin', state: 'TX', postalCode: '78701' },
+        },
+      });
+      const house = await client.unit.create({
+        data: { organizationId, propertyId: elm.id, number: 'Main', isImplicit: true },
+      });
+      const earn = (amount: string, on: string, its: { propertyId: string; unitId?: string }) =>
+        client.otherIncome.create({
+          data: { ...its, organizationId, category: 'PARKING', amount, receivedOn: d(on) },
+        });
+      const at = { propertyId, unitId: first };
+      await earn('0.01', '2025-12-31', at);
+      await earn('0.10', '2026-01-01', at);
+      await earn('1.00', '2026-12-31', at);
+      await earn('9.00', '2027-01-01', at);
+      await earn('40.00', '2026-03-03', { propertyId });
+      await earn('7.00', '2026-03-03', { propertyId: elm.id });
+      const got = async (day = now) => {
+        const homes = await loadHomes(manager(organizationId), day, { client });
+        const all = [...homes.buildings, ...allHomes(homes)];
+        // Nothing of it is taken for a cost.
+        expect(all.map(({ spentCents }) => spentCents)).toEqual(all.map(() => 0));
+        return Object.fromEntries(all.map(({ id, otherIncomeCents }) => [id, otherIncomeCents]));
+      };
+      expect(await got()).toEqual({
+        ...{ [first]: 110, [second]: 0, [propertyId]: 4_110 },
+        ...{ [house.id]: 700, [elm.id]: 700 },
+      });
+      expect(await got(d('2026-11-30'))).toMatchObject({ [first]: 10, [propertyId]: 4_010 });
+      expect(await got(d('2027-01-01'))).toMatchObject({ [first]: 900, [propertyId]: 900 });
+    }));
+
   it('leaves out what was put away, and other people’s homes', () =>
     test(async ({ home, see, organizationId, client }) => {
       const [here, gone] = [await home(), await home()];

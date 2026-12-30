@@ -35,9 +35,9 @@ const metrics = computeScopedReturns({
 
 /** Nothing was entered, and it can be for the property or for its home. */
 const costs = {
-  mortgages: [], repeating: [],
+  mortgages: [],
   properties: [{ id: 'property-1', name: 'Maple Court', homes: [{ id: 'unit-1', name: 'Unit 4B' }] }],
-  expenses: { expenses: [], total: 0, page: 1, size: 10, long: false, category: null, search: '', asked: {}, from: '2025-11-01', before: null },
+  entries: { kind: 'cost' as const, entries: [], repeating: [], total: 0, page: 1, size: 10, long: false, category: null, search: '', asked: {}, from: '2025-11-01', before: null },
 };
 
 const property = {

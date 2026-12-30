@@ -32,6 +32,7 @@ const ofUnit = {
     select: {
       ...{ maintenanceRequests: true, applications: true, applicationInvitations: true },
       ...{ expenses: true, repeatingCosts: true, notes: true },
+      ...{ otherIncome: true, repeatingIncome: true },
     },
   },
 } as const satisfies Prisma.UnitSelect;
@@ -42,6 +43,7 @@ const ofProperty = {
   _count: {
     select: {
       ...{ expenses: true, repeatingCosts: true, mortgages: true, payouts: true },
+      ...{ otherIncome: true, repeatingIncome: true },
       // Those of its homes, and those of the building itself.
       ...{ maintenanceRequests: true, notes: true },
       roiAnalyses: true,
@@ -71,8 +73,8 @@ async function held(client: Client, organizationId: string, place: Place): Promi
   return { units, property };
 }
 
-const counted = (count: number, one: string) =>
-  count ? [`${count} ${one}${count === 1 ? '' : 's'}`] : [];
+const counted = (count: number, one: string, more = `${one}s`) =>
+  count ? [`${count} ${count === 1 ? one : more}`] : [];
 
 function removalOf({ units, property }: Held): Removal {
   const sum = (count: (unit: UnitRow) => number) =>
@@ -91,6 +93,12 @@ function removalOf({ units, property }: Held): Removal {
       ),
       ...counted((property ?? units[0])._count.expenses, 'cost'),
       ...counted((property ?? units[0])._count.repeatingCosts, 'repeating cost'),
+      ...counted((property ?? units[0])._count.otherIncome, 'income entry', 'income entries'),
+      ...counted(
+        (property ?? units[0])._count.repeatingIncome,
+        'repeating income entry',
+        'repeating income entries',
+      ),
       ...counted(property?._count.mortgages ?? 0, 'loan'),
       ...counted(property?._count.payouts ?? 0, 'owner payout'),
     ],

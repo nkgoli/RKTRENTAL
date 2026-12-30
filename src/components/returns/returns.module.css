@@ -172,6 +172,9 @@
 .expenseBar {
   background: var(--chart-2);
 }
+.incomeBar {
+  background: var(--chart-1);
+}
 .barNote {
   margin: 14px 0 0;
   color: var(--design-muted);

@@ -51,6 +51,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - The icon in the browser's tab is the one at the top of the app.
 - What stands in one row is equally tall: the search on Tenants, on Files, in the expenses and among the homes for a new lease, and the chosen period of Portfolio returns on a phone, were a little off.
 - A photo's buttons fit in one row on a computer. A bin removes the photo.
+- Going on to the next photo right after opening one no longer jumps back on a slow phone.
 - **Maintenance** is called **Repairs** on the manager's pages too, and a property's **Returns & ROI** tab is **Returns**.
 - The chart of the rent that came in has moved from Home to **Returns**, where it follows the dates and the property you choose.
 - Three kinds of costs have shorter names: **Repairs**, **Management** and **Other**.

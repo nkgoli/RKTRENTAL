@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -145,7 +145,10 @@ beforeEach(() => {
   URL.revokeObjectURL = vi.fn();
   for (const action of Object.values(actions)) action.mockResolvedValue({ saved: true });
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 describe('a move-in', () => {
   it('shows each room with its photos and notes, and what can be done', () => {
@@ -429,6 +432,32 @@ describe('photos on the full screen', () => {
     await pressButton('Next photo', dialog('Photos'));
     await waitFor(() => expect(place()).toBe('2 / 2'));
     expect(tools()).toEqual(['Move', 'Remove photo']);
+  });
+
+  it('go on from the one that was opened, however slow the screen is', async () => {
+    const frames = new Map<number, FrameRequestCallback>();
+    let count = 0;
+    vi.stubGlobal('requestAnimationFrame', (run: FrameRequestCallback) => {
+      frames.set((count += 1), run);
+      return count;
+    });
+    vi.stubGlobal('cancelAnimationFrame', (frame: number) => frames.delete(frame));
+    const draw = () => {
+      const all = [...frames.values()];
+      frames.clear();
+      act(() => all.forEach((run) => run(0)));
+    };
+    show({ report: report({ rooms: [room('Entry', [one, two, three])] }) });
+    await userEvent.click(screen.getByRole('link', { name: 'Entry, move-in, photo 2' }));
+    expect(place()).toBe('2 / 3');
+    await pressButton('Next photo', dialog('Photos'));
+    expect(place()).toBe('3 / 3');
+    draw();
+    expect(place()).toBe('3 / 3');
+    await pressButton('Close', dialog('Photos'));
+    await userEvent.click(screen.getByRole('link', { name: 'Entry, move-in, photo 1' }));
+    draw();
+    expect(place()).toBe('1 / 3');
   });
 });
 

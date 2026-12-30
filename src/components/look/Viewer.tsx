@@ -33,10 +33,19 @@ export function Viewer({
 }) {
   const viewer = useRef<HTMLDialogElement>(null);
   const strip = useRef<HTMLDivElement>(null);
+  const first = useRef(0);
   const [at, setAt] = useState(0);
   const [opened, setOpened] = useState(false);
+  const [begun, setBegun] = useState<string | null>(null);
   const count = photos.length;
-  if (start !== null && !opened) setOpened(true);
+  if (start !== begun) {
+    setBegun(start);
+    if (start !== null) {
+      const place = photos.findIndex(({ id }) => id === start);
+      setOpened(true);
+      setAt(Math.max(0, place));
+    }
+  }
 
   /** To a place in the strip, or to the photo with this id. */
   const go = (to: number | string, smooth: boolean) => {
@@ -59,15 +68,18 @@ export function Viewer({
   useEffect(() => {
     if (start === null) return viewer.current!.close();
     viewer.current!.showModal();
-    const frame = requestAnimationFrame(() => go(start, false));
-    return () => cancelAnimationFrame(frame);
+    first.current = requestAnimationFrame(() => go(start, false));
+    return () => cancelAnimationFrame(first.current);
   }, [start]);
   useEffect(() => {
     if (next && viewer.current!.open) go(next.id, false);
   }, [next]);
   const step = (by: 1 | -1) => {
     const place = at + by;
-    if (place >= 0 && place < count) go(place, true);
+    if (place < 0 || place >= count) return;
+    // Somebody can be faster than the first frame, which would take them back.
+    cancelAnimationFrame(first.current);
+    go(place, true);
   };
   const shown = photos.at(Math.min(at, count - 1));
 

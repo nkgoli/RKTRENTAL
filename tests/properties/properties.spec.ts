@@ -186,10 +186,12 @@ test('seeded Maple Court shows its units and the 4B lease', async ({ page }) => 
     /\/leases\//,
   );
   await expect(page.getByRole('heading', { name: '1 open repair' })).toBeVisible();
-  // A unit with leases and repairs stays on record.
+  // A unit with leases, repairs and costs of its own stays on record.
   await page.getByRole('button', { name: 'Delete unit' }).click();
   const kept = page.getByRole('dialog', { name: 'Unit 4B can’t be deleted' });
-  await expect(kept).toContainText(/It still has 1 lease and \d+ repairs?\. Archive it/);
+  await expect(kept).toContainText(
+    /It still has 1 lease, \d+ repairs?, and \d+ costs?\. Archive it/,
+  );
   await kept.getByRole('button', { name: 'Cancel' }).click();
 });
 

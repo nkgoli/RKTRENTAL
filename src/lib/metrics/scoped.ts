@@ -1,7 +1,12 @@
 import { isOperating, type ExpenseCategoryValue } from '@/lib/expenses/core';
 import type { IncomeCategoryValue } from '@/lib/income/core';
 import type { Cents } from '@/lib/ledger/core';
-import { computeReturns, type Purchase, type ReturnsMetrics } from '@/lib/returns/core';
+import {
+  computeReturns,
+  type Purchase,
+  type ReturnsInput,
+  type ReturnsMetrics,
+} from '@/lib/returns/core';
 import {
   bucketLabel,
   bucketSeries,
@@ -60,19 +65,20 @@ export type ScopedExpenseInput = Entered & { occurredOn: Date };
 export type ScopedIncomeInput = Entered & { receivedOn: Date };
 
 export type ScopedReturnsInput = {
-  property: Purchase & {
-    /** What was paid on its loans, by month (YYYY-MM). */
-    loans: ByMonth | undefined;
-    /** The month of its first rent, other income or cost. */
-    first: string | undefined;
-    /**
-     * Where that is less than a year ago: what is known of the next months, every cost and all the
-     * other income. The homes have for themselves what is for one of them alone.
-     */
-    ahead?: Ahead;
-    costs?: Costs;
-    otherIncome?: OtherIncome;
-  };
+  property: Purchase &
+    Pick<ReturnsInput, 'valueCents' | 'yearlyGainCents'> & {
+      /** What was paid on its loans, by month (YYYY-MM). */
+      loans: ByMonth | undefined;
+      /** The month of its first rent, other income or cost. */
+      first: string | undefined;
+      /**
+       * Where that is less than a year ago: what is known of the next months, every cost and all the
+       * other income. The homes have for themselves what is for one of them alone.
+       */
+      ahead?: Ahead;
+      costs?: Costs;
+      otherIncome?: OtherIncome;
+    };
   units: ScopedUnitInput[];
   payments: ScopedPaymentInput[];
   otherIncome?: ScopedIncomeInput[];
@@ -240,6 +246,8 @@ export function computeScopedReturns(input: ScopedReturnsInput): ScopedReturns {
       improvementsCents: spent(own, false) + shareOf(spent(shared, false)),
       debtServiceCents: shareOf(debtServiceCents),
       purchasePriceCents: share(input.property.purchasePriceCents),
+      valueCents: share(input.property.valueCents),
+      yearlyGainCents: share(input.property.yearlyGainCents),
       downPaymentCents: share(input.property.downPaymentCents),
       loanAmountCents: share(input.property.loanAmountCents),
       mortgaged: input.property.mortgaged,

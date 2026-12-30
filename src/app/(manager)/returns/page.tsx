@@ -20,6 +20,7 @@ import { loadPropertyWorkspaceReturns } from '@/lib/metrics';
 import { IncomeExpenseChart } from '@/components/returns/IncomeExpenseChart';
 import { mortgageViews } from '@/lib/mortgages/view';
 import { Mortgages } from '@/components/returns/Mortgages';
+import { Values } from '@/components/returns/Values';
 import styles from '@/components/returns/returns.module.css';
 import { loadCollectionSeries } from '@/lib/returns/collected';
 import {
@@ -30,6 +31,7 @@ import {
   rateNote,
   resolveReturnsPeriod,
 } from '@/lib/returns';
+import { lastDayOf } from '@/lib/worth/core';
 import { RangePicker, YearOverYear } from '@/components/returns/RangePicker';
 
 export const dynamic = 'force-dynamic';
@@ -41,6 +43,12 @@ const COLLECTED_MONTHS = 60;
 const formatUsd = (cents: number) => formatDollars(Math.round(cents) / 100);
 const unitsLine = ({ units, occupied }: { units: number; occupied: number }) =>
   `${units} ${units === 1 ? 'unit' : 'units'} · ${occupied} occupied`;
+/** What the ROI adds, by whether that had to be assumed. */
+const APPRECIATION = {
+  none: 'the yearly gain in value',
+  some: 'the yearly gain in value, or 3% where it isn’t known',
+  all: '3% yearly appreciation',
+};
 
 type SearchParams = Promise<{
   period?: string;
@@ -52,8 +60,9 @@ type SearchParams = Promise<{
   category?: string;
   q?: string;
   page?: string;
-  /** Opens the form for a new entry of the list, or a new mortgage. */
+  /** Opens the form for a new entry of the list, a new value or a new mortgage. */
   add?: string;
+  value?: string;
   mortgage?: string;
 }>;
 
@@ -97,7 +106,9 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Sear
   const kept = { ...range, ...scopeParams };
   const exportHref = `/returns/export?${new URLSearchParams(kept)}`;
   const mortgageHref = `/returns?${new URLSearchParams({ ...kept, mortgage: 'new' })}#mortgages`;
+  const valueHref = `/returns?${new URLSearchParams({ ...kept, value: 'new' })}#values`;
   const metrics = scope?.metrics;
+  const appreciation = APPRECIATION[metrics?.assumed ?? 'none'];
   const occupancy =
     (scope?.units ?? 0) > 0 ? Math.round(((scope?.occupied ?? 0) / (scope?.units ?? 1)) * 100) : 0;
   const maxNoi = Math.max(1, ...shownProperties.map((p) => Math.abs(p.metrics.noiCents)));
@@ -212,9 +223,11 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Sear
             label="Cap rate"
             value={formatRate(metrics.capRate, metrics)}
             note={
-              metrics.purchasePriceCents === null
-                ? 'Add property value to calculate'
-                : rateNote(metrics)
+              metrics.valueCents === null ? (
+                <a href={valueHref}>Add property value</a>
+              ) : (
+                rateNote(metrics)
+              )
             }
           />
           <KpiCard
@@ -223,7 +236,7 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Sear
             note={
               metrics.cashInvestedCents
                 ? `On ${formatUsd(metrics.cashInvestedCents)} invested${metrics.cashOnCash === null || metrics.rateMonths === 12 ? '' : ' · per year'}`
-                : metrics.purchasePriceCents
+                : shownProperties.some(({ worth }) => worth.purchase.purchasePriceCents)
                   ? 'Add loan amount to calculate'
                   : undefined
             }
@@ -326,7 +339,7 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Sear
                 <th scope="col" className="num">
                   Cash-on-cash
                 </th>
-                <th scope="col" className="num" title="Estimate: includes 3% yearly appreciation">
+                <th scope="col" className="num" title={`Includes ${appreciation}`}>
                   ROI
                 </th>
                 <th scope="col" className="num" title="Scheduled rent divided by property value">
@@ -412,7 +425,7 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Sear
           </table>
         </div>
         <p className={styles.footnote}>
-          Rates are per year. ROI adds 3% yearly appreciation, and yield uses scheduled rent.
+          Rates are per year. ROI adds {appreciation}, and yield uses scheduled rent.
           {shownProperties.some(({ metrics: { estimated } }) => estimated === 'all') &&
             ' ≈ Estimated, with less than a year of records.'}
         </p>
@@ -427,6 +440,21 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Sear
           path="/returns"
           params={kept}
           adding={params.add !== undefined}
+        />
+      )}
+
+      {shownProperties.length > 0 && (
+        <Values
+          key={`${propertyId} ${params.value}`}
+          properties={shownProperties.map(({ propertyId, propertyName, worth }) => ({
+            id: propertyId,
+            name: propertyName,
+            worth,
+          }))}
+          total={overview.portfolio?.worth.standing}
+          loans={mortgages}
+          until={lastDayOf(period, now)}
+          adding={params.value === 'new'}
         />
       )}
 

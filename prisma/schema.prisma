@@ -297,6 +297,7 @@ model Organization {
   otherIncome         OtherIncome[]
   repeatingIncome     RepeatingIncome[]
   mortgages           Mortgage[]
+  propertyValues      PropertyValue[]
   listings            Listing[]
   conditionReports    ConditionReport[]
   depositReturns      DepositReturn[]
@@ -398,6 +399,7 @@ model Property {
   otherIncome            OtherIncome[]
   repeatingIncome        RepeatingIncome[]
   mortgages              Mortgage[]
+  values                 PropertyValue[]
   houseRules             HouseRule[]
   notes                  Note[]
 
@@ -1618,6 +1620,24 @@ model Mortgage {
   interest       LoanInterest[]
 
   @@unique([id, organizationId])
+  @@index([organizationId, propertyId])
+}
+
+/// What a property was worth on a day, as somebody entered it: from an appraisal, or a guess of their own.
+model PropertyValue {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  propertyId     String
+  property       Property     @relation(fields: [propertyId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  amount         Decimal      @db.Decimal(12, 2)
+  valuedOn       DateTime     @db.Date
+  /// Who or what says so.
+  source         String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([propertyId, valuedOn])
   @@index([organizationId, propertyId])
 }
 

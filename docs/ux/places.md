@@ -150,9 +150,9 @@ Labels (`Badge`) follow them: `success` is green, `info` blue, `danger` red, `wa
   it is more. An estimate has a "≈" (`formatRate`). ROI analysis only uses what is recorded.
   `tests/db/yearly-return.test.ts` compares the pages.
 - `/money?when=2026-11` opens a month, `?when=2025` a year, `?property=<id>` a property, and
-  `?add=cost`, `?add=income` or `?add=loan` a form. The single costs of a kind are loaded when it is
-  opened, 30 at most; the rest is on `/returns`.
-- A cost or a loan is entered with the same fields, checks and actions as on `/returns`
+  `?add=cost`, `?add=income`, `?add=loan` or `?add=value` a form. The single costs of a kind are loaded
+  when it is opened, 30 at most; the rest is on `/returns`.
+- A cost, a loan or a value is entered with the same fields, checks and actions as on `/returns`
   (`components/returns/fields.tsx`, `useEntry`).
 - A cost is for all of a property, or for one of its homes (`Expense.unitId`, `RepeatingCost.unitId`,
   checked by `entryPlace` in `src/lib/properties/places.ts`). For a house it is always the property. The
@@ -179,6 +179,15 @@ Labels (`Badge`) follow them: `success` is green, `info` blue, `danger` red, `wa
   fails, the form stays open and tries only those again.
 - An improvement (`isOperating` in `src/lib/expenses/core.ts`) is spent money, here and in every cash
   flow. It is no operating cost: NOI, the rates and an estimate leave it out.
+- What a property is worth is a `PropertyValue`: an amount for a day, one a day at most. All rules are in
+  `src/lib/worth/core.ts`, for Money and `/returns` alike. The last amount counts, up to the end of the
+  period that is shown; before the first one it is the purchase price. Nothing is worked out for the days
+  in between. The gain of a year (`yearlyGain`) comes from two amounts at least twelve months apart.
+  Without two of them the ROI adds 3% (`assumed`).
+- What is still owed on a loan follows from its amount, rate and payments (`owedOn` in
+  `src/lib/mortgages/core.ts`). It isn't known without an amount, and then there is no equity either, of
+  the property or of all together (`standingTogether`). Until a loan is entered, what was borrowed to buy
+  the property counts.
 
 ### Taxes
 

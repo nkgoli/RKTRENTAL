@@ -22,6 +22,9 @@ import { removeIncome, saveIncome } from '@/lib/income/service';
 import { startOfUtcDay } from '@/lib/ledger/core';
 import { parseMortgageInput, type MortgageProblems } from '@/lib/mortgages/core';
 import { MortgageError, removeMortgage, saveMortgage } from '@/lib/mortgages/service';
+import { todayIn } from '@/lib/reader-day';
+import { parseValueInput, ValueError, type ValueProblems } from '@/lib/worth/core';
+import { removeValue, saveValue } from '@/lib/worth/service';
 
 /** Adds an expense, or saves what changed about one. */
 export async function saveExpenseAction(
@@ -139,4 +142,31 @@ export async function saveMortgageAction(
 export async function removeMortgageAction(mortgageId: string): Promise<void> {
   const { organizationId } = await requireArea('MONEY');
   await removeMortgage(organizationId, String(mortgageId));
+}
+
+/** Enters what a property is worth, or saves what changed about a value. */
+export async function saveValueAction(
+  valueId: string | null,
+  data: FormData,
+): Promise<{ saved: true } | { problems: ValueProblems; message?: string }> {
+  const { organizationId, zone } = await requireArea('MONEY');
+  const propertyId = String(data.get('propertyId') ?? '');
+  const parsed = parseValueInput(data, todayIn(zone));
+  const nowhere = propertyId ? {} : { propertyId: 'Choose a property.' };
+  if (!parsed.ok || nowhere.propertyId)
+    return { problems: { ...nowhere, ...(parsed.ok ? {} : parsed.problems) } };
+  try {
+    const id = valueId === null ? null : String(valueId);
+    await saveValue(organizationId, id, propertyId, parsed.data);
+    return { saved: true };
+  } catch (error) {
+    if (error instanceof ValueError)
+      return { problems: error.problems, message: error.message || undefined };
+    throw error;
+  }
+}
+
+export async function removeValueAction(valueId: string): Promise<void> {
+  const { organizationId } = await requireArea('MONEY');
+  await removeValue(organizationId, String(valueId));
 }

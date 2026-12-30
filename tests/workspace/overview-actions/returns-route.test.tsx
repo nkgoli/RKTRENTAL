@@ -58,6 +58,11 @@ const period = resolvePeriod('CUSTOM', new Date('2026-10-21T00:00:00Z'), {
   from: '2026-01',
   to: '2026-06',
 });
+const worth = {
+  values: [],
+  purchase: { purchasePriceCents: 30000000, downPaymentCents: 6000000 },
+  standing: { valueCents: 30000000, owedCents: 24000000, equityCents: 6000000 },
+};
 const base = {
   property: {
     purchasePriceCents: 30000000,
@@ -132,6 +137,7 @@ beforeEach(() => {
     },
   ]);
   mocks.returns.mockResolvedValue({
+    worth,
     property: computeScopedReturns(base),
     units: [computeScopedReturns({ ...base, unitId: 'u1' })],
   });
@@ -146,6 +152,9 @@ describe('scoped report and analysis access', () => {
       }),
     );
     expect(html).toContain('Income statement');
+    // On the last day of June, not today.
+    expect(html).toContain('<h3>Value</h3><span class="muted">Jun 30, 2026</span>');
+    expect(html).toContain('<dt>Value</dt><dd>$300,000</dd><dt>Loans</dt><dd>$240,000</dd>');
     expect(html).toContain('Compare with projections');
     expect(html).toContain(
       '/roi-analysis?property=p1&amp;view=actual&amp;period=CUSTOM&amp;from=2026-01&amp;to=2026-06',
@@ -172,7 +181,8 @@ describe('scoped report and analysis access', () => {
     );
     expect(html).toContain('Costs and income of the whole building are shared by rent.');
     expect(html).toContain('Projections cover the whole property.');
-    // A loan is on the whole property. What was spent can be for this home alone.
+    // A value and a loan are of the whole property. What was spent can be for this home alone.
+    expect(html).not.toContain('<h3>Value</h3>');
     expect(html).not.toContain('Lone Oak Bank');
     expect(html).toContain('Lone Star Roofing');
     const of = { propertyId: 'p1', unitId: 'u1' };
@@ -250,6 +260,7 @@ describe('scoped report and analysis access', () => {
         otherIncome: otherIncome.map((one) => ({ ...income, ...one })),
       };
       mocks.returns.mockResolvedValue({
+        worth,
         property: computeScopedReturns(input),
         units: [computeScopedReturns({ ...input, unitId: 'u1' })],
       });
@@ -318,6 +329,7 @@ describe('scoped report and analysis access', () => {
     ) => {
       const input = { ...base, units, expenses: expenses.map((one) => ({ ...expense, ...one })) };
       mocks.returns.mockResolvedValue({
+        worth,
         property: computeScopedReturns(input),
         units: [computeScopedReturns({ ...input, unitId: 'u1' })],
       });

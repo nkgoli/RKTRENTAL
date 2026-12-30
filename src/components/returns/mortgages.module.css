@@ -11,18 +11,26 @@
   font-size: 13px;
 }
 .list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   container-type: inline-size;
   margin: -8px 0 -10px;
   padding: 0;
   list-style: none;
 }
+/* The amounts stand in one column, also where a row has nothing to change. */
 .list li {
   display: grid;
-  grid-template: 'loan amount edit' / minmax(0, 1fr) auto auto;
+  grid-column: 1 / -1;
+  grid-template-areas: 'loan amount edit';
+  grid-template-columns: subgrid;
   align-items: center;
-  gap: 4px 14px;
+  gap: 4px 0;
   padding: 10px 0;
   font-size: 14px;
+}
+.list li > :not(:first-child, :empty) {
+  margin-left: 14px;
 }
 .list li > :first-child {
   grid-area: loan;
@@ -46,6 +54,7 @@
   grid-area: amount;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+  text-align: right;
   white-space: nowrap;
 }
 .amount small {
@@ -60,5 +69,9 @@
 @container (max-width: 420px) {
   .list li {
     grid-template: 'loan edit' 'amount edit' / minmax(0, 1fr) auto;
+  }
+  .list li > .amount {
+    margin-left: 0;
+    text-align: left;
   }
 }

@@ -89,6 +89,24 @@ describe('the mortgages of a portfolio', () => {
     expect(screen.getByText('$4,300.50 a month')).toBeTruthy();
   });
 
+  it('say what is still owed, where enough is known to tell', () => {
+    const known = { amountCents: 100_000_00, rate: 0, monthlyCents: 100_000 };
+    show([
+      // Ten payments since March.
+      loan({ ...known, firstPaymentOn: d('2026-03-01') }),
+      loan({ ...known, id: 'm2', firstPaymentOn: d('2027-02-01'), lender: null }),
+      loan({ ...known, id: 'm3', firstPaymentOn: d('2016-03-01'), lender: null }),
+      loan({ ...known, id: 'm4', firstPaymentOn: d('2026-03-01'), lender: null, rate: null }),
+    ]);
+    expect(rows()).toEqual([
+      'Maple CourtLone Oak Bank · Since Mar 2026 · $90,000 owed$1,000.00 a monthEdit',
+      // It hasn't begun, and one is paid back.
+      'Maple CourtSince Feb 2027 · $100,000 owed$1,000.00 a monthEdit',
+      'Maple CourtSince Mar 2016$1,000.00 a monthEdit',
+      'Maple CourtSince Mar 2026$1,000.00 a monthEdit',
+    ]);
+  });
+
   it('of one property go by their lender', () => {
     show([loan(), loan({ id: 'm2', lender: null })], [maple]);
     expect(screen.getByRole('heading', { name: 'Mortgage' })).toBeTruthy();

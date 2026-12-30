@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Button, Card } from '@/components/ui';
 import { formatMoney } from '@/lib/ledger/statement';
+import { signed } from '@/lib/money/look';
 import type { MortgageView } from '@/lib/mortgages/view';
 import type { EntryProperty } from '@/lib/properties/places';
 import { MortgageDialog } from './MortgageDialog';
@@ -40,7 +41,12 @@ export function Mortgages({
         <ul className={styles.list}>
           {mortgages.map((mortgage) => {
             const name = several ? mortgage.propertyName : (mortgage.lender ?? 'Mortgage');
-            const details = [several && mortgage.lender, mortgage.term].filter(Boolean);
+            const { owedCents } = mortgage;
+            const details = [
+              several && mortgage.lender,
+              mortgage.term,
+              owedCents && `${signed(owedCents)} owed`,
+            ].filter(Boolean);
             return (
               <li key={mortgage.id} data-over={!mortgage.running || undefined}>
                 <span>

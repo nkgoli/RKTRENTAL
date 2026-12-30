@@ -18,6 +18,7 @@ import {
   listActiveLeases,
 } from '@/lib/returns/queries';
 import { byKind, byMonth, isNew } from '@/lib/returns/year';
+import { listValues } from '@/lib/worth/service';
 import { firstOf, type Books, type Money } from './books';
 import { enterDueMoney } from './due';
 
@@ -37,6 +38,7 @@ export async function loadMoney(
     repeating,
     repeatingIncome,
     mortgages,
+    values,
     leases,
   ] = await Promise.all([
     client.property.findMany({
@@ -61,6 +63,7 @@ export async function loadMoney(
     listRepeating(organizationId, {}, client),
     listRepeatingIncome(organizationId, {}, client),
     listMortgages(organizationId, undefined, client),
+    listValues(organizationId, undefined, client),
     listActiveLeases(client, organizationId),
   ]);
   const month = monthKey(now);
@@ -74,6 +77,7 @@ export async function loadMoney(
   const costsOf = Map.groupBy(costs, ({ propertyId }) => propertyId);
   const leasesOf = Map.groupBy(leases, ({ unit }) => unit.propertyId);
   const mortgagesOf = Map.groupBy(mortgages, ({ propertyId }) => propertyId);
+  const valuesOf = Map.groupBy(values, ({ propertyId }) => propertyId);
   const books = properties.map((property): Books => {
     const { id, name } = property;
     const book: Books = {
@@ -85,6 +89,7 @@ export async function loadMoney(
       costs: byKind(costsOf.get(id) ?? []),
       loans: loans.get(id) ?? {},
       purchase: { ...purchaseOf(property), mortgaged: loans.has(id) },
+      values: valuesOf.get(id) ?? [],
     };
     if (isNew(firstOf(book), month))
       book.ahead = aheadOf(property, leasesOf.get(id) ?? [], mortgagesOf.get(id) ?? [], month, {

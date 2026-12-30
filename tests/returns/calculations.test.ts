@@ -17,6 +17,7 @@ import {
   recordedIn,
   resolvePeriod,
 } from '../../src/lib/returns';
+import { standingOf } from '../../src/lib/worth/core';
 
 const d = (value: string) => new Date(`${value}T00:00:00.000Z`);
 
@@ -205,6 +206,68 @@ describe('computeReturns', () => {
     expect(portfolioReturns(others)).toMatchObject({ capRate: null, cashOnCash: null, rateMonths: 0 });
   });
 
+  it('goes by what a property is worth, and by what it gained', () => {
+    const bought = {
+      incomeCents: 3000000,
+      expensesCents: 600000,
+      purchasePriceCents: 30000000,
+      downPaymentCents: 6000000,
+      scheduledRentCents: 3200000,
+    };
+    const paid = computeReturns(bought);
+    expect(paid).toMatchObject({ valueCents: 30000000, assumed: 'all', appreciationCents: 900000 });
+    const worth = computeReturns({ ...bought, valueCents: 40000000 });
+    expect(worth.valueCents).toBe(40000000);
+    expect(worth.capRate).toBeCloseTo(0.06, 8);
+    expect(worth.yieldRate).toBeCloseTo(0.08, 8);
+    // What went in stays what it was.
+    expect(worth.cashOnCash).toBe(paid.cashOnCash);
+    // 3% of what it is worth, as long as nobody knows better.
+    expect(worth).toMatchObject({ assumed: 'all', appreciationCents: 1200000 });
+    const gained = computeReturns({ ...bought, valueCents: 40000000, yearlyGainCents: 2500000 });
+    expect(gained).toMatchObject({ assumed: 'none', appreciationCents: 2500000 });
+    expect(gained.roi).toBeCloseTo((2400000 + 2500000) / 6000000, 8);
+    // For half a year it is half of that, and the rate stays one of a year.
+    const half = computeReturns({
+      ...bought,
+      incomeCents: 1500000,
+      expensesCents: 300000,
+      periodMonths: 6,
+      yearlyGainCents: 2500000,
+    });
+    expect(half.appreciationCents).toBe(1250000);
+    expect(half.roi).toBeCloseTo(gained.roi!, 8);
+    // It can have lost some.
+    expect(computeReturns({ ...bought, yearlyGainCents: -3000000 }).roi).toBeCloseTo(-0.1, 8);
+    // Without anything that went in there is no return that it could be a part of.
+    const unknown = { purchasePriceCents: null, downPaymentCents: null };
+    expect(computeReturns({ ...bought, ...unknown })).toMatchObject({
+      ...{ valueCents: null, roi: null, assumed: 'none' },
+    });
+  });
+
+  it('adds up a portfolio by what its properties are worth', () => {
+    const one = (valueCents: number, yearlyGainCents: number | null) =>
+      computeReturns({
+        ...{ incomeCents: 2000000, expensesCents: 0 },
+        ...{ purchasePriceCents: 10000000, valueCents, yearlyGainCents },
+      });
+    const known = one(20000000, 1000000);
+    const assumed = one(60000000, null);
+    expect(known.capRate).toBeCloseTo(0.1, 8);
+    expect(assumed.capRate).toBeCloseTo(2000000 / 60000000, 8);
+    const both = portfolioReturns([known, assumed]);
+    expect(both.valueCents).toBe(80000000);
+    expect(both.capRate).toBeCloseTo(4000000 / 80000000, 8);
+    expect(both).toMatchObject({ assumed: 'some', appreciationCents: 1000000 + 1800000 });
+    expect(portfolioReturns([known, known]).assumed).toBe('none');
+    expect(portfolioReturns([assumed, assumed]).assumed).toBe('all');
+    // One without any return says nothing about it.
+    const nothing = computeReturns({ incomeCents: 0, expensesCents: 0 });
+    expect(portfolioReturns([assumed, nothing]).assumed).toBe('all');
+    expect(portfolioReturns([nothing]).assumed).toBe('none');
+  });
+
   it('handles a property with no price and no financing', () => {
     const metrics = computeReturns({ incomeCents: 100000, expensesCents: 40000 });
     expect(metrics.noiCents).toBe(60000);
@@ -223,7 +286,7 @@ describe('computeReturns', () => {
       debtServiceCents: 50000,
       purchasePriceCents: 1000000,
       downPaymentCents: 200000,
-      appreciationCents: 0,
+      yearlyGainCents: 0,
     });
     expect(metrics.cashFlowCents).toBe(-40000);
     expect(metrics.cashOnCash).toBeCloseTo(-0.2);
@@ -264,30 +327,50 @@ describe('periods', () => {
 
 describe('CSV export', () => {
   it('writes a header, property rows and a portfolio row', () => {
-    const metrics = computeReturns({
+    const bought = {
       incomeCents: 100000,
       expensesCents: 40000,
       purchasePriceCents: 1000000,
       downPaymentCents: 200000,
       scheduledRentCents: 120000,
-      appreciationCents: 0,
-    });
+    };
+    const metrics = computeReturns({ ...bought, yearlyGainCents: 0 });
+    const assumed = computeReturns(bought);
+    const worth = { standing: standingOf(1250000, 780050) };
     const csv = buildReturnsCsv(
-      [{ propertyName: 'Maple Court', metrics }],
-      { propertyName: 'Portfolio', metrics },
+      [
+        { propertyName: 'Maple Court', metrics, worth },
+        // Nobody knows what is owed on it.
+        {
+          ...{ propertyName: 'Elm Street', metrics: assumed },
+          worth: { standing: standingOf(null, null) },
+        },
+      ],
+      { propertyName: 'Portfolio', metrics: portfolioReturns([metrics, assumed]), worth },
       '12M · Nov 2025 – Oct 2026',
     );
     const lines = csv.trim().split('\n');
-    expect(lines).toHaveLength(3);
+    expect(lines).toHaveLength(4);
     expect(lines[0]).toContain('Cap rate (per year)');
     expect(lines[1]).toContain('Maple Court');
     expect(lines[1]).toContain('1000.00');
-    expect(lines[2]).toContain('Portfolio');
+    expect(lines[3]).toContain('Portfolio');
+    const ends = lines.map((line) => line.split(',').slice(-4));
+    expect(ends[0]).toEqual([
+      'Appreciation assumed (3% per year)',
+      'Property value',
+      'Owed on loans',
+      'Equity',
+    ]);
+    expect(ends[1]).toEqual(['No', '12500.00', '7800.50', '4699.50']);
+    expect(ends[2]).toEqual(['Yes', '', '', '']);
+    expect(ends[3]).toEqual(['Partly', '12500.00', '7800.50', '4699.50']);
   });
 
   it('quotes names containing commas', () => {
     const metrics = computeReturns({ incomeCents: 0, expensesCents: 0 });
-    const csv = buildReturnsCsv([{ propertyName: 'Elm, Street', metrics }], null, '12M');
+    const worth = { standing: standingOf(null, 0) };
+    const csv = buildReturnsCsv([{ propertyName: 'Elm, Street', metrics, worth }], null, '12M');
     expect(csv).toContain('"Elm, Street"');
   });
 });

@@ -8,6 +8,7 @@ import { form, keepsLandlordsApart, suite } from './suite';
 const expense = { category: 'UTILITIES', amount: '80', vendor: 'Plain Power' };
 const income = { category: 'LAUNDRY', amount: '80', payer: 'Plain Laundry' };
 const loan = { monthlyPayment: '900', lender: 'Plain Bank' };
+const worth = { amount: '700,000', valuedOn: '2026-01-15', source: 'Plain guess' };
 const payout = { amount: '100', kept: '10', paidWith: 'CASH' };
 const storage = { name: 'Storage', amount: '25', from: 'start', key: 'e'.repeat(24) };
 // Whoever switches online payments off needs a server that knows Stripe. Nothing here asks it anything.
@@ -297,6 +298,11 @@ keepsLandlordsApart([
       },
     ],
     removeMortgageAction: { send: (of) => [of.mortgage] },
+    saveValueAction: [
+      { send: (of) => [null, form({ ...worth, propertyId: of.property.house })] },
+      { send: (of) => [of.value, form({ ...worth, propertyId: of.property.court })] },
+    ],
+    removeValueAction: { send: (of) => [of.value] },
   }),
   suite('taxes', () => import('@/app/(manager)/taxes/actions'), ['books'], {
     loadTaxesAction: { send: () => [] },

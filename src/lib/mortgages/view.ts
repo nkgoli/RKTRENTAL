@@ -1,4 +1,4 @@
-import { isRunning } from '@/lib/mortgages/core';
+import { isRunning, owedOn } from '@/lib/mortgages/core';
 import type { MortgageRow } from '@/lib/mortgages/service';
 import { formatMonth } from '@/lib/properties/format';
 
@@ -15,6 +15,8 @@ export type MortgageView = {
   amountCents: number | null;
   /** A year, in percent. */
   rate: number | null;
+  /** What is still to be paid back. Null when not enough is known. */
+  owedCents: number | null;
   /** "Since Mar 2022", "Mar 2019 – Feb 2024" */
   term: string;
   running: boolean;
@@ -41,6 +43,7 @@ export function mortgageViews(
         propertyName: name,
         firstPaymentOn: day(mortgage.firstPaymentOn),
         lastPaymentOn: day(mortgage.lastPaymentOn),
+        owedCents: owedOn(mortgage, now),
         term: termOf(mortgage),
         running: isRunning(mortgage, now),
       })),

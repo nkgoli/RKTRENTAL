@@ -2,7 +2,6 @@
 
 import { useEffect, useState, type CSSProperties } from 'react';
 import { loadCostsAction, loadIncomeAction } from '@/app/(manager)/money/actions';
-import { mayOpen } from '@/lib/auth/areas';
 import type { EntryKind } from '@/lib/expenses/entry';
 import { INTERVAL_RATES } from '@/lib/expenses/repeating';
 import type { ExpenseView } from '@/lib/expenses/view';
@@ -27,7 +26,7 @@ import type { Entries } from '@/lib/money/entries';
 import { percent, returnSpan, signed, spanBrief } from '@/lib/money/look';
 import type { MortgageView } from '@/lib/mortgages/view';
 import { unitName } from '@/lib/properties/format';
-import { cashInvestedCents } from '@/lib/returns/core';
+import type { ValueRow } from '@/lib/worth/service';
 import look from '../look/look.module.css';
 import { Door, Panel } from '../look/Panel';
 import {
@@ -39,17 +38,18 @@ import {
   type RepeatingEntry,
 } from '../returns/kinds';
 import { Icon } from '../shell/Icons';
-import { useMember } from '../shell/member';
 import { cx } from '../ui/cx';
-import { CostForm, IncomeForm, LoanForm, RepeatingForm, type Entered } from './forms';
+import { CostForm, IncomeForm, LoanForm, RepeatingForm, ValueForm, type Entered } from './forms';
 import styles from './money.module.css';
+import { Value } from './Value';
 
 /** What is being written down or put right. */
 export type MoneyForm =
   | { kind: 'cost'; entry?: ExpenseView }
   | { kind: 'income'; entry?: IncomeView }
   | { kind: 'repeating'; entry: RepeatingEntry }
-  | { kind: 'loan'; entry?: MortgageView };
+  | { kind: 'loan'; entry?: MortgageView }
+  | { kind: 'value'; entry?: ValueRow };
 
 /** The money of one property, or of all of them, beside the table. */
 export function MoneyPanel({
@@ -133,8 +133,9 @@ export function MoneyPanel({
       {form?.kind === 'income' && <IncomeForm key={step} {...entering} entry={form.entry} />}
       {form?.kind === 'repeating' && <RepeatingForm key={step} {...entry} entry={form.entry} />}
       {form?.kind === 'loan' && <LoanForm key={step} loan={form.entry} {...entry} />}
+      {form?.kind === 'value' && <ValueForm key={step} value={form.entry} {...entry} />}
       <EachMonth books={books} money={money} span={span} see={see} />
-      <Price books={books} one={one} />
+      <Value books={books} one={one} loans={loans} setForm={setForm} />
       <Return books={books} money={money} span={span} />
       <Kinds
         kind="income"
@@ -189,7 +190,14 @@ export function MoneyPanel({
         {loans.length > 0 && (
           <ul className={styles.entries}>
             {loans.map((loan) => {
-              const about = [!one && loan.lender, loan.term].filter(Boolean).join(' · ');
+              const { owedCents } = loan;
+              const about = [
+                !one && loan.lender,
+                loan.term,
+                owedCents && `${signed(owedCents)} owed`,
+              ]
+                .filter(Boolean)
+                .join(' · ');
               return (
                 <li key={loan.id}>
                   <button type="button" onClick={() => setForm({ kind: 'loan', entry: loan })}>
@@ -282,61 +290,6 @@ function EachMonth({
   );
 }
 
-/** What was paid for it, and how much of that was borrowed. */
-function Price({ books, one }: { books: Books[]; one?: Books }) {
-  const who = useMember();
-  // Where it is changed, by those who can.
-  const at = one && `/properties/${one.id}/edit`;
-  const editHref = at && mayOpen(who, at) ? at : null;
-  const known = books.filter(({ purchase }) => purchase.purchasePriceCents);
-  if (!known.length)
-    return editHref ? (
-      <section className={look.sec}>
-        <div className={look.head}>
-          <h2>Purchase price</h2>
-          <a className={look.text} href={editHref}>
-            Add
-          </a>
-        </div>
-      </section>
-    ) : null;
-  const price = known.reduce((sum, { purchase }) => sum + purchase.purchasePriceCents!, 0);
-  const own = known.reduce<number | null>((sum, { purchase }) => {
-    const paid = cashInvestedCents(purchase);
-    return sum === null || paid === null ? null : sum + paid;
-  }, 0);
-  return (
-    <section className={look.sec}>
-      <div className={look.head}>
-        <h2>Purchase price</h2>
-        {editHref ? (
-          <a className={look.text} href={editHref}>
-            {signed(price)}
-          </a>
-        ) : (
-          <b className={look.num}>{signed(price)}</b>
-        )}
-      </div>
-      {known.length < books.length && (
-        <p className={cx(look.mute, look.small, styles.part)}>
-          {known.length} of {books.length} properties
-        </p>
-      )}
-      {own !== null && own < price && (
-        <>
-          <div className={cx(look.track, styles.own)}>
-            <i style={{ width: `${(own / price) * 100}%` }} />
-          </div>
-          <div className={cx(look.head, look.mute, look.small)}>
-            <span>Yours {signed(own)}</span>
-            <span>Loan {signed(price - own)}</span>
-          </div>
-        </>
-      )}
-    </section>
-  );
-}
-
 function Return({ books, money, span }: { books: Books[]; money: Money; span: Span }) {
   const rates = returnsOf(books, span, money);
   if (rates.capRate === null) return null;
@@ -352,7 +305,7 @@ function Return({ books, money, span }: { books: Books[]; money: Money; span: Sp
       </div>
       {rates.cashOnCash !== null && (
         <div className={look.line}>
-          <span>On your share</span>
+          <span>Cash-on-cash</span>
           <span>{percent(rates.cashOnCash, rates)}</span>
         </div>
       )}

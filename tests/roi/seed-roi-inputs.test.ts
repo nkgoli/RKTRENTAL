@@ -10,10 +10,10 @@ import { seedRoiInputs } from '../../prisma/seed-roi-inputs';
 
 // Canonical seed price/debt columns from prisma/seed.ts; the loader never rewrites them.
 const canonical: Record<string, { purchasePrice: number; loanAmount: number }> = {
-  'seed-property-maple': { purchasePrice: 2830000, loanAmount: 1980000 },
-  'seed-property-harbor': { purchasePrice: 4790000, loanAmount: 3350000 },
-  'seed-property-cedar': { purchasePrice: 1470000, loanAmount: 1030000 },
-  'seed-property-elm': { purchasePrice: 413000, loanAmount: 289000 },
+  'seed-property-maple': { purchasePrice: 2830000, loanAmount: 609000 },
+  'seed-property-harbor': { purchasePrice: 4790000, loanAmount: 880000 },
+  'seed-property-cedar': { purchasePrice: 1470000, loanAmount: 237000 },
+  'seed-property-elm': { purchasePrice: 413000, loanAmount: 83500 },
 };
 
 describe('fictional seed property ROI inputs', () => {
@@ -42,8 +42,8 @@ describe('fictional seed property ROI inputs', () => {
       expect(missingData(payload)).toEqual([]);
       const { annualCashFlow } = calculatePayload(payload).base.summaryMetrics;
       expect(Number.isFinite(annualCashFlow)).toBe(true);
-      // Matches the live Maple Court result observed in the browser after loading.
-      if (demo.id === 'seed-property-maple') expect(Math.round(annualCashFlow)).toBe(-2555);
+      // What the building earns, less $46,192 a year for $609,000 at 6.5% over 30 years.
+      if (demo.id === 'seed-property-maple') expect(Math.round(annualCashFlow)).toBe(101433);
     },
   );
 });

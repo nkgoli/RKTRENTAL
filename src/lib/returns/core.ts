@@ -13,14 +13,14 @@
  *   income tax and capital expenditure are excluded, by the usual definition.
  * - Cash flow = NOI − debt service − what was spent on improvements, for the period. The yearly
  *   rates leave improvements out: a new roof is money put into the property, not the cost of a year.
- * - Cap rate = NOI ÷ property value (purchase price). It prices the unlevered
- *   return of the property itself, independent of how it was financed.
+ * - Cap rate = NOI ÷ property value: what somebody last entered that it is worth, or the
+ *   purchase price. It prices the unlevered return of the property itself, independent of how it
+ *   was financed.
  * - Cash-on-cash = cash flow ÷ cash invested (the down payment, or what the loan
  *   left to pay; when there is no financing, the full purchase price).
- * - ROI = (cash flow + appreciation) ÷ cash invested. Appreciation defaults to
- *   3% of the property value per year, prorated by the period length, matching
- *   the assumption labelled on the returns screen. Pass `appreciationCents`
- *   explicitly to use a different figure (including 0).
+ * - ROI = (cash flow + appreciation) ÷ cash invested. Appreciation is what the property gained a
+ *   year by the values entered for it, prorated by the period length. Where they don't tell, it
+ *   is assumed to be 3% of the property value, as the returns screen says.
  * - Yield (gross yield) = scheduled rent ÷ property value, where scheduled rent
  *   is the rent that would be collected at full occupancy for the period. It
  *   sits above the cap rate because it is measured before expenses and vacancy.
@@ -30,8 +30,9 @@
 export type Cents = number;
 
 export type Purchase = {
-  /** Property value used as the cap-rate / yield denominator (purchase price). */
   purchasePriceCents?: Cents | null;
+  /** YYYY-MM-DD, if somebody said. */
+  boughtOn?: string | null;
   downPaymentCents?: Cents | null;
   /** What was borrowed to buy it: 0 for a cash purchase, null when nobody said. */
   loanAmountCents?: Cents | null;
@@ -50,9 +51,11 @@ export type ReturnsInput = Purchase & {
   debtServiceCents?: Cents;
   /** Scheduled (full-occupancy) rent for the period, in cents. */
   scheduledRentCents?: Cents | null;
-  /** Appreciation for the period, in cents. Defaults to 3%/yr of the value. */
-  appreciationCents?: Cents | null;
-  /** Period length in months: prorates the default appreciation and makes the rates yearly. */
+  /** What it is worth, for the cap rate and the yield. Defaults to the purchase price. */
+  valueCents?: Cents | null;
+  /** What it gained a year. Defaults to 3% of what it is worth. */
+  yearlyGainCents?: Cents | null;
+  /** Period length in months: prorates the appreciation and makes the rates yearly. */
   periodMonths?: number;
   /**
    * What of the period there are records for, when that isn't all of it: how many months, and what
@@ -83,9 +86,11 @@ export type ReturnsMetrics = {
   rateMonths: number;
   /** Whether they are estimates. In a portfolio those of some properties can be. */
   estimated: 'none' | 'some' | 'all';
-  purchasePriceCents: Cents | null;
+  valueCents: Cents | null;
   cashInvestedCents: Cents | null;
   appreciationCents: Cents;
+  /** Whether that was assumed for the ROI. In a portfolio it can be for some properties. */
+  assumed: 'none' | 'some' | 'all';
 };
 
 function assertCents(value: number, label: string): void {
@@ -124,8 +129,8 @@ export function computeCashFlow(noiCents: Cents, debtServiceCents: Cents): Cents
 }
 
 /** Cap rate = NOI / property value. Null when no positive value is known. */
-export function computeCapRate(noiCents: Cents, purchasePriceCents?: Cents | null): number | null {
-  return ratio(noiCents, purchasePriceCents);
+export function computeCapRate(noiCents: Cents, valueCents?: Cents | null): number | null {
+  return ratio(noiCents, valueCents);
 }
 
 /** Cash-on-cash = cash flow / cash invested. Null when nothing was invested. */
@@ -151,19 +156,16 @@ export function computeRoi(
 /** Gross yield = scheduled rent / property value. Null without a value. */
 export function computeYield(
   scheduledRentCents?: Cents | null,
-  purchasePriceCents?: Cents | null,
+  valueCents?: Cents | null,
 ): number | null {
   if (scheduledRentCents == null) return null;
-  return ratio(scheduledRentCents, purchasePriceCents);
+  return ratio(scheduledRentCents, valueCents);
 }
 
 /** Default appreciation: 3% of the property value per year, prorated. */
-export function assumedAppreciationCents(
-  purchasePriceCents?: Cents | null,
-  periodMonths = 12,
-): Cents {
-  if (purchasePriceCents == null || purchasePriceCents <= 0) return 0;
-  return Math.round(purchasePriceCents * 0.03 * (periodMonths / 12));
+export function assumedAppreciationCents(valueCents?: Cents | null, periodMonths = 12): Cents {
+  if (valueCents == null || valueCents <= 0) return 0;
+  return Math.round(valueCents * 0.03 * (periodMonths / 12));
 }
 
 /**
@@ -199,13 +201,17 @@ export function computeReturns(input: ReturnsInput): ReturnsMetrics {
     : { ...(input.recorded ?? { months: periodMonths, debtServiceCents }), noiCents };
   const basisFlowCents = computeCashFlow(basis.noiCents, basis.debtServiceCents);
   const invested = cashInvestedCents(input);
+  const valueCents = input.valueCents || input.purchasePriceCents || null;
+  const gained = input.yearlyGainCents ?? null;
   const appreciationCents =
-    input.appreciationCents ??
-    assumedAppreciationCents(input.purchasePriceCents, basis.months);
+    gained === null
+      ? assumedAppreciationCents(valueCents, basis.months)
+      : Math.round((gained * basis.months) / 12);
   const yearly = (rate: number | null, months = basis.months) =>
     rate === null || months <= 0 ? null : (rate * 12) / months;
-  const capRate = yearly(computeCapRate(basis.noiCents, input.purchasePriceCents));
+  const capRate = yearly(computeCapRate(basis.noiCents, valueCents));
   const cashOnCash = yearly(computeCashOnCash(basisFlowCents, invested));
+  const roi = yearly(computeRoi(basisFlowCents, appreciationCents, invested));
   return {
     incomeCents: input.incomeCents,
     expensesCents: input.expensesCents,
@@ -216,17 +222,21 @@ export function computeReturns(input: ReturnsInput): ReturnsMetrics {
     expenseRatio: input.incomeCents > 0 ? input.expensesCents / input.incomeCents : null,
     capRate,
     cashOnCash,
-    roi: yearly(computeRoi(basisFlowCents, appreciationCents, invested)),
-    yieldRate: yearly(
-      computeYield(input.scheduledRentCents, input.purchasePriceCents),
-      periodMonths,
-    ),
+    roi,
+    yieldRate: yearly(computeYield(input.scheduledRentCents, valueCents), periodMonths),
     rateMonths: basis.months,
     estimated: year && (capRate ?? cashOnCash) !== null ? 'all' : 'none',
-    purchasePriceCents: input.purchasePriceCents || null,
+    valueCents,
     cashInvestedCents: invested,
     appreciationCents,
+    assumed: gained === null && roi !== null ? 'all' : 'none',
   };
+}
+
+/** How many of them something is true of. */
+function share<Of>(all: readonly Of[], is: (one: Of) => boolean): 'none' | 'some' | 'all' {
+  const count = all.filter(is).length;
+  return count === 0 ? 'none' : count === all.length ? 'all' : 'some';
 }
 
 /**
@@ -239,7 +249,7 @@ export function portfolioReturns(properties: ReturnsMetrics[]): ReturnsMetrics {
     properties.reduce((total, property) => total + (pick(property) ?? 0), 0);
   const rate = (
     name: 'capRate' | 'cashOnCash' | 'roi' | 'yieldRate',
-    base: 'purchasePriceCents' | 'cashInvestedCents',
+    base: 'valueCents' | 'cashInvestedCents',
   ) => {
     const known = properties.filter((property) => property[name] !== null);
     const parts = known.reduce((total, property) => total + property[name]! * property[base]!, 0);
@@ -256,15 +266,19 @@ export function portfolioReturns(properties: ReturnsMetrics[]): ReturnsMetrics {
     noiCents: sum((p) => p.noiCents),
     cashFlowCents: sum((p) => p.cashFlowCents),
     expenseRatio: ratio(expensesCents, incomeCents),
-    capRate: rate('capRate', 'purchasePriceCents'),
+    capRate: rate('capRate', 'valueCents'),
     cashOnCash: rate('cashOnCash', 'cashInvestedCents'),
     roi: rate('roi', 'cashInvestedCents'),
-    yieldRate: rate('yieldRate', 'purchasePriceCents'),
+    yieldRate: rate('yieldRate', 'valueCents'),
     rateMonths: Math.max(0, ...(recorded.length ? recorded : rated).map((p) => p.rateMonths)),
-    estimated: recorded.length === rated.length ? 'none' : recorded.length ? 'some' : 'all',
-    purchasePriceCents: sum((p) => p.purchasePriceCents) || null,
+    estimated: share(rated, ({ estimated }) => estimated !== 'none'),
+    valueCents: sum((p) => p.valueCents) || null,
     cashInvestedCents: sum((p) => p.cashInvestedCents) || null,
     appreciationCents: sum((p) => p.appreciationCents),
+    assumed: share(
+      properties.filter(({ roi }) => roi !== null),
+      ({ assumed }) => assumed !== 'none',
+    ),
   };
 }
 

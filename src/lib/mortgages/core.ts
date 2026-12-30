@@ -47,32 +47,50 @@ export function paymentsDue(loans: readonly LoanTerms[], from: Date, before: Dat
 const monthsInterest = (owedCents: Cents, rate: number): Cents =>
   Math.round((owedCents * rate) / 1200);
 
+/** A loan of which enough is known to tell the interest from what is paid back. */
+type Known = LoanTerms & { firstPaymentOn: Date; amountCents: Cents; rate: number };
+const isKnown = (loan: LoanTerms & Borrowed): loan is Known =>
+  loan.firstPaymentOn !== null && loan.amountCents !== null && loan.rate !== null;
+
 /**
- * The interest in the payments due on a loan from one day until before another: each pays a month's
- * interest on what is still owed, and the rest of it is taken off that. Null when not enough is known.
+ * The payments due on a loan before a day, one after the other: each pays a month's interest on what is
+ * still owed, and the rest of it is taken off that.
  */
-export function interestDue(
-  {
-    monthlyCents,
-    firstPaymentOn: first,
-    lastPaymentOn: last,
-    amountCents,
-    rate,
-  }: LoanTerms & Borrowed,
-  from: Date,
+function* payingBack(
+  { monthlyCents, firstPaymentOn: first, lastPaymentOn: last, amountCents, rate }: Known,
   before: Date,
-): Cents | null {
-  if (!first || amountCents === null || rate === null) return null;
+) {
   let owed = amountCents;
-  let paid = 0;
   for (let month = first.getUTCMonth(); owed > 0; month++) {
     const day = paymentDay(first.getUTCFullYear(), month, first.getUTCDate());
-    if (day >= before || (last && day > last)) break;
+    if (day >= before || (last && day > last)) return;
     const interest = Math.min(monthlyCents, monthsInterest(owed, rate));
-    if (day >= from) paid += interest;
-    owed -= monthlyCents - interest;
+    owed = Math.max(0, owed - (monthlyCents - interest));
+    yield { day, interest, owed };
   }
+}
+
+/** The interest in the payments due from one day until before another. Null when not enough is known. */
+export function interestDue(loan: LoanTerms & Borrowed, from: Date, before: Date): Cents | null {
+  if (!isKnown(loan)) return null;
+  let paid = 0;
+  for (const { day, interest } of payingBack(loan, before)) if (day >= from) paid += interest;
   return paid;
+}
+
+/** What is still owed at the end of a day. Null when not enough is known. */
+export function owedOn(loan: LoanTerms & Borrowed, day: Date): Cents | null {
+  // With its last payment a loan is paid off, or another one has taken its place.
+  if (loan.lastPaymentOn && loan.lastPaymentOn <= day) return 0;
+  if (!isKnown(loan)) return null;
+  const { firstPaymentOn: first } = loan;
+  // The money comes up to two months before the first payment.
+  const since = paymentDay(first.getUTCFullYear(), first.getUTCMonth() - 2, first.getUTCDate());
+  if (day < since) return 0;
+  const tomorrow = new Date(startOfUtcDay(day).getTime() + 86_400_000);
+  let owed = loan.amountCents;
+  for (const payment of payingBack(loan, tomorrow)) ({ owed } = payment);
+  return owed;
 }
 
 /** What falls due on these loans in each of some months (YYYY-MM). */

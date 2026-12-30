@@ -17,6 +17,8 @@ const mocks = vi.hoisted(() => ({
   stopRepeating: vi.fn(),
   saveReturning: vi.fn(),
   stopReturning: vi.fn(),
+  saveValue: vi.fn(),
+  removeValue: vi.fn(),
 }));
 vi.mock('next/navigation', () => ({
   usePathname: () => window.location.pathname,
@@ -38,14 +40,17 @@ vi.mock('@/app/(manager)/returns/actions', () => ({
   removeIncomeAction: mocks.removeIncome,
   saveRepeatingIncomeAction: mocks.saveReturning,
   stopRepeatingIncomeAction: mocks.stopReturning,
+  saveValueAction: mocks.saveValue,
+  removeValueAction: mocks.removeValue,
 }));
 
 import { MoneyView } from '@/components/money/MoneyView';
 import { follow } from '@/components/shell/go';
+import { MemberContext } from '@/components/shell/member';
 import { ToastProvider } from '@/components/ui';
 import type { ExpenseView, RepeatingView } from '@/lib/expenses/view';
 import type { IncomeView, RepeatingIncomeView } from '@/lib/income/view';
-import type { Money } from '@/lib/money/books';
+import type { Books, Money } from '@/lib/money/books';
 import { pressButton } from '../press';
 import { cedar, money } from './sample';
 
@@ -163,7 +168,7 @@ const address = () => window.location.pathname + window.location.search;
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const box = (name: string) => screen.getByRole('complementary', { name });
 const beside = (name: string) => within(box(name));
-const add = (kind: 'income' | 'cost' | 'loan', panel = '18 Elm Street') =>
+const add = (kind: 'income' | 'cost' | 'loan' | 'value', panel = '18 Elm Street') =>
   userEvent.click(beside(panel).getByRole('button', { name: `Add ${kind}` }));
 const words = (elements: HTMLElement[]) => elements.map(({ textContent }) => textContent);
 const rows = () =>
@@ -204,16 +209,11 @@ describe('money', () => {
       'Insurance$1,500',
       'Property taxes$300',
     ]);
-    expect(part('Purchase price', 'All homes')).toEqual([
-      'Purchase price$400,000',
-      '',
-      'Yours $100,000Loan $300,000',
-    ]);
-    expect(all.getByText('1 of 2 properties')).toBeTruthy();
+    expect(part('Value', 'All homes')).toEqual(['ValueAdd', '1 of 2 properties$400,000']);
     expect(part('Return', 'All homes')).toEqual([
       'ReturnLast 12 months',
       'Cap rate0.6%',
-      'On your share0.6%',
+      'Cash-on-cash0.6%',
     ]);
   });
 
@@ -254,7 +254,9 @@ describe('money', () => {
       'Lone Oak Bank$1,000 a monthSince Nov 2025',
     ]);
     expect(
-      beside('18 Elm Street').getByRole('link', { name: '$400,000' }).getAttribute('href'),
+      beside('18 Elm Street')
+        .getByRole('link', { name: /^Purchase price/ })
+        .getAttribute('href'),
     ).toBe('/properties/elm/edit');
     act(() => {
       window.history.replaceState(null, '', '/money');
@@ -270,7 +272,7 @@ describe('money', () => {
     expect(part('Return', 'Cedar House')).toEqual([
       'Return12 months, estimated',
       'Cap rate≈7.9%',
-      'On your share≈14.2%',
+      'Cash-on-cash≈14.2%',
     ]);
     // Each on its price: 7.9% on $300,000 and 0.6% on $400,000.
     expect(rows().map((row) => row.split(' | ').at(-1))).toEqual([
@@ -298,8 +300,8 @@ describe('money', () => {
   it('asks for the price where there is none, and gives no return', async () => {
     show('/money?property=maple');
     const maple = beside('Maple Court');
-    expect(part('Purchase price', 'Maple Court')).toEqual(['Purchase priceAdd']);
-    expect(maple.getByRole('link', { name: 'Add' }).getAttribute('href')).toBe(
+    expect(part('Value', 'Maple Court')).toEqual(['ValueAdd', 'Purchase priceAdd']);
+    expect(maple.getByRole('link', { name: /^Purchase price/ }).getAttribute('href')).toBe(
       '/properties/maple/edit',
     );
     expect(maple.queryByRole('heading', { name: 'Return' })).toBeNull();
@@ -941,5 +943,149 @@ describe('loans', () => {
     );
     await pressButton('Save loan');
     expect(sent(mocks.saveLoan)).toMatchObject(['loan-elm', { propertyId: 'elm' }]);
+  });
+});
+
+describe('what a property is worth', () => {
+  const [elm, maple] = money().books;
+  const entered = { propertyId: 'elm', source: null };
+  const values = [
+    { ...entered, id: 'v1', on: '2025-01-03', cents: 41_500_000 },
+    { ...entered, id: 'v2', on: '2026-12-01', cents: 45_000_000, source: 'Appraisal' },
+  ];
+  /** The house, with a loan of which $270,000 are still owed. */
+  const worth = (over: Partial<Books> = {}, owedCents: number | null = 27_000_000) =>
+    money({
+      books: [{ ...elm, values, ...over }, maple],
+      loans: [{ ...money().loans[0], owedCents }],
+    });
+  const bar = (panel: string) =>
+    beside(panel)
+      .getByRole('heading', { name: 'Value' })
+      .closest('section')!
+      .querySelector<HTMLElement>('i')?.style.width;
+
+  it('is the last value, whatever month is shown, with what of it is theirs', () => {
+    const purchase = { ...elm.purchase, boughtOn: '2022-03-14' };
+    const expected = [
+      'ValueAdd',
+      'Dec 1, 2026$450,000Appraisal',
+      '',
+      'Equity $180,000Loans $270,000',
+      'Jan 3, 2025$415,000',
+      'Purchase price$400,000Mar 14, 2022 · +$50,000 since',
+    ];
+    for (const when of ['', '&when=2025-11']) {
+      show(`/money?property=elm${when}`, worth({ purchase }));
+      expect(part('Value', '18 Elm Street')).toEqual(expected);
+      expect(bar('18 Elm Street')).toBe('40%');
+      cleanup();
+    }
+    show('/money', worth());
+    expect(part('Value', 'All homes')).toEqual([
+      'ValueAdd',
+      '1 of 2 properties$450,000',
+      '',
+      'Equity $180,000Loans $270,000',
+    ]);
+    expect(part('Loans', 'All homes')[1]).toContain('Since Nov 2025 · $270,000 owed');
+    // Of $2,550 a year it is a larger part when it is worth less.
+    expect(rows()[1].split(' | ').at(-1)).toBe('0.6%');
+    cleanup();
+    show('/money', worth({ values: [{ ...values[1], cents: 5_000_000 }] }));
+    expect(rows()[1].split(' | ').at(-1)).toBe('5.1%');
+  });
+
+  it('is all theirs without a loan, and can be less than what is owed', () => {
+    show('/money?property=elm', worth({}, 0));
+    expect(bar('18 Elm Street')).toBeUndefined();
+    cleanup();
+    show('/money?property=elm', worth({ values: [{ ...values[1], cents: 20_000_000 }] }));
+    expect(part('Value', '18 Elm Street')[3]).toBe('Equity −$70,000Loans $270,000');
+    expect(bar('18 Elm Street')).toBe('0%');
+  });
+
+  it('asks for the amount of a loan nobody knows it of', async () => {
+    show('/money?property=elm', worth({}, null));
+    expect(bar('18 Elm Street')).toBeUndefined();
+    await userEvent.click(button('Add loan amount'));
+    expect(screen.getByRole('heading', { name: 'Loan' })).toBeTruthy();
+    cleanup();
+    // Of two it is the one without an amount.
+    const { loans, ...rest } = worth();
+    const second = {
+      ...loans[0],
+      id: 'second',
+      lender: 'Bluebonnet Credit Union',
+      owedCents: null,
+    };
+    show('/money?property=elm', { ...rest, loans: [...loans, second] });
+    await userEvent.click(button('Add loan amount'));
+    const lender = screen.getByRole<HTMLInputElement>('textbox', { name: /^Lender/ });
+    expect(lender.value).toBe('Bluebonnet Credit Union');
+    cleanup();
+    // Before it is known what the property is worth, it wouldn't tell anything.
+    const purchase = { purchasePriceCents: null };
+    show('/money?property=elm', worth({ values: [], purchase }, null));
+    expect(screen.queryByRole('button', { name: 'Add loan amount' })).toBeNull();
+  });
+
+  it('is entered for the property that is open, or for the one that is chosen', async () => {
+    mocks.saveValue.mockResolvedValue({ saved: true });
+    show('/money?property=elm', worth());
+    await add('value');
+    const one = beside('18 Elm Street');
+    expect(one.getByRole('heading', { name: 'New value' })).toBeTruthy();
+    await userEvent.type(one.getByRole('textbox', { name: 'Amount' }), '460,000');
+    await userEvent.type(one.getByRole('combobox', { name: /^Source/ }), 'Broker');
+    await pressButton('Save value');
+    const data = { amount: '460,000', valuedOn: '2026-12-24', source: 'Broker' };
+    expect(sent(mocks.saveValue)).toEqual([null, { propertyId: 'elm', ...data }]);
+    expect(await screen.findByText('Value added')).toBeTruthy();
+    expect(mocks.load).toHaveBeenCalledOnce();
+    cleanup();
+
+    show('/money', worth());
+    await add('value', 'All homes');
+    const all = beside('All homes');
+    await userEvent.selectOptions(all.getByRole('combobox', { name: 'Property' }), 'maple');
+    await userEvent.type(all.getByRole('textbox', { name: 'Amount' }), '2,000,000');
+    await pressButton('Save value');
+    expect(sent(mocks.saveValue)).toMatchObject([null, { propertyId: 'maple' }]);
+  });
+
+  it('is put right or removed', async () => {
+    mocks.saveValue.mockResolvedValue({ problems: { valuedOn: 'This day has a value already.' } });
+    mocks.removeValue.mockResolvedValue(undefined);
+    show('/money?property=elm', worth());
+    const one = beside('18 Elm Street');
+    await userEvent.click(one.getByRole('button', { name: /^Jan 3, 2025/ }));
+    expect(one.getByRole('heading', { name: 'Edit value' })).toBeTruthy();
+    expect(one.getByRole('textbox', { name: 'Amount' })).toHaveProperty('value', '415,000.00');
+    fireEvent.change(one.getByLabelText('Date'), { target: { value: '2026-12-01' } });
+    await pressButton('Save value');
+    expect(sent(mocks.saveValue)).toMatchObject(['v1', { valuedOn: '2026-12-01' }]);
+    expect(await one.findByText('This day has a value already.')).toBeTruthy();
+    await userEvent.click(one.getByRole('button', { name: 'Remove' }));
+    const sure = within(await screen.findByRole('dialog', { name: 'Remove this value?' }));
+    expect(sure.getByText('$415,000.00 · Jan 3, 2025')).toBeTruthy();
+    await userEvent.click(sure.getByRole('button', { name: 'Remove' }));
+    expect(mocks.removeValue).toHaveBeenCalledWith('v1');
+    expect(await screen.findByText('Value removed')).toBeTruthy();
+  });
+
+  it('leads to the price only those who can change it', () => {
+    const helper = { role: 'HELPER', areas: ['MONEY'] } as const;
+    window.history.replaceState(null, '', '/money?property=elm');
+    render(
+      <MemberContext.Provider value={helper}>
+        <ToastProvider>
+          <MoneyView money={worth()} />
+        </ToastProvider>
+      </MemberContext.Provider>,
+    );
+    expect(part('Value', '18 Elm Street').at(-1)).toBe('Purchase price$400,000+$50,000 since');
+    expect(beside('18 Elm Street').queryByRole('link', { name: /^Purchase price/ })).toBeNull();
+    expect(beside('18 Elm Street').getByRole('button', { name: /^Jan 3, 2025/ })).toBeTruthy();
   });
 });

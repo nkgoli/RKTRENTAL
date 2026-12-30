@@ -28,12 +28,8 @@ export async function GET(request: Request) {
     ? overview.properties.filter((p) => p.propertyId === propertyId)
     : overview.properties;
   const csv = buildReturnsCsv(
-    rows.map((r) => ({ propertyName: r.propertyName, metrics: r.metrics })),
-    propertyId
-      ? null
-      : overview.portfolio
-        ? { propertyName: 'Portfolio', metrics: overview.portfolio.metrics }
-        : null,
+    rows,
+    propertyId ? null : overview.portfolio,
     `${periodKey} · ${period.label}`,
   );
   return new Response(csv, {

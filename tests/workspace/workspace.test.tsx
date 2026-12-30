@@ -6,6 +6,7 @@ import { ReturnsWorkspace } from '@/components/workspace/ReturnsWorkspace';
 import { computeScopedReturns } from '@/lib/metrics/scoped';
 import { resolvePeriod } from '@/lib/returns/period';
 import { twelveFrom, type Ahead } from '@/lib/returns/year';
+import { standingOf } from '@/lib/worth/core';
 import type { PropertyDetail, UnitDetail } from '@/lib/properties/data';
 
 vi.mock('@/app/(manager)/properties/_components/ManagedUploads', () => ({
@@ -35,6 +36,7 @@ const metrics = computeScopedReturns({
 
 /** Nothing was entered, and it can be for the property or for its home. */
 const costs = {
+  worth: { values: [], purchase: {}, standing: standingOf(null, 0) },
   mortgages: [],
   properties: [{ id: 'property-1', name: 'Maple Court', homes: [{ id: 'unit-1', name: 'Unit 4B' }] }],
   entries: { kind: 'cost' as const, entries: [], repeating: [], total: 0, page: 1, size: 10, long: false, category: null, search: '', asked: {}, from: '2025-11-01', before: null },
@@ -139,7 +141,7 @@ describe('property and unit workspace render', () => {
     const ahead = { month: '2026-10', rent, loans: {}, costs: { TAXES: 300_000 } };
     expect(cap({ purchasePriceCents: 30_000_000, first: '2026-10', ahead })).toEqual(['≈7.0%', '12 months, estimated']);
     expect(cap({ purchasePriceCents: 30_000_000 })).toEqual(['—', '']);
-    expect(cap({ purchasePriceCents: null, first: '2024-03' })).toEqual(['—', 'Add property value to calculate']);
+    expect(cap({ purchasePriceCents: null, first: '2024-03' })).toEqual(['—', 'Add property value']);
   });
 
   it('renders the property overview grid from its supplied record', () => {

@@ -11,8 +11,11 @@ import type { EntryList } from '@/components/returns/entry-list';
 import type { MortgageView } from '@/lib/mortgages/view';
 import type { EntryProperty } from '@/lib/properties/places';
 import { Mortgages } from '@/components/returns/Mortgages';
+import { Values } from '@/components/returns/Values';
 import { formatRate, rateNote } from '@/lib/returns/core';
 import { periodParams } from '@/lib/returns/period';
+import { lastDayOf } from '@/lib/worth/core';
+import type { WorthView } from '@/lib/worth/view';
 import returnStyles from '@/components/returns/returns.module.css';
 import styles from './ReturnsWorkspace.module.css';
 
@@ -35,15 +38,18 @@ export function ReturnsWorkspace({
   returns,
   propertyId,
   propertyName,
+  worth,
   mortgages,
   entries,
   properties,
   asked = {},
+  addingValue,
   now,
 }: {
   returns: ScopedReturns;
   propertyId: string;
   propertyName: string;
+  worth: WorthView;
   mortgages: MortgageView[];
   /** Of a home, what is for that home alone. */
   entries: EntryList;
@@ -51,6 +57,8 @@ export function ReturnsWorkspace({
   properties: EntryProperty[];
   /** What the address has to keep. */
   asked?: Record<string, string>;
+  /** Opens the form for what it is worth right away. */
+  addingValue?: boolean;
   now?: Date;
 }) {
   const title = returns.unitNumber ? unitName(returns.unitNumber) : propertyName;
@@ -69,6 +77,7 @@ export function ReturnsWorkspace({
       ]).filter(({ cents }) => cents)
     : [];
   if (!costs.length) costs.push({ name: 'Operating expenses', cents: expensesCents });
+  const range = periodParams(returns.period);
   return (
     <div className={styles.page}>
       <RangePicker
@@ -104,9 +113,13 @@ export function ReturnsWorkspace({
             label: 'Cap rate',
             value: formatRate(returns.metrics.capRate, returns.metrics),
             detail:
-              returns.metrics.purchasePriceCents === null
-                ? 'Add property value to calculate'
-                : rateNote(returns.metrics),
+              returns.metrics.valueCents === null ? (
+                <a href={`${path}?${new URLSearchParams({ ...range, value: 'new' })}#values`}>
+                  Add property value
+                </a>
+              ) : (
+                rateNote(returns.metrics)
+              ),
           },
         ]}
       />
@@ -118,7 +131,7 @@ export function ReturnsWorkspace({
         <div className="col">
           <Card>
             <CardHeader title="Income statement" />
-            <dl className={styles.statement}>
+            <dl className={returnStyles.statement}>
               {income.map(({ name, cents }) => (
                 <Fragment key={name}>
                   <dt>{name}</dt>
@@ -169,10 +182,18 @@ export function ReturnsWorkspace({
             )}
           </Card>
           {!returns.unitId && (
-            <Mortgages
-              mortgages={mortgages}
-              properties={[{ id: propertyId, name: propertyName }]}
-            />
+            <>
+              <Values
+                properties={[{ id: propertyId, name: propertyName, worth }]}
+                loans={mortgages}
+                until={lastDayOf(returns.period, now ?? new Date())}
+                adding={addingValue}
+              />
+              <Mortgages
+                mortgages={mortgages}
+                properties={[{ id: propertyId, name: propertyName }]}
+              />
+            </>
           )}
         </div>
       </div>

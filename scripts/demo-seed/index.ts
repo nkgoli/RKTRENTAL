@@ -2,7 +2,7 @@ import type { Prisma, ChargeKind, MaintenancePriority, MaintenanceStatus } from 
 import { hashPassword } from '../../src/lib/auth/password';
 import { connect } from '../../src/lib/db/connect';
 import {
-  centsToDecimal, computeBalance, monthKey, addMonths, rentDueDate,
+  centsToDecimal, computeBalance, monthKey, monthStart, addMonths, rentDueDate,
   rentKey, type LedgerCharge, type LedgerPayment,
 } from '../../src/lib/ledger/core';
 import { daysDue, nextDue } from '../../src/lib/expenses/repeating';
@@ -81,14 +81,16 @@ async function seedDatabase() {
   ] });
 
   const boughtOn = (index: number) => new Date(Date.UTC(now.getUTCFullYear() - 5 - index % 4, index % 12, 1));
+  const priceOf = (count: number, index: number) => 400_000 + count * 190_000 + index * 35_000;
+  const borrowed = (count: number) => 167_000 + count * 49_000;
   const propertyRows: Prisma.PropertyCreateManyInput[] = properties.map((property, index) => ({
     id: propertyId(property.slug), organizationId, ownerId: 'seed-harbor-owner',
     name: property.name, type: property.type, street: property.street, city: 'Austin', state: 'TX',
     postalCode: property.postalCode, yearBuilt: property.yearBuilt,
     hasSharedLaundry: property.hasSharedLaundry, isFloodZone: property.isFloodZone,
-    purchasePrice: 400_000 + property.count * 190_000 + index * 35_000,
-    downPayment: 120_000 + property.count * 55_000,
-    loanAmount: 280_000 + property.count * 135_000,
+    purchasePrice: priceOf(property.count, index),
+    downPayment: priceOf(property.count, index) - borrowed(property.count),
+    loanAmount: borrowed(property.count),
     buildingValue: 320_000 + property.count * 152_000,
     rentedSince: boughtOn(index),
   }));
@@ -98,9 +100,17 @@ async function seedDatabase() {
     lender: ['Lone Oak Bank', 'Harbor Mutual', 'Bluebonnet Credit Union'][index % 3],
     monthlyPayment: 800 + property.count * 235,
     // Thirty years at 4%.
-    loanAmount: 167_000 + property.count * 49_000,
+    loanAmount: borrowed(property.count),
     interestRate: 4,
     firstPaymentOn: boughtOn(index),
+  })) });
+  // Every fourth of them only has its price. The others gain about 3% a year.
+  await prisma.propertyValue.createMany({ data: properties.flatMap((property, index) => index % 4 === 3 ? [] : [-25, -13, -1].map((offset, turn) => {
+    const valuedOn = monthStart(addMonths(plan.currentMonth, offset));
+    const years = (valuedOn.getTime() - boughtOn(index).getTime()) / (365.25 * 86_400_000);
+    return { id: `demo-value-${property.slug}-${turn + 1}`, organizationId, propertyId: propertyId(property.slug), valuedOn,
+      amount: Math.round(priceOf(property.count, index) * (1 + 0.03 * years) / 5_000) * 5_000,
+      source: turn === 2 ? 'Appraisal' : 'Own estimate' };
   })) });
   // The general lease, and one written for the demo homes' own state that every lease uses.
   await ensureStandardTemplate(organizationId, prisma);

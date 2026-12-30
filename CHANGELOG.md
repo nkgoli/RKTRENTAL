@@ -309,6 +309,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - Both samples have a helper for repairs, Robin Hale.
 - Both samples have a company with an address and a logo.
 - Both samples have other income: the laundry of a building, and a parking space or a garage that somebody rents who doesn't live there.
+- Both samples say what their properties are worth. What was borrowed to buy one matches the loan entered for it. It was two to four times as much, and made cash-on-cash and ROI too high.
 - Both samples have conversations with tenants, and a message to everybody in a building.
 - Both samples have house rules: one for every home, one that starts in a building in three weeks, and one with a photo for a single home.
 - The large demo lost its renewal offers and most of the tenants who are leaving when it was made on the last day of a month.
@@ -585,6 +586,16 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - When an analysis can't be saved, the page goes to the entry that is wrong on slow computers too.
 - The arrows on the cards in Returns compare whole months. On the first of a month they said "▼ 65%", because one day was compared with the month before. The one next to the expense ratio is about the ratio now, not the dollars.
 - Chart axes no longer round $1.5K to $2K. Labels, signs and legends match the numbers they stand for.
+
+### What a property is worth
+
+- **Value** is new in Money, on Returns and on the Returns tab of a property: what a property is worth on a day, and where the amount comes from. Every value stays on record, and can be put right or removed. The price that was paid was the only one there was.
+- **Equity** is that value less what is still owed. What is owed on a loan follows from its amount, rate and payments, and stands beside it. Until a loan is entered, what was borrowed to buy the property counts.
+- Cap rate and yield go by the last value, and those of the portfolio weigh each property by it. Where there is none they go by the purchase price, as before. A period that is over has the value of its last day.
+- ROI adds what a property really gained a year, by two values at least a year apart. The purchase price is one of them where the day of the purchase is known. It assumed 3% for every property. Where it still does, Returns and its export say so.
+- The export of Returns has the value, what is owed and the equity of each property.
+- **Return** in Money says **Cash-on-cash**, like Returns. It said **On your share**.
+- New migration `20270118000000_property_values`.
 
 ### Slow connections
 

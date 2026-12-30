@@ -9,10 +9,13 @@ import { depositsIn } from '@/lib/ledger/deposits';
 import { currentLease } from '@/lib/leases/current';
 import { listMortgages, loansByMonth } from '@/lib/mortgages/service';
 import { aheadOf, rentAhead } from '@/lib/returns/ahead';
-import { monthBucket, type ResolvedPeriod } from '@/lib/returns/period';
+import { monthBucket, monthsIn, type ResolvedPeriod } from '@/lib/returns/period';
 import { purchaseOf } from '@/lib/returns/purchase';
 import { costsUntil, firstRecords } from '@/lib/returns/queries';
 import { byKind, isNew } from '@/lib/returns/year';
+import { standingAfter, worthOver } from '@/lib/worth/core';
+import { listValues } from '@/lib/worth/service';
+import type { WorthView } from '@/lib/worth/view';
 import { computeScopedReturns, type ScopedReturns } from './scoped';
 
 export type PropertyWorkspaceReturns = {
@@ -20,6 +23,7 @@ export type PropertyWorkspaceReturns = {
   /** The property in the report on all of them, where the rent of archived homes counts as well. */
   report: ScopedReturns;
   units: ScopedReturns[];
+  worth: WorthView;
   unitFacts: {
     id: string;
     number: string;
@@ -99,7 +103,7 @@ export async function loadPropertyWorkspaceReturns(
   // and month, summed in SQL so the row count is bounded by units x months.
   const month = monthKey(now);
   const until = isoDay(costsUntil(period, now));
-  const [payments, expenses, income, mortgages, first, costsBack, incomeBack] = await Promise.all([
+  const [payments, expenses, income, mortgages, values, first, ...back] = await Promise.all([
     client.$queryRaw<{ unitId: string; month: string; cents: bigint }[]>`
       SELECT l."unitId" AS "unitId",
              to_char(date_trunc('month', p."paidAt"), 'YYYY-MM') AS month,
@@ -137,6 +141,7 @@ export async function loadPropertyWorkspaceReturns(
         AND i."receivedOn" < ${until}::date
       GROUP BY 1, 2, 3`,
     listMortgages(organizationId, propertyId, client),
+    listValues(organizationId, propertyId, client),
     firstRecords(client, organizationId, held, propertyId),
     listRepeating(organizationId, { propertyId }, client).then((costs) =>
       returningCosts(organizationId, costs, month, client, placeOf),
@@ -145,6 +150,7 @@ export async function loadPropertyWorkspaceReturns(
       returningIncome(organizationId, rows, month, client, placeOf),
     ),
   ]);
+  const [costsBack, incomeBack] = back;
   const loans = await loansByMonth(organizationId, mortgages, now, client);
 
   const last = monthBucket(new Date(period.end.getTime() - 1));
@@ -189,9 +195,11 @@ export async function loadPropertyWorkspaceReturns(
     leaseEndDate: leases.get(unit.id)?.endDate ?? null,
     tenantName: leases.get(unit.id)?.tenants[0]?.tenant.name ?? null,
   }));
+  const worth = { values, purchase: purchaseOf(property) };
   const input = {
     property: {
-      ...purchaseOf(property),
+      ...worth.purchase,
+      ...worthOver(worth, monthsIn(period), month),
       mortgaged: loans.has(propertyId),
       loans: loans.get(propertyId),
       first: first.get(propertyId),
@@ -231,6 +239,7 @@ export async function loadPropertyWorkspaceReturns(
     property: computeScopedReturns(input),
     report: computeScopedReturns({ ...input, archived: true }),
     units: summaries,
+    worth: { ...worth, standing: standingAfter(worth, mortgages, period, now) },
     unitFacts,
   };
 }

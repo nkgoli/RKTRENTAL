@@ -3,6 +3,7 @@ import {
   interestDue,
   isRunning,
   monthlyCost,
+  owedOn,
   parseMortgageInput,
   paymentsDue,
   type LoanTerms,
@@ -92,6 +93,63 @@ describe('the interest in the payments', () => {
   it('is not known without the amount, the rate or the first day', () => {
     for (const over of [{ amountCents: null }, { rate: null }, { firstPaymentOn: null }])
       expect(interestDue({ ...terms, ...over }, d('2024-01-01'), d('2025-01-01'))).toBeNull();
+  });
+});
+
+describe('what is still owed on a loan', () => {
+  /** $200,000 at 6% for 30 years. */
+  const terms = { ...loan('2024-01-01', null, 119_910), amountCents: 20_000_000, rate: 6 };
+  const owed = (day: string, over: Partial<typeof terms> = {}) =>
+    owedOn({ ...terms, ...over }, d(day));
+
+  it('gets less with every payment, on the day of it', () => {
+    expect(owed('2023-12-31')).toBe(20_000_000);
+    expect(owed('2024-01-01')).toBe(19_980_090);
+    expect(owed('2024-01-31')).toBe(19_980_090);
+    expect(owed('2024-02-01')).toBe(19_980_090 - (119_910 - 99_900));
+    // Whatever time of the day it is.
+    expect(owedOn(terms, new Date('2024-01-01T23:59:00Z'))).toBe(19_980_090);
+    expect(owedOn(terms, new Date('2023-12-31T23:59:00Z'))).toBe(20_000_000);
+  });
+
+  it('goes with the interest: what isn’t interest is paid back', () => {
+    for (const day of ['2024-12-31', '2030-06-15', '2050-01-01']) {
+      const before = new Date(d(day).getTime() + 86_400_000);
+      const paid = paymentsDue([terms], d('2024-01-01'), before).length * terms.monthlyCents;
+      const interest = interestDue(terms, d('2024-01-01'), before)!;
+      expect(owed(day)).toBe(20_000_000 - (paid - interest));
+    }
+  });
+
+  it('is nothing once it is paid off, or another loan took its place', () => {
+    expect(owed('2053-12-01')).toBeGreaterThan(0);
+    expect(owed('2054-02-01')).toBe(0);
+    expect(owed('2070-01-01')).toBe(0);
+    const sold = { lastPaymentOn: d('2026-05-01') };
+    expect(owed('2026-04-30', sold)).toBeGreaterThan(19_000_000);
+    expect(owed('2026-05-01', sold)).toBe(0);
+    // Whatever else is known about it.
+    expect(owed('2026-05-01', { ...sold, amountCents: null } as never)).toBe(0);
+    expect(owed('2026-05-01', { ...sold, firstPaymentOn: null } as never)).toBe(0);
+  });
+
+  it('is nothing before the money came, up to two months before the first payment', () => {
+    expect(owed('2023-10-31')).toBe(0);
+    expect(owed('2023-11-01')).toBe(20_000_000);
+    // As for any payment, the last day of a shorter month stands for the 31st.
+    expect(owed('2024-02-28', { firstPaymentOn: d('2024-04-30') })).toBe(0);
+    expect(owed('2024-02-29', { firstPaymentOn: d('2024-04-30') })).toBe(20_000_000);
+  });
+
+  it('stays the same when only interest is paid, or not even that', () => {
+    expect(owed('2030-01-01', { monthlyCents: 100_000 })).toBe(20_000_000);
+    expect(owed('2030-01-01', { monthlyCents: 50_000 })).toBe(20_000_000);
+    expect(owed('2024-12-31', { rate: 0 })).toBe(20_000_000 - 12 * 119_910);
+  });
+
+  it('is unknown without its amount, its rate or its first day', () => {
+    for (const over of [{ amountCents: null }, { rate: null }, { firstPaymentOn: null }])
+      expect(owed('2026-01-01', over as never)).toBeNull();
   });
 });
 

@@ -662,6 +662,15 @@ export async function completeLandlord(
       firstPaymentOn: first(-20),
     },
   });
+  const { id: value } = await client.propertyValue.create({
+    data: {
+      ...own,
+      propertyId: court,
+      amount: amount(610_000),
+      valuedOn: first(-3),
+      source: `Appraisal by ${word}`,
+    },
+  });
   const { id: repeating } = await client.repeatingCost.create({
     data: {
       ...own,
@@ -1195,6 +1204,7 @@ export async function completeLandlord(
     income,
     incomeBack,
     mortgage,
+    value,
     file: {
       lease: paper.id,
       pool: pool.id,

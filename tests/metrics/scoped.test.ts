@@ -52,6 +52,16 @@ describe('computeScopedReturns', () => {
     expect(property.occupancy).toBe(50);
   });
 
+  it('gives each home its part of what the property is worth, and of what it gained', () => {
+    const property = { ...base.property, valueCents: 36_000_000, yearlyGainCents: 1_500_000 };
+    const of = (unitId?: string) => computeScopedReturns({ ...base, property, unitId }).metrics;
+    expect(of()).toMatchObject({ valueCents: 36_000_000, appreciationCents: 1_500_000 });
+    // Two thirds of the rent are A's.
+    expect(of('unit-a')).toMatchObject({ valueCents: 24_000_000, appreciationCents: 1_000_000 });
+    expect(of('unit-b')).toMatchObject({ valueCents: 12_000_000, appreciationCents: 500_000 });
+    expect(of('unit-a').capRate).toBeCloseTo((1_200_000 - 240_000) / 24_000_000, 8);
+  });
+
   it('counts what was for one home there in full, and shares the rest', () => {
     const own = { ...base.expenses[1], unitId: 'unit-b', amountCents: 30_000 };
     const of = (unitId?: string) => {

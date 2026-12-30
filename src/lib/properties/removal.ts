@@ -46,7 +46,7 @@ const ofProperty = {
       ...{ otherIncome: true, repeatingIncome: true },
       // Those of its homes, and those of the building itself.
       ...{ maintenanceRequests: true, notes: true },
-      roiAnalyses: true,
+      ...{ values: true, roiAnalyses: true },
     },
   },
 } as const satisfies Prisma.PropertySelect;
@@ -120,6 +120,7 @@ function removalOf({ units, property }: Held): Removal {
       ),
       ...counted(property?.houseRules.filter((rule) => !rule.removedAt).length ?? 0, 'house rule'),
       ...counted((property ?? units[0])._count.notes, 'note'),
+      ...counted(property?._count.values ?? 0, 'property value'),
       ...counted(property?._count.roiAnalyses ?? 0, 'ROI analysis'),
     ],
   };

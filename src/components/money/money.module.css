@@ -198,8 +198,12 @@
   border-radius: 6px 0 0 6px;
   background: #7fd0a2;
 }
-.part {
-  margin: 2px 0 0;
+/* What it was worth before stands a little apart from what it is made of. */
+.before {
+  margin-top: 6px;
+}
+.vague {
+  margin-top: 10px;
 }
 .kind {
   width: 100%;
@@ -239,7 +243,7 @@
 .entries[aria-busy='true'] {
   opacity: 0.5;
 }
-.entries button {
+.entries :is(button, .row) {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   column-gap: 16px;
@@ -272,7 +276,7 @@
   color: var(--design-muted);
   vertical-align: -3px;
 }
-.entries button:hover b {
+.entries :is(button, a.row):hover b {
   text-decoration: underline;
   text-decoration-color: #c5c8cf;
   text-underline-offset: 4px;

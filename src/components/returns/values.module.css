@@ -1,0 +1,9 @@
+.sums {
+  margin-bottom: 16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--rr-border);
+}
+/* As in the table above it. */
+.total {
+  background: var(--rr-subtle);
+}

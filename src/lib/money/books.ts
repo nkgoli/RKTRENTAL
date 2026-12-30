@@ -20,6 +20,8 @@ import {
   type Costs,
   type OtherIncome,
 } from '@/lib/returns/year';
+import { worthOver } from '@/lib/worth/core';
+import type { ValueRow } from '@/lib/worth/service';
 
 /** What came in and went out for one property, for as long as there are records. */
 export type Books = {
@@ -33,6 +35,8 @@ export type Books = {
   /** Paid on its loans. */
   loans: ByMonth;
   purchase: Purchase;
+  /** What somebody entered that it is worth, the earliest first. */
+  values: ValueRow[];
   /** What is known of the next months, where there are records of less than a year. */
   ahead?: Ahead;
 };
@@ -160,6 +164,7 @@ export function returnsOf(books: readonly Books[], span: Span, money: Money): Re
       improvementsCents: costs - expensesCents,
       ...ratesOver(months, { ...book, first: firstOf(book) }),
       ...book.purchase,
+      ...worthOver(book, months, money.month),
     });
   });
   return each.length === 1 ? each[0] : portfolioReturns(each);

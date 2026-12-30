@@ -55,13 +55,16 @@ export default async function PropertyReturnsPage({
   if (!returns) notFound();
   return (
     <ReturnsWorkspace
+      key={first(query.value)}
       returns={returns}
       propertyId={id}
       propertyName={property.name}
+      worth={workspaceReturns.worth}
       mortgages={mortgageViews(mortgages, [property], now)}
       entries={entries}
       properties={properties}
       asked={unitId ? { unit: unitId } : undefined}
+      addingValue={first(query.value) === 'new'}
       now={now}
     />
   );

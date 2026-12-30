@@ -5,11 +5,13 @@ import {
   removeExpenseAction,
   removeIncomeAction,
   removeMortgageAction,
+  removeValueAction,
   saveExpenseAction,
   saveIncomeAction,
   saveMortgageAction,
   saveRepeatingAction,
   saveRepeatingIncomeAction,
+  saveValueAction,
   stopRepeatingAction,
   stopRepeatingIncomeAction,
 } from '@/app/(manager)/returns/actions';
@@ -22,6 +24,8 @@ import { localToday } from '@/lib/local-day';
 import type { MortgageProblems } from '@/lib/mortgages/core';
 import type { MortgageView } from '@/lib/mortgages/view';
 import type { EntryProperty } from '@/lib/properties/places';
+import type { ValueProblems } from '@/lib/worth/core';
+import type { ValueRow } from '@/lib/worth/service';
 import { EntryForm } from '../look/EntryForm';
 import type { SaveEntry } from '../look/useEntry';
 import { PlaceFields, PropertyField } from '../returns/EntryDialog';
@@ -31,6 +35,7 @@ import {
   RepeatingFields,
   STOPPED,
   stopping,
+  ValueFields,
   type Wrong,
 } from '../returns/fields';
 import { KINDS, kindOf, type EntryView, type RepeatingEntry } from '../returns/kinds';
@@ -221,6 +226,39 @@ export function LoanForm({
             />
           )}
           <MortgageFields mortgage={loan} problems={problems} />
+        </>
+      )}
+    </EntryForm>
+  );
+}
+
+/** What a property is worth, by an appraisal or a guess of their own. */
+export function ValueForm({
+  value,
+  properties,
+  propertyId,
+  done,
+  cancel,
+}: Common & { value?: ValueRow }) {
+  return (
+    <EntryForm<ValueProblems>
+      noun="value"
+      title="Edit value"
+      id={value?.id ?? null}
+      removing={value && `${formatMoney(value.cents)} · ${fullDay(value.on)}`}
+      onSave={saveValueAction}
+      onRemove={removeValueAction}
+      done={done}
+      cancel={cancel}
+    >
+      {(problems) => (
+        <>
+          {propertyId ? (
+            <input type="hidden" name="propertyId" value={propertyId} />
+          ) : (
+            <PropertyField properties={properties} error={problems.propertyId} />
+          )}
+          <ValueFields value={value} problems={problems} />
         </>
       )}
     </EntryForm>

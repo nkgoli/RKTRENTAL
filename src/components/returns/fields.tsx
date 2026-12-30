@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Field, FormRow, Input, Select } from '@/components/ui';
 import type { EntryKind } from '@/lib/expenses/entry';
 import {
@@ -16,6 +16,9 @@ import { formatMoney } from '@/lib/ledger/statement';
 import { localToday } from '@/lib/local-day';
 import type { MortgageProblems } from '@/lib/mortgages/core';
 import type { MortgageView } from '@/lib/mortgages/view';
+import type { ValueProblems } from '@/lib/worth/core';
+import type { ValueRow } from '@/lib/worth/service';
+import { SOURCES } from '@/lib/worth/view';
 import look from '../look/look.module.css';
 import type { Ending } from '../look/useEntry';
 import { KINDS, kindOf, partyOf, type EntryView, type RepeatingEntry } from './kinds';
@@ -222,6 +225,51 @@ const Description = ({ text, error }: { text?: string | null; error?: string }) 
   </Field>
 );
 
+/** Everything about a value but the property it is for. */
+export function ValueFields({ value, problems }: { value?: ValueRow; problems: ValueProblems }) {
+  const sources = useId();
+  const [today] = useState(() => localToday());
+  return (
+    <>
+      <FormRow>
+        <Field label="Amount" error={problems.amount}>
+          <Input
+            name="amount"
+            inputMode="decimal"
+            placeholder="350,000"
+            autoComplete="off"
+            defaultValue={typed(value?.cents)}
+            required
+          />
+        </Field>
+        <Field label="Date" error={problems.valuedOn}>
+          <Input
+            name="valuedOn"
+            type="date"
+            max={today}
+            defaultValue={value?.on ?? today}
+            required
+          />
+        </Field>
+      </FormRow>
+      <Field label="Source" optional error={problems.source}>
+        <Input
+          name="source"
+          list={sources}
+          autoComplete="off"
+          maxLength={80}
+          defaultValue={value?.source ?? ''}
+        />
+      </Field>
+      <datalist id={sources}>
+        {SOURCES.map((source) => (
+          <option key={source} value={source} />
+        ))}
+      </datalist>
+    </>
+  );
+}
+
 /** Everything about a loan but the property it is for. */
 export function MortgageFields({
   mortgage,
@@ -272,7 +320,7 @@ export function MortgageFields({
       <FormRow>
         <Field
           label="Loan amount"
-          hint="For the interest in Taxes"
+          hint="For interest and equity"
           optional
           error={problems.loanAmount}
         >

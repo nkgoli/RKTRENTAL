@@ -13,6 +13,9 @@ import { cameIn } from '@/lib/ledger/held-deposit';
 import { currentPerHome } from '@/lib/leases/current';
 import { listRepeating, returningCosts } from '@/lib/expenses/repeats';
 import { listMortgages, loansByMonth } from '@/lib/mortgages/service';
+import { standingAfter, standingTogether, worthOver, type Standing } from '@/lib/worth/core';
+import { listValues } from '@/lib/worth/service';
+import type { WorthView } from '@/lib/worth/view';
 import { aheadOf } from './ahead';
 import { purchaseOf } from './purchase';
 import { computeReturns, portfolioReturns, type ReturnsMetrics } from './core';
@@ -33,6 +36,7 @@ export type PropertyReturns = {
   units: number;
   occupied: number;
   metrics: ReturnsMetrics;
+  worth: WorthView;
 };
 
 export type MonthlyPoint = { month: string; incomeCents: number; expensesCents: number };
@@ -240,7 +244,13 @@ export async function resolveReturnsPeriod(
 export type ReturnsOverview = {
   period: ResolvedPeriod;
   properties: PropertyReturns[];
-  portfolio: (PropertyReturns & { propertyName: 'Portfolio' }) | null;
+  portfolio:
+    | (Omit<PropertyReturns, 'worth'> & {
+        propertyName: 'Portfolio';
+        /** Of all that is known. */
+        worth: { standing: Standing & { known: number } };
+      })
+    | null;
   /** Chart series: one point per month, or per quarter for ranges beyond two years. */
   monthly: MonthlyPoint[];
   yearly: YearlyPoint[];
@@ -261,6 +271,7 @@ export type ReturnsOverview = {
  * due on the property's mortgages in it. Scheduled rent takes the active leases for the length of the period. The
  * yearly rates of a property count from its first rent, other income or cost on,
  * and as long as that is less than a year ago, the rest of the year is estimated.
+ * They go by what it was worth at the end of the period.
  */
 export async function loadReturnsOverview(
   organizationId: string,
@@ -279,12 +290,13 @@ export async function loadReturnsOverview(
 
   const month = monthKey(now);
   const known = { start: period.start, end: costsUntil(period, now) };
-  const [rents, everyIncome, everyCost, mortgages, first, leases, costsBack, incomeBack] =
+  const [rents, everyIncome, everyCost, mortgages, values, first, leases, costsBack, incomeBack] =
     await Promise.all([
       aggregateIncome(client, organizationId, period, held),
       aggregateOtherIncome(client, organizationId, known),
       aggregateExpenses(client, organizationId, known),
       listMortgages(organizationId, undefined, client),
+      listValues(organizationId, undefined, client),
       firstRecords(client, organizationId, held),
       listActiveLeases(client, organizationId),
       listRepeating(organizationId, {}, client).then((costs) =>
@@ -336,9 +348,11 @@ export async function loadReturnsOverview(
   const costsOf = Map.groupBy(everyCost, ({ propertyId }) => propertyId);
   const leasesOf = Map.groupBy(leases, ({ unit }) => unit.propertyId);
   const mortgagesOf = Map.groupBy(mortgages, ({ propertyId }) => propertyId);
+  const valuesOf = Map.groupBy(values, ({ propertyId }) => propertyId);
   const rows: PropertyReturns[] = properties.map((property) => {
     const { id } = property;
     const occupied = property.units.filter((u) => u.status === 'OCCUPIED').length;
+    const worth = { values: valuesOf.get(id) ?? [], purchase: purchaseOf(property) };
     const metrics = computeReturns({
       incomeCents: incomeByProperty.get(id) ?? 0,
       expensesCents: expensesByProperty.get(id) ?? 0,
@@ -356,16 +370,19 @@ export async function loadReturnsOverview(
             })
           : undefined,
       }),
-      ...purchaseOf(property),
+      ...worth.purchase,
+      ...worthOver(worth, months, month),
       mortgaged: loans.has(id),
       scheduledRentCents: scheduledByProperty.get(id) ?? 0,
     });
+    const standing = standingAfter(worth, mortgagesOf.get(id) ?? [], period, now);
     return {
       propertyId: id,
       propertyName: property.name,
       units: property.units.length,
       occupied,
       metrics,
+      worth: { ...worth, standing },
     };
   });
 
@@ -381,6 +398,7 @@ export async function loadReturnsOverview(
       units: totalUnits,
       occupied: occupiedUnits,
       metrics: portfolioReturns(rows.map((row) => row.metrics)),
+      worth: { standing: standingTogether(rows.map((row) => row.worth.standing)) },
     },
     monthly: bucketSeries(period, monthlyIncome, monthlyExpenses),
     yearly: yearlyTotals(monthlyIncome, monthlyExpenses, period),

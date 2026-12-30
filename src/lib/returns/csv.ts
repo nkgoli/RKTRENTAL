@@ -1,14 +1,17 @@
+import type { Standing } from '@/lib/worth/core';
 import { formatPercent, type ReturnsMetrics } from './core';
 
-const ESTIMATED = { none: 'No', some: 'Partly', all: 'Yes' };
+const HOW_MANY = { none: 'No', some: 'Partly', all: 'Yes' };
 
 export type ReturnsCsvRow = {
   propertyName: string;
   metrics: ReturnsMetrics;
+  worth: { standing: Standing };
 };
 
-function dollars(cents: number): string {
-  return (cents / 100).toFixed(2);
+/** Nothing where nobody knows. */
+function dollars(cents: number | null): string {
+  return cents === null ? '' : (cents / 100).toFixed(2);
 }
 
 /** One value. What somebody typed must not be taken for a formula. */
@@ -20,9 +23,9 @@ export function cell(value: string, untrustedText = false): string {
 
 /**
  * Builds the owner-ready CSV export: one row per property plus a Portfolio
- * total row. ROI adds assumed appreciation and yield uses scheduled rent; their headers say so,
- * keeping them apart from recorded results. Money is plain dollars with two places and ratios are
- * percents, so the file opens cleanly in a spreadsheet.
+ * total row. ROI adds appreciation, which can be assumed, and yield uses scheduled rent; their headers
+ * say so, keeping them apart from recorded results. Money is plain dollars with two places and ratios
+ * are percents, so the file opens cleanly in a spreadsheet.
  */
 export function buildReturnsCsv(
   rows: ReturnsCsvRow[],
@@ -40,10 +43,14 @@ export function buildReturnsCsv(
     'Cash flow',
     'Cap rate (per year)',
     'Cash-on-cash (per year)',
-    'ROI (per year, estimate: incl. 3%/yr assumed appreciation)',
+    'ROI (per year, incl. appreciation)',
     'Yield (per year, scheduled rent)',
     'Expense ratio',
     'Rates estimated (less than a year of records)',
+    'Appreciation assumed (3% per year)',
+    'Property value',
+    'Owed on loans',
+    'Equity',
   ];
   const line = (row: ReturnsCsvRow) =>
     [
@@ -60,7 +67,11 @@ export function buildReturnsCsv(
       formatPercent(row.metrics.roi),
       formatPercent(row.metrics.yieldRate),
       formatPercent(row.metrics.expenseRatio),
-      ESTIMATED[row.metrics.estimated],
+      HOW_MANY[row.metrics.estimated],
+      HOW_MANY[row.metrics.assumed],
+      dollars(row.worth.standing.valueCents),
+      dollars(row.worth.standing.owedCents),
+      dollars(row.worth.standing.equityCents),
     ].join(',');
   const lines = [header.map((value) => cell(value)).join(','), ...rows.map(line)];
   if (portfolio) lines.push(line(portfolio));

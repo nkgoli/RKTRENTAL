@@ -4,8 +4,9 @@ Recorded, period-scoped returns for **one property**, for comparison with ROI pr
 It reads the rent ledger and the records of other income and expenses only, never writes, and never
 fills a gap with an assumption. The returns screen (`computeReturns` / `loadReturnsOverview` in
 `src/lib/returns/core.ts` and `queries.ts`) counts the same loan payments, but takes a property
-without a mortgage for one without a loan and assumes 3% appreciation a year. Those two must not be
-presented as actual results.
+without a mortgage for one without a loan. It goes by what a property is worth today, and its ROI adds
+the yearly gain in value: from the values that were entered (`src/lib/worth`), or 3% a year where they
+don't tell. None of these may be presented as actual results. A cap rate here is on the purchase price.
 
 ## Entry points
 

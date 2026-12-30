@@ -12,6 +12,7 @@ const loan = (over: Partial<MortgageView> = {}): MortgageView => ({
   lastPaymentOn: null,
   amountCents: null,
   rate: null,
+  owedCents: null,
   term: 'Since Nov 2025',
   running: true,
   ...over,
@@ -46,6 +47,7 @@ const elm: Books = {
     loanAmountCents: 30_000_000,
     mortgaged: true,
   },
+  values: [],
 };
 
 /** Twelve homes, and nobody has said what they cost. */
@@ -58,6 +60,7 @@ const maple: Books = {
   costs: { INSURANCE: { '2026-12': 150_000 }, REPAIRS: { '2026-11': 40_000, '2026-12': 90_000 } },
   loans: {},
   purchase: { purchasePriceCents: null, downPaymentCents: null, loanAmountCents: null },
+  values: [],
   ahead: ahead(2_200_000, 0),
 };
 
@@ -76,6 +79,7 @@ export const cedar: Books = {
     loanAmountCents: 21_000_000,
     mortgaged: true,
   },
+  values: [],
   ahead: ahead(200_000, 90_000),
 };
 

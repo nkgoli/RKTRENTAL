@@ -8,7 +8,7 @@ import { buildReturnsCsv, type ReturnsCsvRow } from '../../src/lib/returns/csv';
 import { MAX_FILE_BYTES } from '../../src/lib/storage/types';
 
 const metrics = {
-  purchasePriceCents: 1_000_000,
+  valueCents: 1_000_000,
   incomeCents: 100_000,
   expensesCents: 25_000,
   debtServiceCents: 10_000,
@@ -24,6 +24,7 @@ const metrics = {
   estimated: 'none' as const,
   cashInvestedCents: 500_000,
   appreciationCents: 10_000,
+  assumed: 'none' as const,
 };
 
 it('lets everything through that somebody can send at once', () => {
@@ -116,6 +117,7 @@ describe('returns CSV formula protection', () => {
     const row: ReturnsCsvRow = {
       propertyName: '=HYPERLINK("https://attacker.example", "click")',
       metrics,
+      worth: { standing: { valueCents: 1_000_000, owedCents: 0, equityCents: 1_000_000 } },
     };
     const csv = buildReturnsCsv([row], null, '\t@SUM(1+1)');
     expect(csv).toContain("'=HYPERLINK(");

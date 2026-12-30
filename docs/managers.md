@@ -23,8 +23,8 @@ The bar has four places. On a phone they are at the bottom of the screen.
   click a number above to see only those homes. A home opens beside the others
   with its tenants, rent, lease, repairs, files and photos.
 - **Money** (`/money`) — what came in, what it cost and what is left, for a
-  month or a year. Click a property for its other income, costs, loans and
-  return.
+  month or a year. Click a property for its other income, costs, loans, value
+  and return.
 - **Leasing** (`/leasing`) — the homes to find tenants for and the leases that
   end, each with how far it is and a button for the next step. Templates,
   applications and all leases are at the top.
@@ -441,10 +441,10 @@ somebody else who knew your password.
 - **Money** (`/money`) — what came in, what it cost and what is left, for a
   month or a year. **Return** is the cap rate of the last twelve months, with
   **≈** when some of them are estimated. Click a property to see its months,
-  other income, costs, loans and purchase price; click a kind of cost or income
-  to see each one, and one of those to change or remove it. **Add** in the panel
-  enters one of them or a loan. **⋯** leads to taxes, returns, ROI analysis and
-  owner payouts, and exports what you are looking at.
+  other income, costs, loans and value; click a kind of cost or income to see
+  each one, and one of those to change or remove it. **Add** in the panel enters
+  one of them, a loan or a value. **⋯** leads to taxes, returns, ROI analysis
+  and owner payouts, and exports what you are looking at.
 - **Other income** — what comes in besides the rent: from the laundry or a
   vending machine, for storage, or for a parking space or a garage that somebody
   rents who doesn't live there. Enter it with **Add**, for the **Whole
@@ -461,6 +461,18 @@ somebody else who knew your password.
   year** leads to each cost and to the home's return. There **Own costs** count
   in full, and **Shared costs** are the home's part of what was spent on the
   whole building, by its rent. A home that is archived keeps its costs.
+- **What a property is worth** — open it in **Money** or **Returns** and press
+  **Add** beside **Value**: the amount, its day and, if you like, where it comes
+  from, such as an appraisal. Every value stays on record, so you see how it
+  changed. Click one to put it right or to remove it. Cap rate and yield go by
+  the last one, and by the purchase price as long as there is none; cash-on-cash
+  goes by what you paid yourself. **Equity** is the value less what you still
+  owe. That follows from the amount, the rate and the payments of each loan, or
+  is what you borrowed to buy it until you enter a loan. ROI adds what the
+  property gained a year, by two values at least a year apart. The purchase
+  price counts as one if **Acquisition date** is filled in under **ROI details**
+  when you edit the property. Where there are no two, ROI assumes 3%, and
+  **Returns** says so.
 - **Taxes** (`/taxes`) — a year for your tax return, property by property, by the
   lines of Schedule E. Income and costs count in the year the money came in or
   went out, also for homes you have archived since. Click a property for its

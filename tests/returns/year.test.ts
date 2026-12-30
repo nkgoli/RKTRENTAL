@@ -8,6 +8,7 @@ import {
   type ReturnsInput,
 } from '@/lib/returns/core';
 import { buildReturnsCsv } from '@/lib/returns/csv';
+import { standingOf } from '@/lib/worth/core';
 import {
   byKind,
   isNew,
@@ -359,19 +360,23 @@ describe('an estimated rate', () => {
     expect(portfolioReturns([estimate, unknown]).estimated).toBe('all');
     expect(portfolioReturns([old, unknown]).estimated).toBe('none');
 
+    const worth = { standing: standingOf(null, 0) };
     const csv = buildReturnsCsv(
       [
-        { propertyName: 'New', metrics: estimate },
-        { propertyName: 'Old', metrics: old },
+        { propertyName: 'New', metrics: estimate, worth },
+        { propertyName: 'Old', metrics: old, worth },
       ],
-      { propertyName: 'Portfolio', metrics: some },
+      { propertyName: 'Portfolio', metrics: some, worth },
       '12M',
     );
-    const last = csv
+    const estimated = csv
       .trim()
       .split('\n')
-      .map((line) => line.split(',').at(-1));
-    expect(last).toEqual(['Rates estimated (less than a year of records)', 'Yes', 'No', 'Partly']);
+      .map((line) => line.split(',').at(-5));
+    expect(estimated).toEqual([
+      'Rates estimated (less than a year of records)',
+      ...['Yes', 'No', 'Partly'],
+    ]);
     expect(csv).toContain('8.0%');
     expect(csv).not.toContain('≈');
   });

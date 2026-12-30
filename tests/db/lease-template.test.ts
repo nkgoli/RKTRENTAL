@@ -545,7 +545,8 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('lease template persiste
       await archiveTemplate(organizationId, standard, true, prisma);
       const { templates, archived, standardId } = await listTemplates(organizationId, prisma);
       expect(templates.map(({ id }) => id)).toEqual([standardId]);
-      expect(archived.map(({ id }) => id)).toEqual([standard, texas]);
+      // Both can have been put away in the same millisecond.
+      expect(archived.map(({ id }) => id).sort()).toEqual([standard, texas].sort());
       expect(await starts()).toBe(standardId);
     });
 

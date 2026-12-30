@@ -383,8 +383,12 @@ for (const [name, given] of Object.entries(pages)) {
         return { status: response.status() < 500, told: told.sort() };
       };
       // Their name and their logo stand on it as well.
-      const sign = [secrets.word, theirs.listing.logo];
-      const published = [...sign, ...shows.map((one) => theirs.listing[one])].sort();
+      const { word } = secrets;
+      const published = [
+        word,
+        theirs.listing.logo,
+        ...shows.map((one) => theirs.listing[one]),
+      ].sort();
       const { landlord, home } = theirs.listing;
       for (const with_ of [
         signedOut,
@@ -396,7 +400,8 @@ for (const [name, given] of Object.entries(pages)) {
         // There is no such home at the address of another landlord.
         expect(await look(with_, { ...ours.listing, home })).toEqual({ status: true, told: [] });
         const { told } = await look(with_, { ...ours.listing, landlord });
-        expect(told).toEqual(name.includes('[home]') ? sign.sort() : published);
+        // Nothing but the address that was asked for.
+        expect(told).toEqual(name.includes('[home]') ? [word] : published);
       }
     });
     continue;

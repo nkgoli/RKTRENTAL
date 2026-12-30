@@ -9,6 +9,7 @@ vi.mock('@/components/company/logo-file', () => ({ logoFrom: mocks.logo }));
 import { CompanyForm } from '@/components/company/CompanyForm';
 import { ToastProvider } from '@/components/ui';
 import type { Company } from '@/lib/company/core';
+import { pressButton } from '../press';
 import { company } from '../support/company';
 
 const wide = { href: '/logo/one.png?v=1', width: 600, height: 100 };
@@ -103,7 +104,7 @@ describe('the company', () => {
     );
     expect(screen.queryByText('Company saved')).toBeNull();
     saved(harbor);
-    await user.click(button('Save'));
+    await pressButton('Save');
     await screen.findByText('Company saved');
     expect(screen.queryByText('Enter a valid email.')).toBeNull();
     expect(file().getAttribute('aria-invalid')).toBeNull();

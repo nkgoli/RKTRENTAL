@@ -23,6 +23,7 @@ import { listingLandlord, memory } from './listing-landlord';
 import { rolledBack } from './rolled-back';
 import { ruleLandlord } from './rule-landlord';
 import { stayLandlord } from './stay-landlord';
+import { inside, whileOpen } from './while-open';
 
 const harbor: CompanyDetails = {
   name: 'Harbor Homes LLC',
@@ -33,8 +34,8 @@ const harbor: CompanyDetails = {
 const logo = (of: number) => ({ body: new Uint8Array([of]), width: 600, height: 100 });
 
 describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('the company (PostgreSQL)', () => {
-  const prisma = connect();
-  afterAll(() => prisma.$disconnect());
+  const [prisma, other] = [connect(), connect()];
+  afterAll(() => Promise.all([prisma.$disconnect(), other.$disconnect()]));
   const check = (title: string, run: (client: PrismaClient) => Promise<void>) =>
     it(title, () => rolledBack(prisma, run));
 
@@ -113,6 +114,33 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('the company (PostgreSQL
       expect(storage.keys()).toHaveLength(1);
       expect(storage.keys()).not.toContain(kept);
     });
+
+    it('has one logo when two are saved at once', async () => {
+      const { id: organizationId } = await prisma.organization.create({
+        data: { name: 'Harbor Homes' },
+      });
+      try {
+        const { id: subjectId } = await prisma.user.create({
+          data: {
+            ...{ organizationId, name: 'Jordan Mills', role: 'MANAGER' },
+            email: `jordan-${organizationId}@example.test`,
+          },
+        });
+        const storage = memory();
+        const save = (client: PrismaClient, of: number) =>
+          saveCompany({ organizationId, subjectId }, harbor, logo(of), { client, storage });
+        const second = await whileOpen(
+          prisma,
+          (tx) => save(inside(tx), 1),
+          () => save(other, 2),
+        );
+        expect(await loadCompany(organizationId, prisma)).toEqual(second);
+        expect([...storage.files.values()]).toEqual([new Uint8Array([2])]);
+      } finally {
+        await prisma.user.deleteMany({ where: { organizationId } });
+        await prisma.organization.delete({ where: { id: organizationId } });
+      }
+    }, 30_000);
 
     check('goes with the company', async (client) => {
       const { organizationId, save } = await start(client);
@@ -264,6 +292,27 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('the company (PostgreSQL
       expect((await read(client, h, next.id)).statement.replyTo).toBe(harbor.address);
       await moveOutTenant(h.organizationId, casey.id, next.id, client, now, d('2026-12-31'));
       expect((await drafts(client, h)).at(-1)).toMatchObject({ replyTo: harbor.address });
+    });
+
+    check('about a deposit are answered where that landlord is', async (client) => {
+      const h = await stayLandlord(client, now);
+      await say(client, h);
+      const from = async (landlord_name: string, landlord_address: string) => {
+        const lease = await h.lives([await h.resident('Casey Wu')], '2026-01-01', {
+          deposit: '900',
+          termsSnapshot: { context: { values: { landlord_name, landlord_address } } },
+        });
+        const { landlord, replyTo } = (await read(client, h, lease.id)).statement;
+        return [landlord, replyTo];
+      };
+      // The company has moved since that lease was signed.
+      const company = ['Harbor Homes', harbor.address];
+      expect(await from('Harbor Homes', '1 Old Row, Austin, TX 78701')).toEqual(company);
+      // It only looks after the home. The deposit is the owner’s.
+      const olive = ['Olive Owner', '7 Pine St, Austin, TX 78703'];
+      expect(await from(olive[0], olive[1])).toEqual(olive);
+      // Nobody has ever said where they are.
+      expect(await from(olive[0], '')).toEqual([olive[0], harbor.address]);
     });
 
     check('stand on a condition report and on a house rule', async (client) => {

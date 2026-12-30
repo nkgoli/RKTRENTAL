@@ -2,7 +2,7 @@ import { PDFDocument } from 'pdf-lib';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import { letterheadOf } from '@/lib/company/letterhead';
-import { LEFT, Paper, RIGHT, STYLES, type Letterhead } from '@/lib/pdf/paper';
+import { COLUMN_GAP, LEFT, Paper, RIGHT, STYLES, type Letterhead } from '@/lib/pdf/paper';
 import { drawings, printedLines, type Line } from '../support/pdf';
 
 const png = async (width: number, height: number) => ({
@@ -39,14 +39,18 @@ const draw = async (letterhead: Letterhead) => {
     const [width, height] = moves.find(([a]) => a !== 1)!;
     return { x, bottom, width, height };
   });
+  /** Lines that are drawn: where each begins and ends. */
+  const rules = [...drawings(pdf)[0].matchAll(/(\S+) (\S+) m\n(\S+) (\S+) l\nS/g)].map(
+    ([, ...at]) => at.map(Number),
+  );
   const endOf = ({ text, x }: Line, style: keyof typeof STYLES) =>
     x + paper.widthOf(text, STYLES[style]);
-  return { top, y, lines, pictures, endOf };
+  return { top, y, lines, pictures, rules, endOf };
 };
 
 describe('the top of a company’s letters', () => {
   it('has its name on the left and how to reach it on the right', async () => {
-    const { top, y, lines, pictures, endOf } = await draw(harbor);
+    const { top, y, lines, pictures, rules, endOf } = await draw(harbor);
     expect(pictures).toEqual([]);
     expect(lines.map(({ text }) => text)).toEqual([
       ...['Harbor Homes LLC', '9 Cedar Row', 'Suite 2', 'Austin, TX 78702'],
@@ -61,6 +65,8 @@ describe('the top of a company’s letters', () => {
     expect(heights).toEqual(heights.toSorted((a, b) => b - a));
     expect(y).toBeLessThan(heights.at(-1)!);
     expect(top - y).toBeLessThan(110);
+    // A line over the whole width goes below, and the letter begins under it.
+    expect(rules).toEqual([[LEFT, y, RIGHT, y]]);
   });
 
   it('has the logo in the place of the name, which goes on the right', async () => {
@@ -72,6 +78,18 @@ describe('the top of a company’s letters', () => {
     expect(logo.bottom + logo.height).toBeLessThanOrEqual(top);
     const [square] = (await draw({ ...harbor, logo: await png(240, 240) })).pictures;
     expect(square).toMatchObject({ x: LEFT, width: 44, height: 44 });
+  });
+
+  it('keeps off the logo, however much there is to say', async () => {
+    const name = 'Harbor Homes and Gardens '.repeat(6).trim();
+    // So long that it fills every line it has.
+    const email = `${'office'.repeat(16)}@harbor.example`;
+    const { lines, pictures } = await draw({ ...harbor, name, email, logo: await png(600, 100) });
+    expect(lines.length).toBeGreaterThan(7);
+    const begins = Math.min(...lines.map(({ x }) => x));
+    expect(begins).toBeGreaterThanOrEqual(LEFT + pictures[0].width + COLUMN_GAP - 0.1);
+    // It has all the room there is.
+    expect(begins).toBeLessThan(LEFT + pictures[0].width + COLUMN_GAP + 8);
   });
 
   it('is as low as what it has to say', async () => {

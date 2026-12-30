@@ -247,5 +247,9 @@ describe('an email of a company', () => {
     expect(html).not.toMatch(/<script|<i>/);
     expect(head(html)).toContain('alt="Harbor &quot;Homes&quot; &lt;script&gt;"');
     expect(foot(html)).toContain('a@b.example&quot;&gt;&lt;i&gt;');
+    // Beside a sign the name is written out.
+    const sign = { ...harbor, ...said, logo: { ...wide, width: 240, height: 240 } };
+    const beside = head(mailHtml(signedBy({ ...content, from: hostile }, sign)));
+    expect(words(beside)).toBe('Harbor &quot;Homes&quot; &lt;script&gt;');
   });
 });

@@ -677,6 +677,20 @@ describe('what the team wrote down', () => {
     expect([about, data.get('body')]).toEqual([{ unitId: '2a' }, 'First']);
     expect(address()).toBe('/properties?home=2a');
   });
+
+  it('is about the building where that is what is open', async () => {
+    mocks.note.mockResolvedValue({ saved: true });
+    mocks.load.mockResolvedValue(today(all));
+    const whole = 'Maple Court · Whole building';
+    show('/properties?home=maple');
+    await userEvent.click(panel(whole).getByRole('button', { name: 'Add note' }));
+    const box = screen.getByRole('dialog');
+    fireEvent.change(within(box).getByLabelText('Note'), { target: { value: 'Boiler serviced' } });
+    await pressButton('Save', box);
+    await screen.findByText('Note added');
+    const [about, data] = mocks.note.mock.calls[0];
+    expect([about, data.get('body')]).toEqual([{ propertyId: 'maple' }, 'Boiler serviced']);
+  });
 });
 
 describe('a payment', () => {

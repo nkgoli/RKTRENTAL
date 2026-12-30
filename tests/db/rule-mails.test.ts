@@ -56,6 +56,19 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('emails about house rule
     });
   });
 
+  check('are answered by the company once it has an address', async (o, client) => {
+    const office = 'office@harbor.example';
+    await client.organization.update({
+      where: { id: o.organizationId },
+      data: { email: office },
+    });
+    await o.add();
+    await o.round(2);
+    expect(o.mail.send.mock.calls.map(([{ replyTo }]) => replyTo)).toEqual(
+      everybody.map(() => office),
+    );
+  });
+
   check('go to a building, or to one home', async (o) => {
     await o.add({ place: o.places.maple, title: 'Trash' });
     await o.add({ place: o.places.shared, title: 'Dog' });

@@ -338,6 +338,16 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('emails that go out by t
     await database.user.update({ where: { id: h.jordan.id }, data: { role: 'OWNER' } });
     await h.run(at('2027-01-29'), mail.channel);
     expect(mail.send.mock.lastCall![0].replyTo).toBe(h.first.email);
+    // The company has an address of its own now.
+    const office = 'office@harbor.example';
+    await database.organization.update({
+      where: { id: h.organizationId },
+      data: { email: office },
+    });
+    await h.run(at('2027-02-26'), mail.channel);
+    expect(mail.send.mock.calls.map(([{ replyTo }]) => replyTo)).toEqual([
+      ...[h.jordan.email, h.first.email, office],
+    ]);
   });
 
   it('can be turned off by a tenant, who stays signed in', async () => {

@@ -440,6 +440,27 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('homes (PostgreSQL)', ()
       expect(only.buildings.map(broken)).toEqual([[]]);
     }));
 
+  it('has what was written down about each home, and about all of its building', () =>
+    test(async ({ home, organizationId, client }) => {
+      const [first, second] = [await home(), await home()];
+      const { propertyId } = await client.unit.findUniqueOrThrow({ where: { id: first } });
+      const write = (unitId: string | null, body: string) =>
+        client.note.create({
+          data: { organizationId, propertyId, unitId, authorName: 'Jordan Mills', body },
+        });
+      await write(first, 'Quiet neighbors');
+      await write(null, 'Boiler is from 2019');
+      const said = ({ notes, noteCount }: Pick<Site, 'notes' | 'noteCount'>) => [
+        ...[noteCount, ...notes.map(({ text }) => text)],
+      ];
+      const [building] = (await loadHomes(manager(organizationId), now, { client })).buildings;
+      expect(said(building)).toEqual([1, 'Boiler is from 2019']);
+      expect(Object.fromEntries(building.homes.map((one) => [one.id, said(one)]))).toEqual({
+        [first]: [1, 'Quiet neighbors'],
+        [second]: [0],
+      });
+    }));
+
   it('leaves out what was put away, and other people’s homes', () =>
     test(async ({ home, see, organizationId, client }) => {
       const [here, gone] = [await home(), await home()];

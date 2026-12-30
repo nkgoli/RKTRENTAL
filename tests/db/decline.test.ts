@@ -295,6 +295,15 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('declining applicants (P
     await h.report(id, { credit: 590 }, new Date('2026-12-20T10:00:00.000Z'));
     await h.report(id, { credit: 612 }, new Date('2026-12-22T10:00:00.000Z'));
     expect((await h.write(id))[0].letter.score).toMatchObject({ points: 612, on: '2026-12-22' });
+    // Nine in the evening of that day in Chicago.
+    const { client, sender } = h;
+    await client.screeningReport.updateMany({
+      where: { applicationId: id, completedAt: new Date('2026-12-22T10:00:00.000Z') },
+      data: { completedAt: new Date('2026-12-23T03:00:00.000Z') },
+    });
+    const options = { client, now, zone: 'America/Chicago' };
+    const [{ letter }] = await declining(sender.organizationId, [id], options);
+    expect(letter.score).toMatchObject({ points: 612, on: '2026-12-22' });
   });
 
   check('declines somebody who hasn’t been screened', async (h) => {

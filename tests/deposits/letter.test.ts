@@ -169,6 +169,19 @@ describe('one that went out before it was written down', () => {
   });
 });
 
+describe('one that is written in the evening', () => {
+  it('has the date it is there', async () => {
+    // Half past nine in Chicago, where it is still the 4th.
+    const evening = { on: new Date('2027-01-05T03:30:00Z'), zone: 'America/Chicago' };
+    const { text, at, pdf } = await letter(evening);
+    expect(at('January 4, 2027').y).toBe(at('Harbor Homes').y);
+    expect(text).not.toContain('January 5');
+    expect(pdf.getCreationDate()).toEqual(evening.on);
+    const late = await letter({ ...evening, sentOn: new Date('2026-12-20T00:00:00Z') });
+    expect(late.lines.find(({ y }) => y === FOOTER)!.text).toMatch(/Recorded January 4, 2027$/);
+  });
+});
+
 describe('what went back before', () => {
   it('comes off what is held', async () => {
     const { text, at } = await letter({

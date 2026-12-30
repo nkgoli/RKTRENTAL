@@ -583,6 +583,12 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('condition reports', () 
       expect(printedText(pdf)).toContain('Maple Court, 1 Maple St, Unit 101, Austin, TX 78701');
       expect(printedText(pdf)).toContain('Small chip');
       expect(printedText(pdf)).not.toContain('can’t be opened');
+      expect(printedText(pdf)).toContain('Small chip Alex Rivera, Dec 20, 2026');
+      // It is past midnight where this one is read.
+      const far = (await conditionFile({ ...alex, zone: 'Asia/Tokyo' }, report, options))!;
+      expect(printedText(await PDFDocument.load(far.body))).toContain(
+        'Small chip Alex Rivera, Dec 21, 2026',
+      );
       // A file that is lost doesn't stop the rest.
       storage.files.clear();
       const without = (await conditionFile(jordan, report, options))!;

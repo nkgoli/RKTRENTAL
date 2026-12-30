@@ -17,6 +17,7 @@ import {
   type Shown,
 } from '@/lib/pdf/paper';
 import { formatDate } from '@/lib/properties/format';
+import { dateIn } from '@/lib/reader-day';
 import { getStorage } from '@/lib/storage/config';
 import { webPictures, type WebPicture } from '@/lib/storage/pictures';
 import type { StorageAdapter } from '@/lib/storage/types';
@@ -38,13 +39,13 @@ type Content = {
 const SIGNS: Record<Side, string> = { LANDLORD: 'Landlord', TENANT: 'Tenant' };
 type Photos = ReadonlyMap<string, WebPicture>;
 
-const dayOf = (moment: string) => formatDate(new Date(moment));
-
-/** What was added to a room, the photos first. */
+/** What was added to a room, the photos first. Its days are those of whoever reads it. */
 export function shownIn(
   entries: readonly Pick<Entry, 'photo' | 'text' | 'by' | 'on' | 'edited'>[],
   photos: Photos,
+  zone: string | undefined,
 ): Shown[] {
+  const dayOf = (moment: string) => formatDate(dateIn(zone, new Date(moment)));
   const inOrder = [
     ...entries.filter(({ photo }) => photo),
     ...entries.filter(({ photo }) => !photo),
@@ -79,7 +80,7 @@ export async function conditionPdf(
   content: Content,
   photos: Photos,
   now: Date,
-  letterhead: Letterhead | null = null,
+  { letterhead = null, zone }: { letterhead?: Letterhead | null; zone?: string } = {},
 ): Promise<Uint8Array> {
   const { at, home, address, landlord, tenants, day, report } = await printable(content);
   const title = `${AT_NAME[at]} condition`;
@@ -105,7 +106,7 @@ export async function conditionPdf(
   paper.rule(paper.y);
 
   for (const { name, entries, before } of report.rooms) {
-    const [then, now] = [shownIn(before, photos), shownIn(entries, photos)];
+    const [then, now] = [before, entries].map((all) => shownIn(all, photos, zone));
     const some = [...then, ...now];
     paper.heading(name, some.some((one) => 'photo' in one) ? 220 : 50);
     if (!some.length) paper.lines(['Nothing added'], LEFT, STYLES.small);
@@ -126,7 +127,7 @@ export async function conditionPdf(
       paper.lines(paper.wrap(who.by, width, STYLES.strong), x, STYLES.strong);
       const [signed, recorded] = [who.on, who.paper.on].map((moment) => new Date(moment));
       const said = [
-        `${SIGNS[side]}, on paper, ${longDate(signed)}`,
+        `${SIGNS[side]}, on paper, ${longDate(dateIn(zone, signed))}`,
         `Recorded by ${who.paper.by}, ${stamp(recorded)}`,
       ];
       for (const one of said) paper.lines(paper.wrap(one, width, STYLES.small), x, STYLES.small);
@@ -178,7 +179,7 @@ export async function conditionFile(
     storage = getStorage(),
   }: { client?: PrismaClient; now?: Date; storage?: Pick<StorageAdapter, 'get'> } = {},
 ): Promise<{ name: string; body: Uint8Array } | null> {
-  const { organizationId } = person;
+  const { organizationId, zone } = person;
   const found = await client.conditionReport.findFirst({
     where: { id: reportId, organizationId },
     select: { leaseId: true, at: true },
@@ -223,6 +224,6 @@ export async function conditionFile(
   };
   return {
     name: `${home} ${AT_NAME[at].toLowerCase()} condition.pdf`,
-    body: await conditionPdf(content, await picturesOf(files, storage), now, letterhead),
+    body: await conditionPdf(content, await picturesOf(files, storage), now, { letterhead, zone }),
   };
 }

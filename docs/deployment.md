@@ -155,9 +155,9 @@ a manager.
 2. Run migrations (automatic in the Docker entrypoint).
 3. Serve over HTTPS behind your proxy; the app trusts its session cookie
    (`rr_session`). The only other cookie, `rr_zone`, has the time zone of the
-   browser, for the dates on the pages. Let the proxy pass requests of up to
-   130 MB (`client_max_body_size` in nginx): a repair report can come with five
-   photos of 25 MB.
+   browser, for the dates on pages and letters. Let the proxy pass requests of
+   up to 130 MB (`client_max_body_size` in nginx): a repair report can come with
+   five photos of 25 MB.
 4. Persist `STORAGE_LOCAL_DIR` or use S3 storage.
 5. Watch **Connected services** and Stripe's dashboard for failed webhooks after
    deploy.

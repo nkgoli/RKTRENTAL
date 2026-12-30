@@ -384,6 +384,14 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('house rules', () => {
       'Harbor Homes December 28, 2026 House rule Quiet hours Applies to All homes From January 27, 2027 No loud music after 10 PM.',
     );
     expect(await ruleNotice('somebody', id, { client, now, storage })).toBeNull();
+    // Printed at ten in the evening, it has the date it is there.
+    const evening = { client, now: new Date('2026-12-30T04:00:00Z'), storage };
+    const dated = async (zone?: string) => {
+      const file = await ruleNotice(organizationId, everywhere.id, { ...evening, zone });
+      return printedText(await PDFDocument.load(file!.body));
+    };
+    expect(await dated('America/Chicago')).toMatch(/^Harbor Homes December 29, 2026 House rule/);
+    expect(await dated()).toMatch(/^Harbor Homes December 30, 2026 House rule/);
   });
 
   check('go with a draft that is deleted', async (o, client) => {

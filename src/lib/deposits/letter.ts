@@ -20,6 +20,7 @@ import {
   type Shown,
   type Style,
 } from '@/lib/pdf/paper';
+import { todayIn } from '@/lib/reader-day';
 import type { StorageAdapter } from '@/lib/storage/types';
 import { howPaid, type Line, type Statement } from './core';
 import { demandOf } from './law';
@@ -33,8 +34,10 @@ export type Letter = {
   statement: Statement;
   /** Of the home. Its law can ask for certain words. */
   state: string;
-  /** The day it is written. */
+  /** When it is written. */
   on: Date;
+  /** Where whoever writes it is: it has their date. */
+  zone?: string;
   /** The day it went out, where that was before it was written down here. */
   sentOn?: Date | null;
   /** What the rooms looked like that something was taken off for. */
@@ -54,6 +57,7 @@ export async function letterPdf({
   letterhead = null,
   state,
   on,
+  zone,
   sentOn,
   ...given
 }: Letter): Promise<Uint8Array> {
@@ -87,7 +91,8 @@ export async function letterPdf({
       style,
     );
   const first = paper.y;
-  const date = longDate(sentOn ?? on);
+  const today = new Date(todayIn(zone, on));
+  const date = longDate(sentOn ?? today);
   // Who writes is on the letterhead already where the company is the landlord.
   if (letterhead?.name === landlord && (!replyTo || isSamePlace(replyTo, letterhead.address ?? '')))
     paper.across(date);
@@ -208,7 +213,7 @@ export async function letterPdf({
     'Receipts',
     receipts.map((file, index) => ({ ...file, name: names[index] })),
   );
-  const recorded = sentOn ? [`Recorded ${longDate(on)}`] : [];
+  const recorded = sentOn ? [`Recorded ${longDate(today)}`] : [];
   paper.foot([home, title, ...recorded].join('  ·  '));
   attach();
   return paper.pdf.save();
@@ -228,7 +233,8 @@ export async function letterOf(
     now,
     storage,
     sentOn,
-  }: { now: Date; storage: Pick<StorageAdapter, 'get'>; sentOn?: Date | null },
+    zone,
+  }: { now: Date; storage: Pick<StorageAdapter, 'get'> } & Pick<Letter, 'sentOn' | 'zone'>,
 ): Promise<Uint8Array> {
   const deductions = deposit.row?.deductions ?? [];
   const ids = [...new Set(deductions.flatMap(({ room }) => room?.id ?? []))];
@@ -257,12 +263,14 @@ export async function letterOf(
         edited: editedAt && editedAt.toISOString(),
       })),
       photos,
+      zone,
     );
   return letterPdf({
     letterhead,
     statement,
     state: deposit.last.unit.property.state,
     on: now,
+    zone,
     sentOn,
     rooms: rooms.map(({ name, entries, before }) => ({
       name,

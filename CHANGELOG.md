@@ -221,6 +221,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - **Today**, **Tomorrow** and **Yesterday**, how many days something is late or still has, and the day something happened go by your own date, for tenants too. They went by the date in UTC, which is tomorrow already in an American evening: a visit booked for the next day read **Today**, and rent 27 days late read 28.
 - Forms do the same. A repair that was reported or finished in the evening, and an application, had the next day in its form.
 - A new lease for an empty home starts on your own date, too. In the evening it suggested the next day.
+- Dates on letters and printed pages go by it as well: a deposit statement, a house rule as a notice, a condition report, and the date of a credit score in the letter that tells an applicant no. A letter written in the evening had the next day on it.
 - When rent is due or late, late fees, autopay and which lease runs still go by one date for everybody.
 - Your browser's time zone is kept in a cookie for this, `rr_zone`.
 

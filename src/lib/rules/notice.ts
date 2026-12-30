@@ -4,6 +4,7 @@ import { db } from '@/lib/db/client';
 import { listText, longDate } from '@/lib/lease-create/format';
 import { drawEnclosed, enclosed } from '@/lib/pdf/enclosed';
 import { LEFT, Paper, printable, STYLES } from '@/lib/pdf/paper';
+import { todayIn } from '@/lib/reader-day';
 import type { StorageAdapter } from '@/lib/storage/types';
 import { homeWith } from './counts';
 
@@ -15,7 +16,14 @@ export async function ruleNotice(
     client = db,
     now = new Date(),
     storage,
-  }: { client?: PrismaClient; now?: Date; storage: Pick<StorageAdapter, 'get'> },
+    zone,
+  }: {
+    client?: PrismaClient;
+    now?: Date;
+    storage: Pick<StorageAdapter, 'get'>;
+    /** Where whoever prints it is: it has their date. */
+    zone?: string;
+  },
 ): Promise<{ name: string; body: Uint8Array } | null> {
   const rule = await client.houseRule.findFirst({
     where: { id, organizationId },
@@ -53,7 +61,7 @@ export async function ruleNotice(
     JSON.stringify([title, text, from, to, where, names, { ...letterhead, logo: null }]),
   );
   paper.addPage();
-  const date = longDate(now);
+  const date = longDate(new Date(todayIn(zone, now)));
   if (letterhead) {
     await paper.letterhead(letterhead);
     paper.y -= 26;

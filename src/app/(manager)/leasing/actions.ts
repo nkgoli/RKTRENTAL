@@ -226,7 +226,7 @@ const idsOf = (ids: unknown) => (Array.isArray(ids) ? ids.map(String).slice(0, 2
 export async function declineFormAction(ids: string[]): Promise<DeclineForm | Refused> {
   const session = await requireArea('LEASING');
   try {
-    const people = await declining(session.organizationId, idsOf(ids));
+    const people = await declining(session.organizationId, idsOf(ids), { zone: session.zone });
     const sender = await loadCompany(session.organizationId);
     const channel = await sessionChannel(session);
     return { people, sender, noMail: channel.mode === 'off' ? channel.reason : '' };

@@ -448,6 +448,33 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('deposit statements', ()
       expect(await books(client, h)).toEqual(before);
     });
 
+    check('in the evening, it has the date of whoever sends it', async (h, client) => {
+      const lease = await year(h, client);
+      await h.pay(lease.id, '1850.00', '2026-12-10');
+      await leave(h, client, lease.id);
+      // Ten in the evening of January 4 in Chicago.
+      const evening = new Date('2027-01-05T04:00:00Z');
+      const jordan = { ...h.jordan, zone: 'America/Chicago' };
+      const options = { client, now: evening, storage: h.storage };
+      const words = async (body: Uint8Array) => printedText(await PDFDocument.load(body));
+      const preview = (await previewLetter(jordan, lease.id, options))!;
+      expect(preview.name).toBe('Deposit statement 2027-01-04.pdf');
+      expect(await words(preview.body)).toMatch(/^Harbor Homes January 4, 2027 Alex Rivera/);
+      const { seen } = (await readStatement(client, h.organizationId, lease.id, evening))!;
+      // They say that it goes out today.
+      const said = { seen, sentOn: '2027-01-04', paid: byCheck };
+      const { returnId } = await sendStatement(jordan, lease.id, said, options);
+      const { letter, ...row } = await client.depositReturn.findUniqueOrThrow({
+        where: { id: returnId },
+        include: { letter: true },
+      });
+      expect(row).toMatchObject({ sentAt: evening, sentOn: null, settledOn: d('2027-01-04') });
+      expect(letter!.name).toBe('Deposit statement Jan 4, 2027.pdf');
+      const sent = await words((await h.storage.get(letter!.storageKey))!.body);
+      expect(sent).toMatch(/^Harbor Homes January 4, 2027 Alex Rivera/);
+      expect(sent).not.toContain('Recorded');
+    });
+
     check('one that went out earlier is written down with its day', async (h, client) => {
       const lease = await year(h, client);
       await h.pay(lease.id, '850.00', '2026-12-10');
@@ -986,6 +1013,11 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('deposit statements', ()
       expect(draft).toContain('December rent Due December 1, 2026 $1,850.00');
       expect(draft).toContain('Still owed $240.00');
       expect(await previewLetter(alex, lease.id, options)).toBeNull();
+      // It is past midnight where this one is read.
+      const far = (await previewLetter({ ...jordan, zone: 'Asia/Tokyo' }, lease.id, options))!;
+      expect(printedText(await PDFDocument.load(far.body))).toContain(
+        'It was the storm Alex Rivera, Jan 2, 2027, edited Jan 5, 2027',
+      );
 
       const { seen } = await read(client, h, lease.id);
       const { returnId } = await sendStatement(jordan, lease.id, { seen, paid: null }, options);

@@ -10,6 +10,7 @@ import type { MailChannel, Sender } from '@/lib/mail/channel';
 import { sendMail } from '@/lib/mail/send';
 import { mailProblem, mailStatus, type MailStatus } from '@/lib/mail/status';
 import { validEmail } from '@/lib/notifications/reminder-content';
+import { dayIn } from '@/lib/reader-day';
 import { recordDecision } from './decision-audit';
 import {
   completed,
@@ -81,7 +82,6 @@ const about = {
 
 /** The app knows these by itself. */
 const MEASURED = ['income', 'credit', 'background', 'evictions'] as const;
-const day = (date: Date) => date.toISOString().slice(0, 10);
 export const letterOf = (kept: Prisma.JsonValue) => kept as Letter | null;
 
 /** What a report says about itself, where a provider made it. */
@@ -107,7 +107,7 @@ async function lastSaid(organizationId: string, client: Client) {
 export async function declining(
   organizationId: string,
   ids: string[],
-  { client = db, now = new Date() }: { client?: Client; now?: Date } = {},
+  { client = db, now = new Date(), zone }: { client?: Client; now?: Date; zone?: string } = {},
 ): Promise<Declining[]> {
   const rows = await client.application.findMany({
     where: { organizationId, id: { in: ids }, status: { in: OPEN } },
@@ -152,7 +152,7 @@ export async function declining(
           report && credit !== null
             ? {
                 points: credit,
-                on: day(report.completedAt ?? report.createdAt),
+                on: dayIn(zone, report.completedAt ?? report.createdAt),
                 ...{ low: last.low, high: last.high, factors: [] },
                 ...made.score,
               }

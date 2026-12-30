@@ -10,11 +10,13 @@ const mocks = vi.hoisted(() => ({
   told: vi.fn(),
   page: vi.fn(),
   lease: vi.fn(),
+  notice: vi.fn(),
 }));
 vi.mock('@/lib/auth/server-session', () => ({ getSession: mocks.session }));
 vi.mock('@/lib/auth/access', () => ({ requireArea: mocks.session }));
 vi.mock('@/lib/mail/channel', () => ({ sessionChannel: mocks.channel }));
 vi.mock('@/lib/rules/news', () => ({ ruleSaved: mocks.told }));
+vi.mock('@/lib/rules/notice', () => ({ ruleNotice: mocks.notice }));
 vi.mock('@/lib/rules/load', () => ({ loadRules: mocks.page, loadLeaseRules: mocks.lease }));
 vi.mock('@/lib/rules/store', async (actual) => ({
   RuleError: (await actual<typeof import('@/lib/rules/store')>()).RuleError,
@@ -30,6 +32,7 @@ import {
   removeRuleAction,
   tellRuleAction,
 } from '@/app/(manager)/leases/rules/actions';
+import { GET } from '@/app/(manager)/leases/rules/[id]/print/route';
 import { POST } from '@/app/api/house-rules/route';
 import { RuleError } from '@/lib/rules/store';
 
@@ -167,6 +170,34 @@ describe('saving a rule', () => {
     expect((await failed.json()).message).toBe('The rule could not be saved. Try again.');
     expect(errors).toHaveBeenCalledOnce();
     expect(mocks.told).not.toHaveBeenCalled();
+  });
+});
+
+describe('a rule as a notice', () => {
+  const print = (id = 'quiet') =>
+    GET(new Request(`http://localhost/leases/rules/${id}/print`), {
+      params: Promise.resolve({ id }),
+    });
+
+  it('has the date of whoever prints it', async () => {
+    mocks.session.mockResolvedValue({ ...manager, zone: 'America/Chicago' });
+    const body = new TextEncoder().encode('%PDF-1.7');
+    mocks.notice.mockResolvedValue({ name: 'House rule Quiet hours.pdf', body });
+    const response = await print();
+    expect([response.status, await response.text()]).toEqual([200, '%PDF-1.7']);
+    expect(response.headers.get('content-disposition')).toMatch(/^inline/);
+    expect(mocks.session).toHaveBeenCalledExactlyOnceWith('LEASING');
+    expect(mocks.notice).toHaveBeenCalledExactlyOnceWith('org', 'quiet', {
+      storage: expect.anything(),
+      zone: 'America/Chicago',
+    });
+  });
+
+  it('is not there for a rule of somebody else', async () => {
+    mocks.notice.mockResolvedValue(null);
+    await expect(print('theirs')).rejects.toMatchObject({
+      digest: expect.stringContaining('404'),
+    });
   });
 });
 

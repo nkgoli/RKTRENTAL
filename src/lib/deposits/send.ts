@@ -17,10 +17,11 @@ import { recordLeaseEvents } from '@/lib/leases/events';
 import { loadStay } from '@/lib/leases/tenancy';
 import { newId } from '@/lib/new-id';
 import { formatDate } from '@/lib/properties/format';
+import { todayIn } from '@/lib/reader-day';
 import { getStorage } from '@/lib/storage/config';
 import { removeStored } from '@/lib/storage/remove';
 import type { StorageAdapter } from '@/lib/storage/types';
-import { DepositError, isoDay, settlementOf, type Sending, type Statement } from './core';
+import { DepositError, settlementOf, type Sending, type Statement } from './core';
 import { letterOf } from './letter';
 import {
   GONE,
@@ -82,12 +83,14 @@ export async function sendStatement(
   { seen, paid, sentOn = null }: { seen: string } & Pick<Sending, 'paid'> & Partial<Sending>,
   { client = db, now = new Date(), storage = getStorage() }: Files = {},
 ): Promise<{ returnId: string; statement: Statement }> {
-  const { organizationId, side, name } = person;
+  const { organizationId, side, name, zone } = person;
   if (side !== 'LANDLORD') throw new DepositError(GONE);
   const read = check(await readStatement(client, organizationId, leaseId, now), seen);
   if (read.statement.back && !paid) throw new DepositError('Say how you pay it back.');
   const today = startOfUtcDay(now);
-  const earlier = sentOn && new Date(sentOn) < today ? new Date(sentOn) : null;
+  /** The date it is for whoever sends it. */
+  const theirs = new Date(todayIn(zone, now));
+  const earlier = sentOn && new Date(sentOn) < theirs ? new Date(sentOn) : null;
   const first = read.deposit.leases[0].startDate;
   const early = 'This is before they moved in.';
   if (earlier && earlier < first) throw new DepositError(early, 'sentOn');
@@ -97,7 +100,7 @@ export async function sendStatement(
     client,
     organizationId,
     { statement, deposit: read.deposit },
-    { now, storage, sentOn: earlier },
+    { now, storage, sentOn: earlier, zone },
   );
   const storageKey = `org/${organizationId}/deposits/${newId()}.pdf`;
   await storage.put(storageKey, letter, 'application/pdf');
@@ -122,7 +125,7 @@ export async function sendStatement(
           organizationId,
           leaseId: last.id,
           kind: 'NOTICE',
-          name: `Deposit statement ${formatDate(earlier ?? now)}.pdf`,
+          name: `Deposit statement ${formatDate(earlier ?? theirs)}.pdf`,
           storageKey,
           mimeType: 'application/pdf',
           sizeBytes: BigInt(letter.byteLength),
@@ -329,7 +332,7 @@ async function join(
 
 /** The statement as a letter before it is sent. */
 export async function previewLetter(
-  { organizationId, side }: Person,
+  { organizationId, side, zone }: Person,
   leaseId: string,
   {
     client = db,
@@ -341,7 +344,7 @@ export async function previewLetter(
   const read = await readStatement(client, organizationId, leaseId, now);
   if (!read || read.deposit.row?.sentAt) return null;
   return {
-    name: `Deposit statement ${isoDay(now)}.pdf`,
-    body: await letterOf(client, organizationId, read, { now, storage }),
+    name: `Deposit statement ${todayIn(zone, now)}.pdf`,
+    body: await letterOf(client, organizationId, read, { now, storage, zone }),
   };
 }

@@ -130,11 +130,39 @@ describe('a condition report as a PDF', () => {
 
   it('begins with the company that wrote it down', async () => {
     const letterhead = { ...company('Harbor Homes', { phone: '(512) 555-0188' }), logo: null };
-    const words = async (...given: [typeof letterhead?]) =>
-      printedText(await PDFDocument.load(await conditionPdf(content(), new Map(), NOW, ...given)));
+    const words = async (given?: { letterhead: typeof letterhead }) =>
+      printedText(await PDFDocument.load(await conditionPdf(content(), new Map(), NOW, given)));
     const plain = await words();
     expect(plain.startsWith('Move-in condition')).toBe(true);
-    expect(await words(letterhead)).toBe(`Harbor Homes (512) 555-0188 ${plain}`);
+    expect(await words({ letterhead })).toBe(`Harbor Homes (512) 555-0188 ${plain}`);
+  });
+
+  it('has the days of whoever reads it, as on the screen', async () => {
+    // Half past nine on the evening before in Chicago.
+    const evening = '2026-01-03T03:30:00.000Z';
+    const chip = entry({ text: 'Small chip', on: evening, edited: '2026-01-05T04:00:00.000Z' });
+    const words = async (zone?: string, signed = evening) => {
+      const paper = { by: 'Jordan Mills', on: evening };
+      const report = {
+        rooms: [room('Kitchen', [chip])],
+        confirmed: { LANDLORD: null, TENANT: { on: signed, by: 'Alex Rivera', paper } },
+      };
+      const body = await conditionPdf(content({ report }), new Map(), NOW, { zone });
+      return printedText(await PDFDocument.load(body));
+    };
+    const theirs = await words('America/Chicago');
+    expect(theirs).toContain('Jordan Mills, Jan 2, 2026, edited Jan 4, 2026');
+    expect(theirs).toContain('Tenant, on paper, January 2, 2026');
+    // Until a browser has said where it is, days go by UTC, as they do everywhere.
+    const plain = await words();
+    expect(plain).toContain('Jordan Mills, Jan 3, 2026, edited Jan 5, 2026');
+    expect(plain).toContain('Tenant, on paper, January 3, 2026');
+    // The moment itself is the same for everybody.
+    for (const text of [theirs, plain]) expect(text).toContain('January 3, 2026, 03:30:00 UTC');
+    // A day that was typed is that day everywhere, even where it is the next one by then.
+    const typed = '2026-01-02T12:00:00.000Z';
+    for (const zone of ['Pacific/Auckland', 'America/Chicago', undefined])
+      expect(await words(zone, typed)).toContain('Tenant, on paper, January 2, 2026');
   });
 
   it('names who confirmed it, and leaves a line for whoever has not', async () => {

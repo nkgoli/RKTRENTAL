@@ -6,8 +6,9 @@ import { fileResponse } from '@/lib/storage/http';
 
 /** A house rule as a notice, to hand over or to put up. */
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const { organizationId } = await requireArea('LEASING');
-  const notice = await ruleNotice(organizationId, (await params).id, { storage: getStorage() });
+  const { organizationId, zone } = await requireArea('LEASING');
+  const { id } = await params;
+  const notice = await ruleNotice(organizationId, id, { storage: getStorage(), zone });
   if (!notice) notFound();
   return fileResponse(notice.body, { name: notice.name, mimeType: 'application/pdf' }, 'inline');
 }

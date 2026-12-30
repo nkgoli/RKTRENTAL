@@ -47,6 +47,7 @@ Labels (`Badge`) follow them: `success` is green, `info` blue, `danger` red, `wa
   `dayIn` for a moment, and `dateIn` for one that is written out. A day that somebody typed is kept at
   midnight or at noon in UTC, and stays that day everywhere. A form that shows the day of a moment and
   the action that saves it take the same zone (`momentOn` in `src/lib/maintenance/reported.ts`).
+  A letter, a notice or a report as a PDF has the date of whoever sends or prints it.
   What is due, late or over goes by days in UTC (`src/lib/ledger/core.ts`).
 - **A place heads itself.** All other pages get their heading, their way back and their buttons from
   the frame (`ManagerShell`, `PageHeader`).

@@ -7,6 +7,7 @@ import { monthsOf, returnsOf, sumsOf, type Money } from '@/lib/money/books';
 import { loadCosts, MOST_COSTS } from '@/lib/money/costs';
 import { loadMoney } from '@/lib/money/load';
 import { loanPayments, listMortgages, loansByMonth, saveMortgage } from '@/lib/mortgages/service';
+import { entryProperties } from '@/lib/properties/places';
 import { resolvePeriod } from '@/lib/returns/period';
 import { loadReturnsOverview } from '@/lib/returns/queries';
 import { createLandlord, d } from './landlord';
@@ -156,6 +157,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('money', () => {
           null,
           {
             propertyId,
+            unitId: null,
             category: 'HOA',
             amountCents: 12_000,
             occurredOn: d(on),
@@ -174,6 +176,8 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('money', () => {
           id: expect.any(String),
           propertyId: maple,
           propertyName: 'Maple Court',
+          unitId: null,
+          unitNumber: null,
           category: 'HOA',
           amountCents: 12_000,
           vendor: 'Maple HOA',
@@ -255,9 +259,51 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('money', () => {
         first: '2026-12',
         last: '2026-12',
         books: [],
+        places: [],
         repeating: [],
         loans: [],
       } satisfies Money);
+    }));
+
+  it('offers the properties and their homes for a cost', () =>
+    rolledBack(prisma, async (client) => {
+      const { organizationId, maple, elm } = await start(client);
+      const unit = (propertyId: string, number: string, over = {}) =>
+        client.unit.create({ data: { organizationId, propertyId, number, ...over } });
+      await client.unit.deleteMany({
+        where: { organizationId, leases: { none: {} } },
+      });
+      const before = await client.unit.findMany({ where: { propertyId: maple } });
+      const [ten, two] = [await unit(maple, '10'), await unit(maple, '2')];
+      const town = await unit(maple, 'Townhome 1');
+      await unit(maple, '3', { status: 'ARCHIVED' });
+      await unit(elm, 'Main', { isImplicit: true });
+      const mill = await client.property.create({
+        data: {
+          ...{ organizationId, name: 'Old Mill', type: 'SINGLE_UNIT', archivedAt: now },
+          ...{ street: '3 Mill St', city: 'Austin', state: 'TX', postalCode: '78701' },
+        },
+      });
+      expect((await load(client, organizationId)).places).toEqual([
+        { id: elm, name: 'Elm House', homes: [] },
+        {
+          id: maple,
+          name: 'Maple Court',
+          homes: [
+            { id: two.id, name: 'Unit 2' },
+            { id: ten.id, name: 'Unit 10' },
+            ...before.map(({ id, number }) => ({ id, name: `Unit ${number}` })),
+            { id: town.id, name: 'Townhome 1' },
+          ],
+        },
+      ]);
+      // One that is archived is there only where it is asked for.
+      const names = async (also?: string) =>
+        (await entryProperties(organizationId, { client, also })).map(({ name }) => name);
+      expect(await names()).toEqual(['Elm House', 'Maple Court']);
+      expect(await names(mill.id)).toEqual(['Elm House', 'Maple Court', 'Old Mill']);
+      const other = await start(client);
+      expect(await names(other.maple)).toEqual(['Elm House', 'Maple Court']);
     }));
 
   it('shows the costs behind a sum, the latest first', () =>

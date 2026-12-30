@@ -31,7 +31,7 @@ const ofUnit = {
   _count: {
     select: {
       ...{ maintenanceRequests: true, applications: true, applicationInvitations: true },
-      notes: true,
+      ...{ expenses: true, repeatingCosts: true, notes: true },
     },
   },
 } as const satisfies Prisma.UnitSelect;
@@ -89,8 +89,8 @@ function removalOf({ units, property }: Held): Removal {
         sum(({ _count }) => _count.applications),
         'application',
       ),
-      ...counted(property?._count.expenses ?? 0, 'cost'),
-      ...counted(property?._count.repeatingCosts ?? 0, 'repeating cost'),
+      ...counted((property ?? units[0])._count.expenses, 'cost'),
+      ...counted((property ?? units[0])._count.repeatingCosts, 'repeating cost'),
       ...counted(property?._count.mortgages ?? 0, 'loan'),
       ...counted(property?._count.payouts ?? 0, 'owner payout'),
     ],

@@ -293,6 +293,26 @@ const sampleRepairs = (days: SampleDays) =>
     },
   ] as const;
 
+/** What some of the homes needed, besides what is spent on all of a property every month. */
+const sampleCosts = (days: SampleDays) => [
+  {
+    ...{ home: 'maple-11', category: 'REPAIRS' as const, amount: 185, on: days.ago(96) },
+    ...{ vendor: 'Northstar Repairs', description: 'New garbage disposal' },
+  },
+  {
+    ...{ home: 'maple-11', category: 'SUPPLIES' as const, amount: 48.6, on: days.ago(41) },
+    description: 'Smoke alarms',
+  },
+  {
+    ...{ home: 'maple-7', category: 'CLEANING' as const, amount: 260, on: days.ago(33) },
+    description: 'Cleaning after move-out',
+  },
+  {
+    ...{ home: 'harbor-8', category: 'REPAIRS' as const, amount: 210, on: days.ago(4) },
+    ...{ vendor: 'Keyline Services', description: 'Entry door lock replaced' },
+  },
+];
+
 /** Two of the homes that are free have a page for everybody. */
 const sampleListings = (days: SampleDays) => [
   {
@@ -757,6 +777,11 @@ async function createSample(
       }
     }
   }
+  for (const [index, { home, on: occurredOn, ...cost }] of sampleCosts(days).entries())
+    expenses.push({
+      ...{ id: `seed-expense-${home}-${index + 1}`, organizationId, occurredOn, ...cost },
+      ...{ propertyId: `seed-property-${home.split('-')[0]}`, unitId: `seed-unit-${home}` },
+    });
   await tx.unit.createMany({ data: units });
   await tx.tenant.createMany({ data: tenants });
   await tx.lease.createMany({ data: leases });

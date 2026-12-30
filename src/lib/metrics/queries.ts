@@ -32,6 +32,9 @@ export type PropertyWorkspaceReturns = {
   }[];
 };
 
+/** One of its homes, or all of the property. */
+const placeOf = (of: { propertyId: string; unitId: string | null }) => of.unitId ?? of.propertyId;
+
 const isoDay = (date: Date) => date.toISOString().slice(0, 10);
 const monthStart = (month: string) =>
   new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1, 1));
@@ -83,7 +86,7 @@ export async function loadPropertyWorkspaceReturns(
   if (!property) return null;
   const held = await depositsIn(organizationId, client, now);
 
-  // Settled rent per unit and month, and expenses per category and month,
+  // Settled rent per unit and month, and expenses per unit, category and month,
   // summed in SQL so the row count is bounded by units x months.
   const month = monthKey(now);
   const [payments, expenses, mortgages, first, returning] = await Promise.all([
@@ -101,8 +104,11 @@ export async function loadPropertyWorkspaceReturns(
         AND p."paidAt" >= ${isoDay(period.start)}::timestamp
         AND p."paidAt" < ${isoDay(period.end)}::timestamp
       GROUP BY 1, 2`,
-    client.$queryRaw<{ category: ExpenseCategoryValue; month: string; cents: bigint }[]>`
-      SELECT e.category::text AS category,
+    client.$queryRaw<
+      { unitId: string | null; category: ExpenseCategoryValue; month: string; cents: bigint }[]
+    >`
+      SELECT e."unitId" AS "unitId",
+             e.category::text AS category,
              to_char(date_trunc('month', e."occurredOn"), 'YYYY-MM') AS month,
              (SUM(e.amount) * 100)::bigint AS cents
       FROM "Expense" e
@@ -110,16 +116,18 @@ export async function loadPropertyWorkspaceReturns(
         AND e."propertyId" = ${propertyId}
         AND e."occurredOn" >= ${isoDay(period.start)}::date
         AND e."occurredOn" < ${isoDay(costsUntil(period, now))}::date
-      GROUP BY 1, 2`,
+      GROUP BY 1, 2, 3`,
     listMortgages(organizationId, propertyId, client),
     firstRecords(client, organizationId, held, propertyId),
-    listRepeating(organizationId, propertyId, client).then((costs) =>
-      returningCosts(organizationId, costs, month, client),
+    listRepeating(organizationId, { propertyId }, client).then((costs) =>
+      returningCosts(organizationId, costs, month, client, placeOf),
     ),
   ]);
   const loans = await loansByMonth(organizationId, mortgages, now, client);
 
   const last = monthBucket(new Date(period.end.getTime() - 1));
+  const spent = expenses.map((row) => ({ ...row, cents: Number(row.cents) }));
+  const spentOn = Map.groupBy(spent, ({ unitId }) => placeOf({ propertyId, unitId }));
   const ahead = isNew(first.get(propertyId), month)
     ? aheadOf(
         property,
@@ -137,6 +145,8 @@ export async function loadPropertyWorkspaceReturns(
     monthlyRentCents: toCents(leases.get(unit.id)?.monthlyRent ?? 0),
     listedRentCents: unit.listedRent == null ? null : toCents(unit.listedRent),
     rentAhead: ahead && rentAhead(unit.leases, month),
+    costs: byKind(spentOn.get(unit.id) ?? []),
+    returning: returning.get(unit.id),
   }));
   const unitFacts = property.units.map((unit) => ({
     id: unit.id,
@@ -159,7 +169,7 @@ export async function loadPropertyWorkspaceReturns(
       loans: loans.get(propertyId),
       first: first.get(propertyId),
       ahead,
-      costs: byKind(expenses.map((row) => ({ ...row, cents: Number(row.cents) }))),
+      costs: byKind(spentOn.get(propertyId) ?? []),
     },
     units,
     payments: payments.map((row) => ({
@@ -167,12 +177,15 @@ export async function loadPropertyWorkspaceReturns(
       amountCents: Number(row.cents),
       paidAt: monthStart(row.month),
     })),
-    expenses: expenses.filter((row) => row.month <= last).map((row) => ({
-      category: row.category,
-      label: EXPENSE_CATEGORY_LABELS[row.category],
-      amountCents: Number(row.cents),
-      occurredOn: monthStart(row.month),
-    })),
+    expenses: spent
+      .filter((row) => row.month <= last)
+      .map((row) => ({
+        unitId: row.unitId,
+        category: row.category,
+        label: EXPENSE_CATEGORY_LABELS[row.category],
+        amountCents: row.cents,
+        occurredOn: monthStart(row.month),
+      })),
     period,
   };
 

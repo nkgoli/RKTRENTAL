@@ -110,7 +110,7 @@ Labels (`Badge`) follow them: `success` is green, `info` blue, `danger` red, `wa
   the tenant's page.
 - A repair is written down in one step (`src/lib/maintenance/record.ts`): urgent, to do, booked for a
   day, or done. `MaintenanceRequest.bookedFor` is the day somebody comes. A cost becomes an expense of
-  the property in the same step.
+  the home, or of the building, in the same step.
 - What is broken in a building and in none of its homes is the building's own (`Site.repairs`). It has a
   tile across the building while **Repairs** is chosen, and a panel (`BuildingPanel`,
   `?home=<property>`). `siteFor` in `src/lib/homes/seen.ts` leaves it out for whoever doesn't do
@@ -154,6 +154,11 @@ Labels (`Badge`) follow them: `success` is green, `info` blue, `danger` red, `wa
   is on `/returns`.
 - A cost or a loan is entered with the same fields, checks and actions as on `/returns`
   (`components/returns/fields.tsx`, `useEntry`).
+- A cost is for all of a property, or for one of its homes (`Expense.unitId`, `RepeatingCost.unitId`,
+  checked by `entryPlace` in `src/lib/properties/places.ts`). For a house it is always the property. The
+  sums of a property have both. In the return of a home (`src/lib/metrics/scoped.ts`) its own costs
+  count in full, and those of the building by its share of the rent. **Costs** beside a home or a
+  building is what was spent this year until the end of this month (`spentCents`).
 - A cost that repeats is a `RepeatingCost` with the day it is due next. `enterDueCosts`
   (`src/lib/expenses/repeats.ts`) enters what is due as an expense of its own: in the hourly round, and
   before Money or `/returns` is shown. An expense that was entered stays when the cost changes, stops
@@ -184,7 +189,7 @@ Labels (`Badge`) follow them: `success` is green, `info` blue, `danger` red, `wa
   compares the first year with the table of the IRS.
 - `/taxes/export` sends a ZIP file: `Summary.csv`, `Costs.csv` and the receipts, one after the other,
   so they are never all in memory (`download.ts`, `src/lib/zip.ts`). A receipt that can't be read is
-  named as missing in both lists.
+  named as missing in both lists. A cost of one home has its number in a column of its own.
 
 ## Leasing
 

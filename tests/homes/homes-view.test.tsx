@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   facts: vi.fn(),
   keep: vi.fn(),
   note: vi.fn(),
+  cost: vi.fn(),
 }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({}),
@@ -30,6 +31,10 @@ vi.mock('@/app/(manager)/properties/home-actions', () => ({
 }));
 vi.mock('@/components/notes/actions', () => ({ addNoteAction: mocks.note }));
 vi.mock('@/app/(manager)/leases/paper-actions', () => ({ loadPapersAction: mocks.papers }));
+vi.mock('@/app/(manager)/returns/actions', () => ({
+  saveExpenseAction: mocks.cost,
+  removeExpenseAction: vi.fn(),
+}));
 vi.mock('@/app/(manager)/payments/actions', () => ({ savePaymentAction: mocks.pay }));
 vi.mock('@/app/(manager)/notifications/actions', () => ({
   openReminder: mocks.open,
@@ -693,6 +698,116 @@ describe('what the team wrote down', () => {
   });
 });
 
+describe('what was spent', () => {
+  /** The section about it in a panel. */
+  const costs = (name: string) =>
+    panel(name).getByRole('heading', { name: 'Costs' }).closest('section')!;
+  const spent = (name: string) => [
+    costs(name).textContent,
+    within(costs(name)).queryByRole('link')?.getAttribute('href') ?? null,
+  ];
+  const add = async (name: string) => {
+    await userEvent.click(panel(name).getByRole('button', { name: 'Add cost' }));
+    expect(panel(name).getByRole('heading', { name: 'New cost' })).toBeTruthy();
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Category' }), 'Repairs');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Amount' }), '180');
+  };
+  const whole = 'Maple Court · Whole building';
+
+  it('this year stands with the home, and with the building for all of them', () => {
+    const its = [home('1a', { spentCents: 18_000 }), home('1b')];
+    const homes = homesOf(building(its, { spentCents: 1_250_050 }));
+    show('/properties?home=1a', homes);
+    expect(spent('Maple Court 1A')).toEqual([
+      'CostsAddThis year$180',
+      '/properties/maple/returns?unit=1a&period=YTD#expenses',
+    ]);
+    cleanup();
+    show('/properties?home=1b', homes);
+    expect(spent('Maple Court 1B')).toEqual(['CostsAdd', null]);
+    cleanup();
+    show('/properties?home=maple', homes);
+    expect(spent(whole)).toEqual([
+      'CostsAddThis year$12,500.50',
+      '/properties/maple/returns?period=YTD#expenses',
+    ]);
+    cleanup();
+    // A house is no more than its property.
+    const elm = home('elm-home', { name: '18 Elm Street', no: '', spentCents: 9_900 });
+    const house = building([elm], { ...{ id: 'elm', name: '18 Elm Street' }, spentCents: 9_900 });
+    show('/properties?home=elm-home', homesOf(house));
+    expect(spent('18 Elm Street')).toEqual([
+      'CostsAddThis year$99',
+      '/properties/elm/returns?period=YTD#expenses',
+    ]);
+  });
+
+  it('is written down for the home, which then shows it', async () => {
+    vi.useFakeTimers({ now: new Date(`${TODAY}T18:00:00Z`), toFake: ['Date'] });
+    mocks.cost.mockResolvedValue({ saved: true, id: 'e1' });
+    show('/properties?home=2a');
+    mocks.load.mockResolvedValue(today(homesOf(building([home('2a', { spentCents: 18_000 })]))));
+    await add('Maple Court 2A');
+    // What it is for is known.
+    expect(screen.queryByRole('combobox', { name: 'Property' })).toBeNull();
+    expect(screen.queryByRole('combobox', { name: 'Home' })).toBeNull();
+    expect(screen.getByLabelText('Date')).toHaveProperty('value', TODAY);
+    await pressButton('Save cost');
+    await screen.findByText('Cost added');
+    expect(mocks.cost).toHaveBeenCalledExactlyOnceWith(null, expect.any(FormData));
+    expect(sent(mocks.cost)).toMatchObject({
+      ...{ propertyId: 'maple', unitId: '2a' },
+      ...{ category: 'REPAIRS', amount: '180', occurredOn: TODAY },
+    });
+    expect(spent('Maple Court 2A')[0]).toBe('CostsAddThis year$180');
+    expect(screen.queryByRole('button', { name: 'Show' })).toBeNull();
+    expect(address()).toBe('/properties?home=2a');
+    vi.useRealTimers();
+  });
+
+  it('is written down for the building where that is what is open', async () => {
+    mocks.cost.mockResolvedValue({ saved: true, id: 'e1' });
+    show('/properties?home=maple');
+    await add(whole);
+    await pressButton('Save cost');
+    await screen.findByText('Cost added');
+    expect(sent(mocks.cost)).toMatchObject({ propertyId: 'maple', unitId: '' });
+    expect(panel(whole).queryByRole('heading', { name: 'New cost' })).toBeNull();
+  });
+
+  it.each([
+    [TODAY, '2025-12-31', '?unit=2a&period=CUSTOM&from=2025-12&to=2025-12'],
+    // The year goes on, and this isn't in its sum yet.
+    [TODAY, '2027-01-04', '?unit=2a'],
+    ['2026-11-20', '2026-12-01', '?unit=2a'],
+  ])('is found where it isn’t in the sum of this year: on %s for %s', async (now, day, query) => {
+    vi.useFakeTimers({ now: new Date(`${now}T18:00:00Z`), toFake: ['Date'] });
+    mocks.cost.mockResolvedValue({ saved: true, id: 'e1' });
+    show('/properties?home=2a', { ...all, month: now.slice(0, 7), today: now });
+    await add('Maple Court 2A');
+    fireEvent.change(screen.getByLabelText('Date'), { target: { value: day } });
+    await pressButton('Save cost');
+    expect((await screen.findByRole('link', { name: 'Show' })).getAttribute('href')).toBe(
+      `/properties/maple/returns${query}#expenses`,
+    );
+    vi.useRealTimers();
+  });
+
+  it('can be begun by a link, and not without the books', () => {
+    show('/properties?home=2a&form=cost');
+    expect(panel('Maple Court 2A').getByRole('heading', { name: 'New cost' })).toBeTruthy();
+    cleanup();
+    show('/properties?home=2a&form=cost', all, { role: 'HELPER', areas: ['LEASING'] });
+    const box = panel('Maple Court 2A');
+    expect(box.queryByRole('heading', { name: 'New cost' })).toBeNull();
+    expect(box.queryByRole('heading', { name: 'Costs' })).toBeNull();
+    cleanup();
+    show('/properties?home=maple', all, { role: 'HELPER', areas: ['LEASING', 'REPAIRS'] });
+    expect(panel(whole).getByRole('heading', { name: 'Repairs' })).toBeTruthy();
+    expect(panel(whole).queryByRole('heading', { name: 'Costs' })).toBeNull();
+  });
+});
+
 describe('a payment', () => {
   it('is saved for the home, which then shows what is left', async () => {
     show('/properties?home=2b');
@@ -1184,12 +1299,12 @@ describe('for a helper', () => {
     expect(looks()).toEqual([]);
     const one = 'Maple Court 2B';
     expect(buttons(panel(one)).slice(1, 3)).toEqual(['Record payment', 'Send reminder']);
-    expect(sections(one)).toEqual(['Rent', 'Notes']);
+    expect(sections(one)).toEqual(['Rent', 'Costs', 'Notes']);
     expect(more(one)).toEqual(['Details', 'Payments', 'Photos']);
     expect(document.body.textContent).not.toMatch(/No heat|applicant/i);
     await userEvent.click(tile(/1B/));
     // Nothing to be done about it: the way to its page stands there by itself, and not in a menu.
-    expect(sections('Maple Court 1B')).toEqual(['Asking rent', 'Notes']);
+    expect(sections('Maple Court 1B')).toEqual(['Asking rent', 'Costs', 'Notes']);
     const [details, ...others] = panel('Maple Court 1B').getAllByRole('link');
     expect(details.textContent).toBe('Details');
     expect(details.getAttribute('href')).toMatch(/^\/properties\/\w+\?unit=1b$/);

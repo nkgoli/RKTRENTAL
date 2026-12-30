@@ -116,8 +116,9 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('recorded repairs (Postg
     expect(more).toEqual([]);
     expect(cost).toMatchObject({
       propertyId: h.property.id,
+      unitId: done.unitId,
       category: 'REPAIRS',
-      description: 'Kitchen sink leak · 1',
+      description: 'Kitchen sink leak',
       vendor: 'Keyline Services',
       occurredOn: d('2026-12-23'),
     });

@@ -129,10 +129,11 @@ export async function recordRepair(
         data: {
           organizationId,
           propertyId: at.propertyId,
+          unitId: at.unit && !at.unit.isImplicit ? at.unitId : null,
           category: 'REPAIRS',
           amount: centsToDecimal(costCents),
           occurredOn: day ?? now,
-          description: at.unit && !at.unit.isImplicit ? `${title} · ${at.unit.number}` : title,
+          description: title,
           vendor: by.vendorName,
         },
       });

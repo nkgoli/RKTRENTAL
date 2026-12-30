@@ -34,6 +34,7 @@ describe('an expense that is entered', () => {
       ok: true,
       data: {
         propertyId: 'maple',
+        unitId: null,
         category: 'REPAIRS',
         amountCents: 185_050,
         occurredOn: new Date('2026-10-15T00:00:00.000Z'),
@@ -42,6 +43,14 @@ describe('an expense that is entered', () => {
         everyMonths: null,
       },
     });
+  });
+
+  it('is for one home where that is chosen', () => {
+    const home = (unitId: string) => {
+      const parsed = parse({ unitId });
+      return parsed.ok ? parsed.data.unitId : parsed.problems;
+    };
+    expect(['maple-4b', ''].map(home)).toEqual(['maple-4b', null]);
   });
 
   it('can repeat, in one of the ways there are', () => {
@@ -111,6 +120,7 @@ describe('a cost that repeats', () => {
   it('is changed from its next time on', () => {
     expect(change()).toEqual({
       propertyId: 'maple',
+      unitId: null,
       category: 'HOA',
       amountCents: 12_000,
       everyMonths: 1,

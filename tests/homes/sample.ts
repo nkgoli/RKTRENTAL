@@ -57,6 +57,7 @@ export const home = (id: string, over: Partial<Home> = {}): Home => ({
   gotCents: 185_000,
   year: [...Array<'none'>(6).fill('none'), 'paid', 'slow', 'paid', 'paid', 'paid', 'paid'],
   autopay: [],
+  spentCents: 0,
   lease: {
     id: `l-${id}`,
     from: '2026-07-01',
@@ -142,6 +143,7 @@ export const site = (over: Partial<Site> = {}): Site => ({
   name: 'Maple Court',
   whole: true,
   repairs: [],
+  spentCents: 0,
   ...{ notes: [], noteCount: 0 },
   ...over,
 });

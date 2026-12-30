@@ -390,6 +390,13 @@ async function seedDatabase() {
       }
     }
   }
+  // A repair that is done was paid for, for the home it was in.
+  const costRandom = prng(seed ^ 0x51c0a3d7);
+  for (const { id, completedAt, title, vendorName, propertyId, unitId } of maintenance)
+    if (completedAt)
+      expenses.push({ id: id!.replace('maintenance', 'expense'), organizationId, propertyId, unitId,
+        category: 'REPAIRS', amount: pickInt(costRandom, 45, 420), occurredOn: completedAt,
+        vendor: vendorName, description: title });
   await createManyInChunks(expenses, (data) => prisma.expense.createMany({ data }));
 
   const storage = createStorageAdapter(process.env);

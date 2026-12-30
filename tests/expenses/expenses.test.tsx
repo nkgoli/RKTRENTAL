@@ -35,6 +35,8 @@ const expense = (over: Partial<ExpenseView> = {}): ExpenseView => ({
   id: 'e1',
   propertyId: 'maple',
   propertyName: 'Maple Court',
+  unitId: null,
+  unitNumber: null,
   category: 'REPAIRS',
   amountCents: 125_050,
   day: '2026-12-15',
@@ -50,6 +52,8 @@ const dues: RepeatingView = {
   id: 'r1',
   propertyId: 'maple',
   propertyName: 'Maple Court',
+  unitId: null,
+  unitNumber: null,
   category: 'HOA',
   amountCents: 12_000,
   vendor: 'Maple HOA',
@@ -120,6 +124,10 @@ const rows = () =>
   within(table())
     .getAllByRole('row')
     .map((row) => [...row.children].map((cell) => cell.textContent).join(' | '));
+const edits = () =>
+  within(table())
+    .getAllByRole('button', { name: /^Edit/ })
+    .map((button) => button.getAttribute('aria-label'));
 const categories = () =>
   within(screen.getByRole('list', { name: 'Expenses by category' })).getAllByRole('link');
 const dialog = () => screen.getByRole('dialog', { name: /expense$/ });
@@ -144,6 +152,33 @@ describe('the expenses of a range', () => {
     // Everything fits, so there is nothing to look for or to turn.
     expect(screen.queryByRole('searchbox')).toBeNull();
     expect(screen.queryByRole('navigation')).toBeNull();
+  });
+
+  it('say which home they are for, where they are for one', () => {
+    const [court, own] = [expense(), expense({ id: 'e2', unitId: 'maple-4b', unitNumber: '4B' })];
+    const places = () => rows().map((row) => row.split(' | ').at(-3));
+    show([court, own]);
+    expect(places()).toEqual(['Property', 'Maple Court', 'Maple Court 4B']);
+    expect(edits()).toEqual([
+      'Edit Repairs, $1,250.50, Dec 15, 2026, Maple Court',
+      'Edit Repairs, $1,250.50, Dec 15, 2026, Maple Court 4B',
+    ]);
+    cleanup();
+    // On the page of a property its name says nothing.
+    show([court, own], {}, { propertyId: 'maple' });
+    expect(places()).toEqual(['Home', '', '4B']);
+    expect(edits()).toEqual([
+      'Edit Repairs, $1,250.50, Dec 15, 2026',
+      'Edit Repairs, $1,250.50, Dec 15, 2026, Unit 4B',
+    ]);
+    cleanup();
+    show([court], {}, { propertyId: 'maple' });
+    expect(rows()[0]).toBe('Date | Category | Details | Amount | ');
+    cleanup();
+    // And on the page of a home neither does the home.
+    show([own], {}, { propertyId: 'maple', unitId: 'maple-4b' });
+    expect(rows()[0]).toBe('Date | Category | Details | Amount | ');
+    expect(edits()).toEqual(['Edit Repairs, $1,250.50, Dec 15, 2026']);
   });
 
   it('leave out columns that say nothing', () => {
@@ -255,6 +290,132 @@ describe('a new expense', () => {
     expect(within(dialog()).getByText('Maple Court')).toBeTruthy();
     await press('Add expense');
     expect(sent()).toMatchObject({ propertyId: 'maple' });
+  });
+
+  describe('for one of several homes', () => {
+    const homes = [
+      { id: 'maple-2', name: 'Unit 2' },
+      { id: 'maple-4b', name: 'Unit 4B' },
+    ];
+    const court = { ...maple, homes };
+    const oak = { id: 'oak', name: 'Oak Row', homes: [{ id: 'oak-1', name: 'Townhome 1' }] };
+    const home = () => within(dialog()).queryByLabelText<HTMLSelectElement>('Home');
+    const choices = () => [...home()!.options].map(({ textContent }) => textContent);
+
+    it('asks which one, once its property is chosen', async () => {
+      show([], {}, { properties: [elm, court, oak] });
+      await add();
+      expect(home()).toBeNull();
+      await userEvent.selectOptions(field('Property'), 'maple');
+      expect(choices()).toEqual(['Whole building', 'Unit 2', 'Unit 4B']);
+      // The keyboard stays where it was.
+      expect(document.activeElement).toBe(field('Property'));
+      await userEvent.selectOptions(home()!, 'Unit 4B');
+      // Another property has other homes, and a house has none.
+      await userEvent.selectOptions(field('Property'), 'oak');
+      expect(choices()).toEqual(['Whole building', 'Townhome 1']);
+      expect(home()!.value).toBe('');
+      await userEvent.selectOptions(field('Property'), 'elm');
+      expect(home()).toBeNull();
+      await press('Add expense');
+      expect(sent()).toMatchObject({ propertyId: 'elm' });
+      expect(sent()).not.toHaveProperty('unitId');
+      cleanup();
+
+      show([], {}, { properties: [elm, court, oak] });
+      await add();
+      await userEvent.selectOptions(field('Property'), 'maple');
+      await press('Add expense');
+      expect(sent()).toMatchObject({ propertyId: 'maple', unitId: '' });
+    });
+
+    it('is for the home on the page, unless another is chosen', async () => {
+      const page = { propertyId: 'maple', unitId: 'maple-4b', params: { period: '12M' } };
+      show([], {}, { properties: [elm, court], ...page });
+      await add();
+      expect([field('Property').value, home()!.value]).toEqual(['maple', 'maple-4b']);
+      await userEvent.type(field('Amount'), '12');
+      fireEvent.change(field('Date'), { target: { value: '2026-05-04' } });
+      await press('Add expense');
+      expect(sent()).toMatchObject({ propertyId: 'maple', unitId: 'maple-4b' });
+      await screen.findByText('Expense added');
+      // It is in this list.
+      expect(screen.queryByRole('link', { name: 'Show' })).toBeNull();
+      cleanup();
+
+      show([], {}, { properties: [elm, court], ...page });
+      await add();
+      await userEvent.selectOptions(home()!, 'Whole building');
+      fireEvent.change(field('Date'), { target: { value: '2026-05-04' } });
+      await press('Add expense');
+      expect(sent()).toMatchObject({ propertyId: 'maple', unitId: '' });
+      expect((await screen.findByRole('link', { name: 'Show' })).getAttribute('href')).toBe(
+        '/properties/maple/returns?period=CUSTOM&from=2026-05&to=2026-05#expenses',
+      );
+      cleanup();
+
+      // In this one, but in another month.
+      show([], { from: '2026-06-01' }, { properties: [elm, court], ...page });
+      await add();
+      fireEvent.change(field('Date'), { target: { value: '2026-05-04' } });
+      await press('Add expense');
+      expect((await screen.findByRole('link', { name: 'Show' })).getAttribute('href')).toBe(
+        '/properties/maple/returns?unit=maple-4b&period=CUSTOM&from=2026-05&to=2026-05#expenses',
+      );
+    });
+
+    it('is asked for where there is one property as well', async () => {
+      show([], {}, { properties: [court] });
+      await add();
+      expect(within(dialog()).queryByLabelText('Property')).toBeNull();
+      await userEvent.selectOptions(home()!, 'Unit 2');
+      await press('Add expense');
+      expect(sent()).toMatchObject({ propertyId: 'maple', unitId: 'maple-2' });
+    });
+
+    it('is moved to another one, or to all of them', async () => {
+      const own = expense({ unitId: 'maple-4b', unitNumber: '4B' });
+      show([own], {}, { properties: [elm, court] });
+      await userEvent.click(screen.getByRole('button', { name: /^Edit Repairs/ }));
+      expect(home()!.value).toBe('maple-4b');
+      await userEvent.selectOptions(home()!, 'Whole building');
+      await press('Save');
+      expect(sent()).toMatchObject({ propertyId: 'maple', unitId: '' });
+      cleanup();
+
+      // Back at its own property it is for its home again.
+      show([own], {}, { properties: [elm, court] });
+      await userEvent.click(screen.getByRole('button', { name: /^Edit Repairs/ }));
+      await userEvent.selectOptions(field('Property'), 'elm');
+      await userEvent.selectOptions(field('Property'), 'maple');
+      expect(home()!.value).toBe('maple-4b');
+    });
+
+    it('stays with one that was archived', async () => {
+      const old = expense({ unitId: 'maple-9', unitNumber: '9' });
+      for (const property of [court, maple]) {
+        show([old], {}, { properties: [elm, property] });
+        await userEvent.click(screen.getByRole('button', { name: /^Edit Repairs/ }));
+        expect(home()!.value).toBe('maple-9');
+        expect(choices().at(-1)).toBe('Unit 9');
+        await press('Save');
+        expect(sent()).toMatchObject({ propertyId: 'maple', unitId: 'maple-9' });
+        cleanup();
+      }
+      // It is no home of another property.
+      show([old], {}, { properties: [elm, court, oak] });
+      await userEvent.click(screen.getByRole('button', { name: /^Edit Repairs/ }));
+      await userEvent.selectOptions(field('Property'), 'oak');
+      expect(choices()).toEqual(['Whole building', 'Townhome 1']);
+      await userEvent.selectOptions(field('Property'), 'elm');
+      expect(home()).toBeNull();
+      cleanup();
+      // A new one can't be for it.
+      show([old], {}, { properties: [elm, court] });
+      await add();
+      await userEvent.selectOptions(field('Property'), 'maple');
+      expect(choices()).toEqual(['Whole building', 'Unit 2', 'Unit 4B']);
+    });
   });
 
   it('says what is wrong next to the field and keeps the entries', async () => {
@@ -536,6 +697,31 @@ describe('an expense that repeats', () => {
       description: '',
     });
     expect(mocks.refresh).toHaveBeenCalledOnce();
+  });
+
+  it('says which home it is for, and is moved to another', async () => {
+    const homes = [
+      { id: 'maple-2', name: 'Unit 2' },
+      { id: 'maple-4b', name: 'Unit 4B' },
+    ];
+    const own = { ...dues, unitId: 'maple-4b', unitNumber: '4B' };
+    const said = () => screen.getByRole('list', { name: 'Repeating costs' }).textContent;
+    show([], {}, { repeating: [own], properties: [elm, { ...maple, homes }] });
+    expect(said()).toBe('Maple Court 4BHOA fees · Maple HOA · Next Jan 1, 2027$120.00 a monthEdit');
+    await userEvent.click(screen.getByRole('button', { name: /^Edit Maple Court 4B, HOA fees/ }));
+    const form = box('Edit repeating cost');
+    expect(form.getByLabelText<HTMLSelectElement>('Home').value).toBe('maple-4b');
+    await userEvent.selectOptions(form.getByLabelText('Home'), 'Unit 2');
+    await pressButton('Save', screen.getByRole('dialog', { name: 'Edit repeating cost' }));
+    expect(Object.fromEntries(mocks.change.mock.lastCall![1] as FormData)).toMatchObject({
+      ...{ propertyId: 'maple', unitId: 'maple-2' },
+    });
+    cleanup();
+    show([], {}, { repeating: [own], propertyId: 'maple' });
+    expect(said()).toBe('HOA feesUnit 4B · Maple HOA · Next Jan 1, 2027$120.00 a monthEdit');
+    cleanup();
+    show([], {}, { repeating: [own], propertyId: 'maple', unitId: 'maple-4b' });
+    expect(said()).toBe('HOA feesMaple HOA · Next Jan 1, 2027$120.00 a monthEdit');
   });
 
   it('is named by its kind where there is one property', () => {

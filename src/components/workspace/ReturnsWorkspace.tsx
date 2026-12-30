@@ -1,15 +1,16 @@
 import Link from 'next/link';
+import { Fragment } from 'react';
 import { Card, CardHeader } from '@/components/ui';
 import { SummaryBand } from '@/components/ui/SummaryBand';
 import { RangePicker, YearOverYear } from '@/components/returns/RangePicker';
 import { formatDollars, unitName } from '@/lib/properties/format';
 import type { ScopedReturns } from '@/lib/metrics/scoped';
 import { IncomeExpenseChart } from '@/components/returns/IncomeExpenseChart';
-import type { EntryProperty } from '@/components/returns/EntryDialog';
 import type { ExpenseList } from '@/components/returns/expense-view';
 import { Expenses } from '@/components/returns/Expenses';
 import type { RepeatingView } from '@/lib/expenses/view';
 import type { MortgageView } from '@/lib/mortgages/view';
+import type { EntryProperty } from '@/lib/properties/places';
 import { Mortgages } from '@/components/returns/Mortgages';
 import { formatRate, rateNote } from '@/lib/returns/core';
 import { periodParams } from '@/lib/returns/period';
@@ -17,36 +18,48 @@ import returnStyles from '@/components/returns/returns.module.css';
 import styles from './ReturnsWorkspace.module.css';
 
 const moneyCents = (amount: number) => formatDollars(amount / 100);
+const wholeDollars = (cents: number) => Math.round(cents / 100) * 100;
 
 export function ReturnsWorkspace({
   returns,
   propertyId,
   propertyName,
   mortgages,
-  expenses = null,
-  repeating = [],
-  properties = [],
+  expenses,
+  repeating,
+  properties,
+  asked = {},
   now,
 }: {
   returns: ScopedReturns;
   propertyId: string;
   propertyName: string;
   mortgages: MortgageView[];
-  /** Only of a whole property. */
-  expenses?: ExpenseList | null;
-  repeating?: RepeatingView[];
+  /** Of a home, what is for that home alone. */
+  expenses: ExpenseList;
+  repeating: RepeatingView[];
   /** What an expense can be for instead. */
-  properties?: EntryProperty[];
+  properties: EntryProperty[];
+  /** What the address has to keep. */
+  asked?: Record<string, string>;
   now?: Date;
 }) {
   const title = returns.unitNumber ? unitName(returns.unitNumber) : propertyName;
   const path = `/properties/${propertyId}/returns`;
+  const { expensesCents } = returns.metrics;
+  const { sharedCents } = returns;
+  // The two are shown in whole dollars, and add up to all that was spent.
+  const own = returns.unitId ? wholeDollars(expensesCents - sharedCents) : 0;
+  const running = [
+    { name: 'Own costs', cents: own },
+    { name: 'Shared costs', cents: sharedCents && wholeDollars(expensesCents) - own },
+  ].filter(({ cents }) => cents);
   return (
     <div className={styles.page}>
       <RangePicker
         period={returns.period}
         basePath={path}
-        extra={returns.unitId ? { unit: returns.unitId } : expenses?.asked}
+        extra={{ ...asked, ...expenses.asked }}
         now={now}
       />
       <SummaryBand
@@ -64,8 +77,8 @@ export function ReturnsWorkspace({
             </a>
             {returns.unitId && (
               <span className={styles.footNote}>
-                Unit income follows settled payments; property costs are shared by rent. Projections
-                cover the whole property.
+                Costs of the whole building are shared by rent. Projections cover the whole
+                property.
               </span>
             )}
           </>
@@ -93,8 +106,15 @@ export function ReturnsWorkspace({
             <dl className={styles.statement}>
               <dt>Rent collected</dt>
               <dd>{moneyCents(returns.metrics.incomeCents)}</dd>
-              <dt>Operating expenses</dt>
-              <dd>−{moneyCents(returns.metrics.expensesCents)}</dd>
+              {(running.length
+                ? running
+                : [{ name: 'Operating expenses', cents: expensesCents }]
+              ).map(({ name, cents }) => (
+                <Fragment key={name}>
+                  <dt>{name}</dt>
+                  <dd>−{moneyCents(cents)}</dd>
+                </Fragment>
+              ))}
               <dt>
                 <strong>Net operating income</strong>
               </dt>
@@ -140,17 +160,16 @@ export function ReturnsWorkspace({
           )}
         </div>
       </div>
-      {expenses && (
-        <Expenses
-          list={expenses}
-          repeating={repeating}
-          byCategory={returns.expenseBreakdown}
-          properties={properties}
-          propertyId={propertyId}
-          path={path}
-          params={periodParams(returns.period)}
-        />
-      )}
+      <Expenses
+        list={expenses}
+        repeating={repeating}
+        byCategory={returns.expenseBreakdown}
+        properties={properties}
+        propertyId={propertyId}
+        unitId={returns.unitId ?? undefined}
+        path={path}
+        params={{ ...periodParams(returns.period), ...asked }}
+      />
       {returns.yearly.length > 1 && (
         <Card>
           <CardHeader title="Year over year" />

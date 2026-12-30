@@ -24,6 +24,7 @@ vi.mock('@/lib/expenses/repeats', () => ({
   enterDueCosts: async () => undefined,
   listRepeating: async () => [],
 }));
+vi.mock('@/lib/properties/places', () => ({ entryProperties: async () => [] }));
 vi.mock('@/app/(manager)/returns/actions', () => ({}));
 
 import ReturnsPage from '@/app/(manager)/returns/page';

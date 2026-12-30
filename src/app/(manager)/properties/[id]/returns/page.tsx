@@ -8,6 +8,7 @@ import { requireArea } from '@/lib/auth/access';
 import { loadPropertyWorkspaceReturns } from '@/lib/metrics';
 import { listMortgages } from '@/lib/mortgages/service';
 import { propertiesDb } from '@/lib/properties/data';
+import { entryProperties } from '@/lib/properties/places';
 import { resolveReturnsPeriod } from '@/lib/returns/queries';
 import { loadProperty } from '../property';
 import { first, type WorkspaceSearch } from '../routing';
@@ -31,24 +32,23 @@ export default async function PropertyReturnsPage({
     now,
     id,
   );
-  const properties = propertiesDb(session.organizationId);
   const asked = { category: first(query.category), q: first(query.q), page: first(query.page) };
-  const [property, workspaceReturns, unit, mortgages, expenses, repeating, names] =
+  const unit = unitId ? await propertiesDb(session.organizationId).getUnit(id, unitId) : undefined;
+  // A house is all of its property.
+  const of = { propertyId: id, unitId: unit && !unit.isImplicit ? unit.id : undefined };
+  const [property, workspaceReturns, mortgages, expenses, repeating, properties] =
     await Promise.all([
       loadProperty(session.organizationId, id),
       loadPropertyWorkspaceReturns(session.organizationId, id, period),
-      unitId ? properties.getUnit(id, unitId) : null,
       listMortgages(session.organizationId, id),
-      // They are entered for a property, not for a home.
-      unitId
-        ? null
-        : loadExpenseList(session.organizationId, period, asked, { propertyId: id, now }),
-      unitId ? [] : listRepeating(session.organizationId, id),
-      unitId ? [] : properties.listPropertyNames(),
+      loadExpenseList(session.organizationId, period, asked, { ...of, now }),
+      listRepeating(session.organizationId, of),
+      // One that is archived still has expenses to put right.
+      entryProperties(session.organizationId, { also: id }),
     ]);
-  if (!property || !workspaceReturns || (unitId && !unit)) notFound();
-  const returns = unit
-    ? workspaceReturns.units.find((row) => row.unitId === unit.id)
+  if (!property || !workspaceReturns || unit === null) notFound();
+  const returns = of.unitId
+    ? workspaceReturns.units.find((row) => row.unitId === of.unitId)
     : workspaceReturns.property;
   if (!returns) notFound();
   return (
@@ -59,10 +59,8 @@ export default async function PropertyReturnsPage({
       mortgages={mortgageViews(mortgages, [property], now)}
       expenses={expenses}
       repeating={repeating.map(repeatingView)}
-      // An archived one is not among the others, and still has expenses to put right.
-      properties={
-        names.some((other) => other.id === id) ? names : [{ id, name: property.name }, ...names]
-      }
+      properties={properties}
+      asked={unitId ? { unit: unitId } : undefined}
       now={now}
     />
   );

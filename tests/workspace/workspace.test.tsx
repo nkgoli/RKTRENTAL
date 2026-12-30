@@ -12,6 +12,7 @@ vi.mock('@/app/(manager)/properties/_components/ManagedUploads', () => ({
   FilesUploader: () => <button type="button">Upload files</button>,
 }));
 vi.mock('@/app/(manager)/properties/home-actions', () => ({}));
+vi.mock('@/app/(manager)/returns/actions', () => ({}));
 vi.mock('next/navigation', () => ({
   usePathname: () => '/unscoped',
   useSearchParams: () => new URLSearchParams(),
@@ -31,6 +32,13 @@ const metrics = computeScopedReturns({
   period,
   unitId: 'unit-1',
 });
+
+/** Nothing was entered, and it can be for the property or for its home. */
+const costs = {
+  mortgages: [], repeating: [],
+  properties: [{ id: 'property-1', name: 'Maple Court', homes: [{ id: 'unit-1', name: 'Unit 4B' }] }],
+  expenses: { expenses: [], total: 0, page: 1, size: 10, long: false, category: null, search: '', asked: {}, from: '2025-11-01', before: null },
+};
 
 const property = {
   id: 'property-1', name: 'Maple Court', type: 'MULTI_UNIT', street: '214 Maple Ave', city: 'Austin', state: 'TX', postalCode: '78704', yearBuilt: 2000,
@@ -90,7 +98,7 @@ describe('property and unit workspace render', () => {
       scope={{ propertyId: 'property-1', propertyName: 'Maple Court', propertyType: 'MULTI_UNIT', activeUnitCount: 4, unitId: 'unit-1', unitNumber: '4B', unitStatus: 'OCCUPIED' }}
       activeTab="returns"
     />);
-    const returns = renderToStaticMarkup(<ReturnsWorkspace returns={metrics} propertyId="property-1" propertyName="Maple Court" mortgages={[]} />);
+    const returns = renderToStaticMarkup(<ReturnsWorkspace returns={metrics} propertyId="property-1" propertyName="Maple Court" {...costs} />);
     const html = `${header}${returns}`;
 
     expect(wordsOf(html)).toContain('Maple Court · Unit 4B');
@@ -106,8 +114,10 @@ describe('property and unit workspace render', () => {
     expect(html).toContain('<span>Expenses</span><b>$3,000.00</b>');
     expect(html).toContain('<th scope="row">Oct ’26</th><td class="num">$18,000.00</td><td class="num">$3,000.00</td><td class="num">$15,000.00</td>');
     expect(html).toContain('Income statement');
-    // They are entered for the whole property.
-    expect(html).not.toContain('Add expense');
+    // What the whole property spent is no expense of this home alone.
+    expect(html).toContain('<dt>Shared costs</dt><dd>−$3,000</dd>');
+    expect(html).toContain('No expenses this period.');
+    expect(html).toContain('Add expense');
   });
 
   it('says when the cap rate is worked out for a year, and asks for a price only without one', () => {
@@ -119,7 +129,7 @@ describe('property and unit workspace render', () => {
         expenses: [],
         period,
       });
-      const html = renderToStaticMarkup(<ReturnsWorkspace returns={returns} propertyId="property-1" propertyName="Maple Court" mortgages={[]} />);
+      const html = renderToStaticMarkup(<ReturnsWorkspace returns={returns} propertyId="property-1" propertyName="Maple Court" {...costs} />);
       return /Cap rate.*?(—|≈?-?[\d.]+%)(.*?)<\/div>/.exec(html)!.slice(1).map((part) => part.replace(/<[^>]+>/g, ''));
     };
     expect(cap({ purchasePriceCents: 30_000_000, first: '2024-03' })).toEqual(['0.7%', '']);

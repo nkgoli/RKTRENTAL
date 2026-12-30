@@ -213,14 +213,6 @@ export function propertiesDb(organizationId: string, client: PrismaClient = db) 
     return { properties: summaries, totals };
   }
 
-  /** What there is to choose from when something is for a property. */
-  const listPropertyNames = () =>
-    client.property.findMany({
-      where: { organizationId, archivedAt: null },
-      select: { id: true, name: true },
-      orderBy: { name: 'asc' },
-    });
-
   async function countByFilter() {
     const [active, multi, single, archived] = await Promise.all([
       client.property.count({ where: { organizationId, archivedAt: null } }),
@@ -832,7 +824,6 @@ export function propertiesDb(organizationId: string, client: PrismaClient = db) 
   return {
     listOwners,
     listProperties,
-    listPropertyNames,
     countByFilter,
     listArchivedUnits,
     countArchived,

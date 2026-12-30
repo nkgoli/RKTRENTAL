@@ -42,6 +42,8 @@ const lock: ExpenseView = {
   id: 'cost-lock',
   propertyId: 'elm',
   propertyName: '18 Elm Street',
+  unitId: null,
+  unitNumber: null,
   category: 'REPAIRS',
   amountCents: 75_000,
   day: '2026-12-04',
@@ -58,6 +60,8 @@ const pest: RepeatingView = {
   id: 'every-month',
   propertyId: 'elm',
   propertyName: '18 Elm Street',
+  unitId: null,
+  unitNumber: null,
   category: 'REPAIRS',
   amountCents: 4_500,
   vendor: null,
@@ -374,6 +378,46 @@ describe('costs', () => {
     expect(screen.queryByRole('button', { name: 'Show' })).toBeNull();
   });
 
+  it('of one home say so, and are moved to another', async () => {
+    mocks.saveCost.mockResolvedValue({ saved: true });
+    const own = {
+      ...{ ...lock, propertyId: 'maple', propertyName: 'Maple Court' },
+      ...{ unitId: 'maple-4b', unitNumber: '4B' },
+    };
+    mocks.costs.mockResolvedValue({ costs: [own], more: false });
+    show();
+    await userEvent.click(button(/^Repairs/));
+    const cost = await screen.findByRole('button', { name: /^Maple Court 4B/ });
+    expect(cost.textContent).toBe('Maple Court 4B$750Dec 4 · Keyline Services · New front lock');
+    await userEvent.click(screen.getByRole('link', { name: 'Maple Court' }));
+    const line = await screen.findByRole('button', { name: /^Keyline Services/ });
+    expect(line.textContent).toBe('Keyline Services$750Dec 4 · Unit 4B · New front lock');
+    await userEvent.click(line);
+    const home = beside('Maple Court').getByRole('combobox', { name: 'Home' });
+    expect(home).toHaveProperty('value', 'maple-4b');
+    await userEvent.selectOptions(home, 'Unit 2A');
+    await pressButton('Save cost');
+    expect(sent(mocks.saveCost)).toMatchObject([
+      'cost-lock',
+      { propertyId: 'maple', unitId: 'maple-2a' },
+    ]);
+  });
+
+  it('are written down for one home of the property that is open', async () => {
+    mocks.saveCost.mockResolvedValue({ saved: true });
+    show('/money?property=maple');
+    await add('cost', 'Maple Court');
+    const maple = beside('Maple Court');
+    expect(maple.queryByRole('combobox', { name: 'Property' })).toBeNull();
+    const home = maple.getByRole('combobox', { name: 'Home' }) as HTMLSelectElement;
+    expect([...home.options].map(({ textContent }) => textContent)).toEqual([
+      ...['Whole building', 'Unit 2A', 'Unit 4B'],
+    ]);
+    await userEvent.selectOptions(home, 'Unit 4B');
+    await pressButton('Save cost');
+    expect(sent(mocks.saveCost)[1]).toMatchObject({ propertyId: 'maple', unitId: 'maple-4b' });
+  });
+
   it('from another month can be found right away', async () => {
     mocks.saveCost.mockResolvedValue({ saved: true });
     show('/money?property=elm&when=2026-11');
@@ -480,6 +524,21 @@ describe('costs that repeat', () => {
     cleanup();
     show('/money?property=elm');
     expect(screen.queryByRole('heading', { name: 'Repeating costs' })).toBeNull();
+  });
+
+  it('say which home they are for', () => {
+    const own = { ...policy, unitId: 'maple-4b', unitNumber: '4B' };
+    show('/money', money({ repeating: [own] }));
+    expect(part('Repeating costs', 'All homes')).toEqual([
+      'Repeating costs',
+      'Maple Court 4B$2,400 a yearInsurance · Plain Insurance · Next Nov 2, 2027',
+    ]);
+    cleanup();
+    show('/money?property=maple', money({ repeating: [own] }));
+    expect(part('Repeating costs', 'Maple Court')).toEqual([
+      'Repeating costs',
+      'Insurance$2,400 a yearUnit 4B · Plain Insurance · Next Nov 2, 2027',
+    ]);
   });
 
   it('are changed from their next time on, or stopped', async () => {

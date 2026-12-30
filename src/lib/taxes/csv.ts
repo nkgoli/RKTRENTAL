@@ -74,6 +74,8 @@ export function summaryCsv(taxes: Taxes, year: string, notes: readonly string[] 
 export type CostRow = {
   day: string;
   property: string;
+  /** The number of its home, where that is one of several. */
+  home: string | null;
   category: ExpenseCategoryValue;
   cents: Cents;
   vendor: string | null;
@@ -84,10 +86,11 @@ export type CostRow = {
 /** Every cost of the year, with the line it is on. */
 export const costsCsv = (costs: readonly CostRow[]): string =>
   file([
-    ['Date', 'Property', 'Category', 'Line', 'Amount', 'Vendor', 'Description', 'Receipt'],
+    ['Date', 'Property', 'Home', 'Category', 'Line', 'Amount', 'Vendor', 'Description', 'Receipt'],
     ...costs.map((cost) => [
       cost.day,
       cost.property,
+      cost.home ?? '',
       EXPENSE_CATEGORY_LABELS[cost.category],
       lineOf(cost.category),
       centsToDecimal(cost.cents),

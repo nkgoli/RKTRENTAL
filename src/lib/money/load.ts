@@ -6,6 +6,7 @@ import { monthKey } from '@/lib/ledger/core';
 import { depositsIn } from '@/lib/ledger/deposits';
 import { listMortgages, loansByMonth } from '@/lib/mortgages/service';
 import { mortgageViews } from '@/lib/mortgages/view';
+import { entryProperties } from '@/lib/properties/places';
 import { aheadOf } from '@/lib/returns/ahead';
 import { purchaseOf } from '@/lib/returns/purchase';
 import { aggregateExpenses, aggregateIncome, EVER, listActiveLeases } from '@/lib/returns/queries';
@@ -19,7 +20,7 @@ export async function loadMoney(
   client: PrismaClient = db,
 ): Promise<Money> {
   await enterDueCosts({ organizationId, client, now });
-  const [properties, rents, costs, repeating, mortgages, leases] = await Promise.all([
+  const [properties, places, rents, costs, repeating, mortgages, leases] = await Promise.all([
     client.property.findMany({
       where: { organizationId, archivedAt: null },
       select: {
@@ -33,11 +34,12 @@ export async function loadMoney(
       },
       orderBy: { name: 'asc' },
     }),
+    entryProperties(organizationId, { client }),
     depositsIn(organizationId, client, now).then((held) =>
       aggregateIncome(client, organizationId, EVER, held),
     ),
     aggregateExpenses(client, organizationId, EVER),
-    listRepeating(organizationId, undefined, client),
+    listRepeating(organizationId, {}, client),
     listMortgages(organizationId, undefined, client),
     listActiveLeases(client, organizationId),
   ]);
@@ -82,6 +84,7 @@ export async function loadMoney(
     first: months[0],
     last: months[months.length - 1],
     books,
+    places,
     repeating: repeating.map(repeatingView),
     loans: mortgageViews(mortgages, properties, now),
   };

@@ -25,12 +25,12 @@ export type ExpenseList = {
   before: string | null;
 };
 
-/** The expenses of one property, or of all of them, as the address asks for them. */
+/** The expenses of one property or home, or of all of them, as the address asks for them. */
 export async function loadExpenseList(
   organizationId: string,
   period: ResolvedPeriod,
   asked: { category?: string; q?: string; page?: string },
-  { propertyId, now }: { propertyId?: string; now: Date },
+  { propertyId, unitId, now }: { propertyId?: string; unitId?: string; now: Date },
 ): Promise<ExpenseList> {
   const category = expenseCategoryFrom(asked.category);
   const search = String(asked.q ?? '')
@@ -38,7 +38,7 @@ export async function loadExpenseList(
     .slice(0, 100);
   // No range goes beyond this month. An expense that is dated later has to be found as well.
   const before = period.end > now ? undefined : period.end;
-  const range = { propertyId, from: period.start, before };
+  const range = { propertyId, unitId, from: period.start, before };
   const filter = { ...range, category: category ?? undefined, search };
   const [total, inRange] = await Promise.all([
     countExpenses(organizationId, filter),

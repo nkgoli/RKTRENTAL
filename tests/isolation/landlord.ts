@@ -645,6 +645,7 @@ export async function completeLandlord(
     data: {
       ...own,
       propertyId: court,
+      unitId: units.signed,
       category: 'REPAIRS',
       amount: amount(240),
       occurredOn: first(-1),

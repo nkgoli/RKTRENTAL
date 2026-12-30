@@ -14,10 +14,10 @@ const now = new Date();
 const year = now.getUTCFullYear();
 const dollars = (amount: number) => usd(amount * 100);
 
-/** Maple Court with a loan nobody knows much about, and a cost of last year. */
+/** Maple Court with a loan nobody knows much about, and what one of its homes cost last year. */
 async function start() {
   const landlord = await office(db);
-  const { organizationId, propertyId } = landlord;
+  const { organizationId, propertyId, paid } = landlord;
   await db.mortgage.create({
     data: {
       ...{ organizationId, propertyId, lender: 'Lone Oak Bank', monthlyPayment: '1199.10' },
@@ -28,6 +28,7 @@ async function start() {
     data: {
       ...{ organizationId, propertyId, category: 'REPAIRS', amount: '320.40' },
       ...{ occurredOn: new Date(`${year - 1}-06-30`), vendor: 'Keyline Services' },
+      unitId: paid.unitId,
     },
   });
   const rents = await db.payment.aggregate({
@@ -102,7 +103,7 @@ for (const [width, height] of [
       expect(file.suggestedFilename()).toBe(`Taxes ${year - 1}.zip`);
       const text = await readFile(await file.path(), 'utf8');
       expect(text).toContain('Summary.csv');
-      expect(text).toContain(`${year - 1}-06-30,Maple Court,Repairs,14,320.40,Keyline Services`);
+      expect(text).toContain(`${year - 1}-06-30,Maple Court,2A,Repairs,14,320.40,Keyline Services`);
       expect(text).toContain('14,Repairs,320,320,');
     });
 

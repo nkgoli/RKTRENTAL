@@ -258,8 +258,8 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('a year for the tax retu
       const [summary, costs] = all.slice(3).map(([, text]) => text);
       expect(summary).toContain('1 receipt is missing');
       expect(costs.split('\r\n').slice(1)).toEqual([
-        '2025-01-02,Old Mill,Property taxes,16,300.00,,,2025-01-02 Property taxes Old Mill tax',
-        '2025-05-03,Maple Court,Improvements,18,900.00,,,2025-05-03 Improvements Maple Court Bill 1 2.PDF; 2025-05-03 Improvements Maple Court bill 1 2 (2).pdf; lost.pdf (missing)',
+        '2025-01-02,Old Mill,,Property taxes,16,300.00,,,2025-01-02 Property taxes Old Mill tax',
+        '2025-05-03,Maple Court,,Improvements,18,900.00,,,2025-05-03 Improvements Maple Court Bill 1 2.PDF; 2025-05-03 Improvements Maple Court bill 1 2 (2).pdf; lost.pdf (missing)',
         '',
       ]);
 
@@ -277,5 +277,18 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('a year for the tax retu
         ...['Summary.csv', 'Costs.csv'],
       ]);
       expect(small[2][1]).toContain('2 receipts are missing, see Costs.csv');
+
+      // A cost of one home says so, and the sums are those of the property as before.
+      const home = await client.unit.create({
+        data: { organizationId, propertyId: maple, number: '4B' },
+      });
+      await client.expense.update({ where: { id: roof }, data: { unitId: home.id } });
+      const named = await files();
+      expect(named.slice(1, 3).map(([name]) => name)).toEqual([
+        'Receipts/2025-05-03 Improvements Maple Court 4B Bill 1 2.PDF',
+        'Receipts/2025-05-03 Improvements Maple Court 4B bill 1 2 (2).pdf',
+      ]);
+      expect(named[4][1]).toContain('\r\n2025-05-03,Maple Court,4B,Improvements,18,900.00,');
+      expect(named[3]).toEqual(all[3]);
     }));
 });

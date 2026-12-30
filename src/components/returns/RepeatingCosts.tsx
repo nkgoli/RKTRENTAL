@@ -3,18 +3,22 @@ import { EXPENSE_CATEGORY_LABELS } from '@/lib/expenses/core';
 import { INTERVAL_RATES } from '@/lib/expenses/repeating';
 import type { RepeatingView } from '@/lib/expenses/view';
 import { fullDay } from '@/lib/homes/look';
+import { placeName } from '@/lib/homes/plan';
 import { formatMoney } from '@/lib/ledger/statement';
+import { unitName } from '@/lib/properties/format';
 import styles from './mortgages.module.css';
 
 /** The costs that come back: what is due next stands first. */
 export function RepeatingCosts({
   costs,
   several,
+  homes,
   edit,
 }: {
   costs: RepeatingView[];
-  /** They are of more than one property. */
+  /** They are of more than one property, or of its homes. */
   several: boolean;
+  homes: boolean;
   edit: (cost: RepeatingView) => void;
 }) {
   return (
@@ -23,9 +27,11 @@ export function RepeatingCosts({
       <ul className={styles.list} aria-label="Repeating costs">
         {costs.map((cost) => {
           const kind = EXPENSE_CATEGORY_LABELS[cost.category];
-          const name = several ? cost.propertyName : kind;
+          const name = several ? placeName(cost) : kind;
+          const home = homes && cost.unitNumber && unitName(cost.unitNumber);
+          const about = cost.vendor ?? cost.description;
           const next = `Next ${fullDay(cost.nextOn)}`;
-          const details = [several && kind, cost.vendor ?? cost.description, next].filter(Boolean);
+          const details = [several ? kind : home, about, next].filter(Boolean);
           return (
             <li key={cost.id}>
               <span>

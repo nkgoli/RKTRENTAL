@@ -42,6 +42,7 @@ export function homeFor(who: Member, home: Home): Home {
     gotCents: money ? home.gotCents : 0,
     year: money ? home.year : [],
     autopay: money ? home.autopay : [],
+    spentCents: money ? home.spentCents : 0,
     deposits: money ? home.deposits : [],
 
     lease: leasing ? home.lease : home.lease && comesAndGoes(home.lease),
@@ -59,10 +60,14 @@ export function homeFor(who: Member, home: Home): Home {
   };
 }
 
-/** Everybody knows the buildings and what is noted about them, but not what is broken in them. */
+/**
+ * Everybody knows the buildings and what is noted about them, but not what is broken in them or what
+ * they cost.
+ */
 const siteFor = <One extends Site>(who: Member, site: One): One => ({
   ...site,
   repairs: may(who, 'REPAIRS') ? site.repairs : [],
+  spentCents: may(who, 'MONEY') ? site.spentCents : 0,
 });
 
 export const homesFor = (who: Member, homes: Homes): Homes => ({

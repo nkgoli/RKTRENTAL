@@ -62,6 +62,8 @@ export const addExpenseHref = (propertyId: string): string =>
 /** What a cost is, whenever it is due. */
 export type CostInput = {
   propertyId: string;
+  /** One of its homes. Null for all of it. */
+  unitId: string | null;
   category: ExpenseCategoryValue;
   amountCents: Cents;
   vendor: string | null;
@@ -102,8 +104,9 @@ function parseCost(form: FormLike) {
   const description = text('description');
   if (description.length > 500) problems.description = 'Use up to 500 characters.';
   const about = { vendor: vendor || null, description: description || null };
+  const place = { propertyId, unitId: text('unitId') || null };
   const cost: CostInput | null =
-    category && amountCents ? { propertyId, category, amountCents, ...about } : null;
+    category && amountCents ? { ...place, category, amountCents, ...about } : null;
   return { cost, problems };
 }
 

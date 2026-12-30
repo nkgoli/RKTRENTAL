@@ -24,9 +24,11 @@ const FORMS: Record<HomeForm['kind'], (who: Member) => boolean> = {
   tenants: (who) => may(who, 'LEASING'),
   lease: (who) => may(who, 'LEASING'),
   facts: runsAll,
+  cost: (who) => may(who, 'MONEY'),
 };
 /** What a home is chosen for first. */
-const isAdded = (kind: HomeForm['kind']): kind is Added => kind !== 'reminder' && kind !== 'facts';
+const isAdded = (kind: HomeForm['kind']): kind is Added =>
+  kind !== 'reminder' && kind !== 'facts' && kind !== 'cost';
 
 /** The home that is open beside a place, or the choice of one that something is added to. */
 export function useBeside<Names extends string>({

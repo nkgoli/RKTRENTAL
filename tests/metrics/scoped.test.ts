@@ -52,6 +52,19 @@ describe('computeScopedReturns', () => {
     expect(property.occupancy).toBe(50);
   });
 
+  it('counts what was for one home there in full, and shares the rest', () => {
+    const own = { ...base.expenses[1], unitId: 'unit-b', amountCents: 30_000 };
+    const of = (unitId?: string) => {
+      const input = { ...base, expenses: [...base.expenses, own], unitId };
+      const { metrics, sharedCents, monthly } = computeScopedReturns(input);
+      const july = monthly.find(({ month }) => month === '2026-07')!;
+      return [metrics.expensesCents, sharedCents, july.expensesCents];
+    };
+    expect(of()).toEqual([390_000, 0, 90_000]);
+    expect(of('unit-a')).toEqual([240_000, 240_000, 40_000]);
+    expect(of('unit-b')).toEqual([150_000, 120_000, 50_000]);
+  });
+
   it('counts the yearly rates from the first record of the property, for each home too', () => {
     // From May to October, half the year.
     const half = { ...base, property: { ...base.property, first: '2026-05' } };
@@ -95,6 +108,15 @@ describe('computeScopedReturns', () => {
     const { metrics: b } = computeScopedReturns({ ...input, unitId: 'unit-b' });
     expect(b.capRate).toBeCloseTo(-100_000 / 10_000_000, 8);
     expect([a.estimated, b.estimated]).toEqual(['all', 'all']);
+    // So is what a year is said to cost, where that is more than was recorded.
+    const ahead = { ...input.property.ahead, costs: { INSURANCE: 390_000 } };
+    const said = { ...input, property: { ...input.property, ahead } };
+    const [whole, one, two] = [undefined, 'unit-a', 'unit-b'].map(
+      (unitId) => computeScopedReturns({ ...said, unitId }).metrics.capRate,
+    );
+    expect(whole).toBeCloseTo((2_400_000 - 600_000) / 30_000_000, 8);
+    expect(one).toBeCloseTo((2_400_000 - 400_000) / 20_000_000, 8);
+    expect(two).toBeCloseTo(-200_000 / 10_000_000, 8);
   });
 
   it('rejects a unit outside the property and handles no-unit occupancy', () => {

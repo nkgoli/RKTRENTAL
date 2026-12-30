@@ -77,6 +77,16 @@ export const cedar: Books = {
 };
 
 export const money = (over: Partial<Money> = {}): Money => ({
+  places: [
+    { id: 'elm', name: '18 Elm Street', homes: [] },
+    {
+      ...{ id: 'maple', name: 'Maple Court' },
+      homes: [
+        { id: 'maple-2a', name: 'Unit 2A' },
+        { id: 'maple-4b', name: 'Unit 4B' },
+      ],
+    },
+  ],
   month: '2026-12',
   first: '2025-11',
   last: '2027-01',

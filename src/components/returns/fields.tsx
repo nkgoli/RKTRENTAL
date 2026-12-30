@@ -44,7 +44,7 @@ export function ExpenseFields({
   /** What it is one time of, as long as there are more to come. */
   repeating?: RepeatingView;
   /** Opens that instead. */
-  change: () => void;
+  change?: () => void;
   problems: ExpenseProblems;
 }) {
   const [today] = useState(() => localToday());

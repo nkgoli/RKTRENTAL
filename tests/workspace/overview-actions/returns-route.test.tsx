@@ -9,7 +9,8 @@ const mocks = vi.hoisted(() => ({
   returns: vi.fn(),
   period: vi.fn(),
   mortgages: vi.fn(),
-  names: vi.fn(),
+  places: vi.fn(),
+  repeating: vi.fn(),
   expenses: vi.fn(),
   notFound: vi.fn(() => {
     throw new Error('not found');
@@ -26,8 +27,9 @@ vi.mock('@/lib/expenses/service', () => ({
 }));
 vi.mock('@/lib/expenses/repeats', () => ({
   enterDueCosts: async () => undefined,
-  listRepeating: async () => [],
+  listRepeating: mocks.repeating,
 }));
+vi.mock('@/lib/properties/places', () => ({ entryProperties: mocks.places }));
 vi.mock('@/app/(manager)/returns/actions', () => ({}));
 vi.mock('@/lib/auth/access', () => ({
   requireArea: async () => ({ organizationId: 'org', role: 'MANAGER' }),
@@ -35,11 +37,7 @@ vi.mock('@/lib/auth/access', () => ({
 vi.mock('@/lib/properties/data', () => ({
   propertiesDb: (org: string) => {
     expect(org).toBe('org');
-    return {
-      getProperty: mocks.property,
-      getUnit: mocks.unit,
-      listPropertyNames: mocks.names,
-    };
+    return { getProperty: mocks.property, getUnit: mocks.unit };
   },
 }));
 vi.mock('@/lib/metrics', () => ({ loadPropertyWorkspaceReturns: mocks.returns }));
@@ -76,12 +74,18 @@ beforeEach(() => {
   mocks.property.mockResolvedValue({ id: 'p1', name: 'Cedar Row' });
   mocks.unit.mockImplementation(async (_property, id) => (id === 'u1' ? { id: 'u1' } : null));
   mocks.period.mockResolvedValue(period);
-  mocks.names.mockResolvedValue([{ id: 'p2', name: 'Maple Court' }]);
+  mocks.places.mockResolvedValue([
+    { id: 'p1', name: 'Cedar Row', homes: [{ id: 'u1', name: 'Townhome 1' }] },
+    { id: 'p2', name: 'Maple Court', homes: [] },
+  ]);
+  mocks.repeating.mockResolvedValue([]);
   mocks.expenses.mockResolvedValue([
     {
       id: 'e1',
       propertyId: 'p1',
       propertyName: 'Cedar Row',
+      unitId: null,
+      unitNumber: null,
       category: 'REPAIRS',
       amountCents: 12550,
       occurredOn: new Date('2026-05-04'),
@@ -128,6 +132,9 @@ describe('scoped report and analysis access', () => {
     expect(mocks.unit).not.toHaveBeenCalled();
     expect(mocks.returns).toHaveBeenCalledWith('org', 'p1', period);
     expect(mocks.mortgages).toHaveBeenCalledWith('org', 'p1');
+    expect(mocks.places).toHaveBeenCalledWith('org', { also: 'p1' });
+    expect(mocks.expenses.mock.calls[0]![1]).toMatchObject({ propertyId: 'p1', unitId: undefined });
+    expect(html).toContain('<dt>Operating expenses</dt>');
   });
 
   it('retains unit reporting and explains that projections use the whole property', async () => {
@@ -137,14 +144,102 @@ describe('scoped report and analysis access', () => {
         searchParams: Promise.resolve({ unit: 'u1' }),
       }),
     );
-    expect(html).toContain('Unit income follows settled payments');
+    expect(html).toContain('Costs of the whole building are shared by rent.');
     expect(html).toContain('Projections cover the whole property.');
-    // A loan is on the whole property, and so is an expense.
+    // A loan is on the whole property. What was spent can be for this home alone.
     expect(html).not.toContain('Lone Oak Bank');
-    expect(html).not.toContain('Lone Star Roofing');
+    expect(html).toContain('Lone Star Roofing');
+    const of = { propertyId: 'p1', unitId: 'u1' };
+    expect(mocks.expenses.mock.calls[0]![1]).toMatchObject(of);
+    expect(mocks.repeating).toHaveBeenCalledWith('org', of);
     expect(html).toContain('unit=u1&amp;period=YTD');
     expect(html).toContain('name="unit" value="u1"');
     expect(mocks.unit).toHaveBeenCalledWith('p1', 'u1');
+  });
+
+  it('names the home of a cost, unless it is the one that is shown', async () => {
+    const [cost] = await mocks.expenses();
+    mocks.expenses.mockResolvedValue([{ ...cost, unitId: 'u1', unitNumber: 'Townhome 1' }]);
+    const columns = async (query: { unit?: string }) => {
+      const html = renderToStaticMarkup(
+        await PropertyReturnsPage({
+          params: Promise.resolve({ id: 'p1' }),
+          searchParams: Promise.resolve(query),
+        }),
+      );
+      return [...html.matchAll(/<th scope="col"[^>]*>([^<]+)<\/th>/g)].map(([, name]) => name);
+    };
+    const all = await columns({});
+    expect(all.slice(-5)).toEqual(['Date', 'Category', 'Details', 'Home', 'Amount']);
+    expect((await columns({ unit: 'u1' })).slice(-4)).toEqual(all.slice(-5).toSpliced(3, 1));
+  });
+
+  it('shows a house as all of its property, whatever its address says', async () => {
+    mocks.unit.mockResolvedValue({ id: 'u1', isImplicit: true });
+    const html = renderToStaticMarkup(
+      await PropertyReturnsPage({
+        params: Promise.resolve({ id: 'p1' }),
+        searchParams: Promise.resolve({ unit: 'u1' }),
+      }),
+    );
+    expect(html).toContain('Lone Oak Bank');
+    expect(html).not.toContain('are shared by rent');
+    expect(mocks.expenses.mock.calls[0]![1]).toMatchObject({ propertyId: 'p1', unitId: undefined });
+    // The page above it goes on being about the home.
+    expect(html).toContain('name="unit" value="u1"');
+  });
+
+  it('tells what a home cost alone from its share of the building', async () => {
+    const expense = { label: 'Repairs', category: 'REPAIRS', occurredOn: new Date('2026-05-04') };
+    const units = [
+      { ...base.units[0]!, id: 'u1' },
+      { ...base.units[0]!, id: 'u2', monthlyRentCents: 495_000 },
+    ];
+    let html = '';
+    const statement = async (
+      expenses: { unitId: string | null; amountCents: number }[],
+      query: { unit?: string } = { unit: 'u1' },
+    ) => {
+      const input = { ...base, units, expenses: expenses.map((one) => ({ ...expense, ...one })) };
+      mocks.returns.mockResolvedValue({
+        property: computeScopedReturns(input),
+        units: [computeScopedReturns({ ...input, unitId: 'u1' })],
+      });
+      html = renderToStaticMarkup(
+        await PropertyReturnsPage({
+          params: Promise.resolve({ id: 'p1' }),
+          searchParams: Promise.resolve(query),
+        }),
+      );
+      const rows = [...html.matchAll(/<dt>([^<]*)<\/dt><dd>([^<]*)<\/dd>/g)];
+      return rows
+        .map(([, name, sum]) => `${name} ${sum}`)
+        .filter((row) => /cost|expens/i.test(row));
+    };
+    const [own, shared, others] = [
+      { unitId: 'u1', amountCents: 12_000 },
+      { unitId: null, amountCents: 100_000 },
+      { unitId: 'u2', amountCents: 7_700 },
+    ];
+    expect(await statement([own, shared, others])).toEqual([
+      'Own costs −$120',
+      'Shared costs −$250',
+    ]);
+    // $123.60 and $250.60 are $374 together.
+    const odd = [
+      { unitId: 'u1', amountCents: 12_360 },
+      { unitId: null, amountCents: 100_240 },
+    ];
+    expect(await statement(odd)).toEqual(['Own costs −$124', 'Shared costs −$250']);
+    expect(await statement([shared])).toEqual(['Shared costs −$250']);
+    expect(await statement([own])).toEqual(['Own costs −$120']);
+    // Its categories stay with the home.
+    expect(html).toContain(
+      'href="/properties/p1/returns?period=CUSTOM&amp;from=2026-01&amp;to=2026-06&amp;unit=u1&amp;category=REPAIRS"',
+    );
+    expect(await statement([others])).toEqual(['Operating expenses −$0']);
+    // Of a building it is all the same.
+    expect(await statement([own, shared, others], {})).toEqual(['Operating expenses −$1,197']);
   });
 
   it('rejects a unit that does not belong to the selected property', async () => {

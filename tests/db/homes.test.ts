@@ -461,6 +461,58 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('homes (PostgreSQL)', ()
       });
     }));
 
+  it('has what was spent this year on each home, and on a building with all of its homes', () =>
+    test(async ({ home, organizationId, client }) => {
+      const [first, second] = [await home(), await home()];
+      const { propertyId } = await client.unit.findUniqueOrThrow({ where: { id: first } });
+      const elm = await client.property.create({
+        data: {
+          ...{ organizationId, name: 'Elm House', type: 'SINGLE_UNIT' },
+          ...{ street: '18 Elm St', city: 'Austin', state: 'TX', postalCode: '78701' },
+        },
+      });
+      const house = await client.unit.create({
+        data: { organizationId, propertyId: elm.id, number: 'Main', isImplicit: true },
+      });
+      const spend = (amount: string, on: string, its: { propertyId: string; unitId?: string }) =>
+        client.expense.create({
+          data: { ...its, organizationId, category: 'REPAIRS', amount, occurredOn: d(on) },
+        });
+      const at = { propertyId, unitId: first };
+      await spend('0.01', '2025-12-31', at);
+      await spend('0.10', '2026-01-01', at);
+      await spend('1.00', '2026-12-31', at);
+      await spend('9.00', '2027-01-01', at);
+      await spend('40.00', '2026-03-03', { propertyId });
+      await spend('7.00', '2026-03-03', { propertyId: elm.id });
+      const spent = async (who: Parameters<typeof loadHomes>[0], day = now) => {
+        const homes = await loadHomes(who, day, { client });
+        return Object.fromEntries(
+          [...homes.buildings, ...allHomes(homes)].map(({ id, spentCents }) => [id, spentCents]),
+        );
+      };
+      expect(await spent(manager(organizationId))).toEqual({
+        [first]: 110,
+        [second]: 0,
+        [propertyId]: 4_110,
+        // A house has no costs apart from those of its property.
+        [house.id]: 700,
+        [elm.id]: 700,
+      });
+      // The year is that of the page, and up to its month.
+      expect(await spent(manager(organizationId), d('2026-11-30'))).toMatchObject({
+        [first]: 10,
+        [propertyId]: 4_010,
+      });
+      expect(await spent(manager(organizationId), d('2027-01-01'))).toMatchObject({
+        [first]: 900,
+        [propertyId]: 900,
+      });
+      const other = await createLandlord(client, now);
+      const theirs = await other.home();
+      expect(await spent(manager(other.organizationId))).toMatchObject({ [theirs]: 0 });
+    }));
+
   it('leaves out what was put away, and other people’s homes', () =>
     test(async ({ home, see, organizationId, client }) => {
       const [here, gone] = [await home(), await home()];

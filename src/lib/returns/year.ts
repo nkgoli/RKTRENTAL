@@ -53,6 +53,12 @@ export function byKind(rows: readonly (Amount & { category: ExpenseCategoryValue
   return costs;
 }
 
+/** The same one after the other, or a share of each. */
+export const rowsOf = (costs: Costs = {}, share = 1) =>
+  (Object.entries(costs) as [ExpenseCategoryValue, ByMonth][]).flatMap(([category, amounts]) =>
+    Object.entries(amounts).map(([month, cents]) => ({ category, month, cents: cents * share })),
+  );
+
 export const twelveFrom = (month: string): string[] =>
   Array.from({ length: 12 }, (_, index) => addMonths(month, index));
 

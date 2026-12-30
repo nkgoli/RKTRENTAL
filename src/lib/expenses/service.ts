@@ -2,6 +2,7 @@ import type { Prisma, PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { centsToDecimal, startOfUtcDay, toCents } from '@/lib/ledger/core';
 import { parseDollars } from '@/lib/ledger/payment-input';
+import { entryPlace, placeNames, placeOf } from '@/lib/properties/places';
 import { removeStored } from '@/lib/storage/remove';
 import {
   EXPENSE_CATEGORIES,
@@ -18,6 +19,8 @@ export type Receipt = { id: string; name: string };
 export type ExpenseRow = CostInput & {
   id: string;
   propertyName: string;
+  /** The number of its home, where that is one of several. */
+  unitNumber: string | null;
   occurredOn: Date;
   /** What it comes back as. */
   repeatingCostId: string | null;
@@ -27,6 +30,8 @@ export type ExpenseRow = CostInput & {
 export type ExpenseFilter = {
   /** Of this property only; otherwise of all that aren't archived. */
   propertyId?: string;
+  /** Of this home only, without those for all of its property. */
+  unitId?: string;
   from: Date;
   /** Without it there is no end, not even today. */
   before?: Date;
@@ -43,6 +48,8 @@ function mentions(word: string): Prisma.ExpenseWhereInput {
       { vendor: contains },
       { description: contains },
       { property: { name: contains } },
+      // Somebody can look for "Unit 4B" as well.
+      { unit: { isImplicit: false, ...(!/^unit$/i.test(word) && { number: contains }) } },
       {
         category: {
           in: EXPENSE_CATEGORIES.filter((category) =>
@@ -57,10 +64,11 @@ function mentions(word: string): Prisma.ExpenseWhereInput {
 
 const matching = (
   organizationId: string,
-  { propertyId, from, before, category, search = '' }: ExpenseFilter,
+  { propertyId, unitId, from, before, category, search = '' }: ExpenseFilter,
 ): Prisma.ExpenseWhereInput => ({
   organizationId,
   propertyId,
+  unitId,
   property: propertyId ? undefined : { archivedAt: null },
   occurredOn: { gte: from, lt: before },
   category,
@@ -88,7 +96,8 @@ export async function listExpenses(
     select: {
       id: true,
       propertyId: true,
-      property: { select: { name: true } },
+      unitId: true,
+      ...placeNames,
       category: true,
       amount: true,
       occurredOn: true,
@@ -98,9 +107,9 @@ export async function listExpenses(
       receipts: { select: { id: true, name: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
     },
   });
-  return rows.map(({ property, amount, ...row }) => ({
+  return rows.map(({ property, unit, amount, ...row }) => ({
     ...row,
-    propertyName: property.name,
+    ...placeOf({ property, unit }),
     amountCents: toCents(amount),
   }));
 }
@@ -116,13 +125,10 @@ export async function saveExpense(
   client: PrismaClient = db,
   now = new Date(),
 ): Promise<string> {
-  const cost = { ...entered, amount: centsToDecimal(amountCents) };
   return client.$transaction(async (tx) => {
-    const property = await tx.property.findFirst({
-      where: { id: entered.propertyId, organizationId },
-      select: { id: true },
-    });
-    if (!property) throw new ExpenseError('This property was removed.');
+    const place = await entryPlace(tx, organizationId, entered);
+    if ('message' in place) throw new ExpenseError(place.message);
+    const cost = { ...entered, ...place, amount: centsToDecimal(amountCents) };
     let id = expenseId;
     if (id) {
       const { count } = await tx.expense.updateMany({

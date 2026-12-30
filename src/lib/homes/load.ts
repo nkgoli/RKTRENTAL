@@ -241,6 +241,7 @@ async function readHomes(
     conditions,
     deposits,
     notes,
+    costs,
   ] = await Promise.all([
     client.charge.findMany({ where: { ...onLease, ...unsettled } }),
     client.payment.findMany({
@@ -349,6 +350,18 @@ async function readHomes(
       buildings.map(({ id }) => id),
       { client, zone },
     ),
+    client.expense.groupBy({
+      by: ['propertyId', 'unitId'],
+      where: {
+        organizationId,
+        propertyId: { in: buildings.map(({ id }) => id) },
+        occurredOn: {
+          gte: monthStart(`${month.slice(0, 4)}-01`),
+          lt: monthStart(addMonths(month, 1)),
+        },
+      },
+      _sum: { amount: true },
+    }),
   ]);
   const renewed = await draftRenewalSources(
     organizationId,
@@ -396,6 +409,12 @@ async function readHomes(
   const listedOf = new Map(listings.map((listing) => [listing.unitId, openSince(listing)]));
   const remindedOf = new Map(reminders.map((row) => [row.leaseId, row._max.dispatchedAt]));
   const photosOf = new Map(photos.map((row) => [row.unitId, row._count._all]));
+  const spentOn = (which: { propertyId: string } | { unitId: string }) =>
+    costs
+      .filter((row) =>
+        'unitId' in which ? row.unitId === which.unitId : row.propertyId === which.propertyId,
+      )
+      .reduce((sum, { _sum }) => sum + toCents(_sum.amount ?? 0), 0);
 
   /** Who has the home now, or who gets it next. */
   const livingIn = (unitId: string) => {
@@ -481,6 +500,7 @@ async function readHomes(
     ...{ id, name },
     whole: type === 'MULTI_UNIT',
     repairs: repairsOf(id),
+    spentCents: spentOn({ propertyId: id }),
     ...notesOf(id),
   });
 
@@ -514,6 +534,8 @@ async function readHomes(
             ...(depositLetterOf && { letter: true }),
           })),
           photos: photosOf.get(unit.id) ?? 0,
+          // A house is all of its property.
+          spentCents: spentOn(unit.isImplicit ? { propertyId: building.id } : { unitId: unit.id }),
           ...(lease
             ? rented(home, lease)
             : {

@@ -454,6 +454,8 @@ model Unit {
   autopays            Autopay[]
   listing             Listing?
   notes               Note[]
+  expenses            Expense[]
+  repeatingCosts      RepeatingCost[]
 
   @@unique([propertyId, number])
   @@unique([id, organizationId])
@@ -1469,6 +1471,9 @@ model Expense {
   organization    Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   propertyId      String
   property        Property        @relation(fields: [propertyId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  /// One of the property's homes. Null for all of it.
+  unitId          String?
+  unit            Unit?           @relation(fields: [unitId, propertyId, organizationId], references: [id, propertyId, organizationId], onDelete: Restrict)
   category        ExpenseCategory
   amount          Decimal         @db.Decimal(12, 2)
   occurredOn      DateTime        @db.Date
@@ -1484,6 +1489,7 @@ model Expense {
   @@index([organizationId, propertyId, occurredOn])
   @@index([organizationId, category, occurredOn])
   @@index([repeatingCostId])
+  @@index([unitId, occurredOn])
 }
 
 /// A cost that comes back. Every time it is due it is entered as an expense, which can be changed or
@@ -1494,6 +1500,9 @@ model RepeatingCost {
   organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   propertyId     String
   property       Property        @relation(fields: [propertyId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  /// One of the property's homes. Null for all of it.
+  unitId         String?
+  unit           Unit?           @relation(fields: [unitId, propertyId, organizationId], references: [id, propertyId, organizationId], onDelete: Restrict)
   category       ExpenseCategory
   amount         Decimal         @db.Decimal(12, 2)
   vendor         String?
@@ -1512,6 +1521,7 @@ model RepeatingCost {
   @@unique([id, organizationId])
   @@index([organizationId, propertyId])
   @@index([nextOn])
+  @@index([unitId])
 }
 
 /// A loan on a property, paid once a month on the day of its first payment.

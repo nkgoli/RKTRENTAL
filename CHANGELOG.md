@@ -380,6 +380,13 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - An improvement, such as a new roof, counts in cash flow but not in NOI or the yearly rates. ROI analysis shows it on a line of its own.
 - The estimate for a property with less than a year of records counts what repeats on its own days and with its own amounts.
 - New migration `20261227000000_costs_and_taxes`.
+- A cost, also one that repeats, can be for one home instead of the whole property. **Home** in the form says which, and a cost can move from one to another. The lists name the home, and a search for "unit 4B" finds what was spent on it.
+- **Costs** is new beside a home and beside a building: what was spent there this year, a way to add to it, and one to see each cost.
+- In the return of a home its own costs count in full, and those of the building by its share of the rent. All costs used to be shared, whoever they were for.
+- What a finished repair cost is an expense of the home it was in. Costs of earlier repairs are given to the home they name.
+- `Costs.csv` in the tax download says which home a cost is for, and so does the name of its receipt.
+- A repeating cost rests while its home is archived. A home that has costs can be archived, but not deleted.
+- New migration `20270116000000_costs_of_homes`.
 
 ### Mortgages
 

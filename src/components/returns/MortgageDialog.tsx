@@ -2,7 +2,8 @@
 
 import { removeMortgageAction, saveMortgageAction } from '@/app/(manager)/returns/actions';
 import type { MortgageView } from '@/lib/mortgages/view';
-import { EntryDialog, PropertyField, type EntryProperty } from './EntryDialog';
+import type { EntryProperty } from '@/lib/properties/places';
+import { EntryDialog, PropertyField } from './EntryDialog';
 import { MortgageFields } from './fields';
 
 /** Enters what is paid on a loan, or puts it right. */

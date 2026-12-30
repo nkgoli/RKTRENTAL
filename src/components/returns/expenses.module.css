@@ -151,7 +151,7 @@ ul.categories {
   .table [data-cell='property'] {
     grid-area: property;
   }
-  .table [data-cell='property']::before {
+  .table [data-cell='property']:not(:empty)::before {
     content: '·';
     margin: 0 5px;
   }

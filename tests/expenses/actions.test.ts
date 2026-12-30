@@ -48,6 +48,7 @@ beforeEach(() => {
 it('saves for the organization of the manager', async () => {
   const input = {
     propertyId: 'maple',
+    unitId: null,
     category: 'REPAIRS',
     amountCents: 25_000,
     occurredOn: new Date('2026-10-15'),
@@ -63,6 +64,8 @@ it('saves for the organization of the manager', async () => {
     id: 'e1',
   });
   expect(mocks.save).toHaveBeenLastCalledWith('mine', 'e1', { ...input, everyMonths: 3 });
+  await saveExpenseAction('e1', form({ unitId: 'maple-4b' }));
+  expect(mocks.save).toHaveBeenLastCalledWith('mine', 'e1', { ...input, unitId: 'maple-4b' });
   await removeExpenseAction('e1');
   expect(mocks.remove).toHaveBeenCalledExactlyOnceWith('mine', 'e1');
 });
@@ -89,6 +92,7 @@ it('changes a cost that repeats, or stops it', async () => {
   expect(await saveRepeatingAction('r1', form(next))).toEqual({ saved: true });
   expect(mocks.change).toHaveBeenLastCalledWith('mine', 'r1', {
     propertyId: 'maple',
+    unitId: null,
     category: 'REPAIRS',
     amountCents: 25_000,
     vendor: null,

@@ -7,6 +7,7 @@ import { EXPENSE_CATEGORY_LABELS, type ExpenseCategoryValue } from '@/lib/expens
 import { INTERVAL_RATES } from '@/lib/expenses/repeating';
 import type { ExpenseView, RepeatingView } from '@/lib/expenses/view';
 import { shortDay, usd } from '@/lib/homes/look';
+import { placeName } from '@/lib/homes/plan';
 import {
   isYear,
   kindsOfCosts,
@@ -22,6 +23,7 @@ import {
 import type { Costs } from '@/lib/money/costs';
 import { percent, returnSpan, signed, spanBrief } from '@/lib/money/look';
 import type { MortgageView } from '@/lib/mortgages/view';
+import { unitName } from '@/lib/properties/format';
 import { cashInvestedCents } from '@/lib/returns/core';
 import look from '../look/look.module.css';
 import { Door, Panel } from '../look/Panel';
@@ -83,13 +85,13 @@ export function MoneyPanel({
     await reload();
   };
   const entry = {
-    properties: money.books,
+    properties: money.places,
     propertyId: one?.id,
     /** Where to find what isn't among the sums that are shown. */
-    elsewhere: ({ propertyId, month }: Entered) =>
-      months.includes(month) && (!one || one.id === propertyId)
+    elsewhere: ({ propertyId, day }: Entered) =>
+      months.includes(day.slice(0, 7)) && (!one || one.id === propertyId)
         ? undefined
-        : { label: 'Show', onClick: () => see(month, one && propertyId) },
+        : { label: 'Show', onClick: () => see(day.slice(0, 7), one && propertyId) },
     changed,
     done: async () => {
       setForm(null);
@@ -165,11 +167,12 @@ export function MoneyPanel({
           <ul className={styles.entries}>
             {repeating.map((cost) => {
               const label = EXPENSE_CATEGORY_LABELS[cost.category];
-              const about = [!one && label, cost.vendor ?? cost.description].filter(Boolean);
+              const home = cost.unitNumber && unitName(cost.unitNumber);
+              const about = [one ? home : label, cost.vendor ?? cost.description].filter(Boolean);
               return (
                 <li key={cost.id}>
                   <button type="button" onClick={() => setForm({ kind: 'repeating', entry: cost })}>
-                    <b>{one ? label : cost.propertyName}</b>
+                    <b>{one ? label : placeName(cost)}</b>
                     <span>
                       {usd(cost.amountCents)} {INTERVAL_RATES[cost.everyMonths]}
                     </span>
@@ -418,7 +421,8 @@ function CostsOf({
     <ul className={styles.entries} aria-busy={loaded.of !== of}>
       {costs.map((cost) => {
         const about = [cost.vendor, cost.description].filter(Boolean);
-        const title = one ? (about.shift() ?? EXPENSE_CATEGORY_LABELS[kind]) : cost.propertyName;
+        const title = one ? (about.shift() ?? EXPENSE_CATEGORY_LABELS[kind]) : placeName(cost);
+        const home = one && cost.unitNumber && unitName(cost.unitNumber);
         return (
           <li key={cost.id}>
             <button type="button" onClick={() => edit(cost)}>
@@ -432,7 +436,9 @@ function CostsOf({
                 )}
                 {usd(cost.amountCents)}
               </span>
-              <small>{[shortDay(cost.day, month), ...about].join(' · ')}</small>
+              <small>
+                {[shortDay(cost.day, month), home, ...about].filter(Boolean).join(' · ')}
+              </small>
             </button>
           </li>
         );

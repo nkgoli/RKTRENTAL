@@ -6,9 +6,11 @@ import { Icon } from '@/components/shell/Icons';
 import { Badge, Button, Card, cx, Pagination, SearchField, Table } from '@/components/ui';
 import { EXPENSE_CATEGORY_LABELS } from '@/lib/expenses/core';
 import type { ExpenseView, RepeatingView } from '@/lib/expenses/view';
+import { costHref } from '@/lib/expenses/where';
+import { placeName } from '@/lib/homes/plan';
 import { formatMoney } from '@/lib/ledger/statement';
-import { formatDollars } from '@/lib/properties/format';
-import type { EntryProperty } from './EntryDialog';
+import { formatDollars, unitName } from '@/lib/properties/format';
+import type { EntryProperty } from '@/lib/properties/places';
 import type { ExpenseList } from './expense-view';
 import { ExpenseDialog, RepeatingDialog } from './ExpenseDialog';
 import { receiptHref } from './Receipts';
@@ -32,6 +34,7 @@ export function Expenses({
   byCategory,
   properties,
   propertyId,
+  unitId,
   path,
   params,
   adding = false,
@@ -43,8 +46,9 @@ export function Expenses({
   byCategory: { category: string; label: string; amountCents: number }[];
   /** What an expense can be for. */
   properties: EntryProperty[];
-  /** The property this is about, if it is about one. */
+  /** The property this is about, or the home, if it is about one. */
   propertyId?: string;
+  unitId?: string;
   /** The page this is on, and what its address has to keep. */
   path: string;
   params: Record<string, string>;
@@ -63,17 +67,19 @@ export function Expenses({
   const href = (over: Record<string, string>) =>
     address(path, { ...params, ...list.asked, ...over });
   const several = !propertyId && properties.length > 1;
+  const homes = !several && !unitId && expenses.some(({ unitNumber }) => unitNumber);
   const described = expenses.some(({ vendor, description }) => vendor || description);
   const opened = open === 'new' ? undefined : (open ?? undefined);
   const its = repeating.find(({ id }) => id === opened?.repeatingCostId);
   /** The way to what was saved, unless it is right here: its month, on its property's page. */
   const elsewhere = (data: FormData) => {
-    const [property, day, kind] = ['propertyId', 'occurredOn', 'category'].map((name) =>
-      String(data.get(name)),
+    const [property, home, day, kind] = ['propertyId', 'unitId', 'occurredOn', 'category'].map(
+      (name) => String(data.get(name) ?? ''),
     );
     const inList =
       !search &&
       (!propertyId || property === propertyId) &&
+      (!unitId || home === unitId) &&
       (!category || kind === category) &&
       day >= list.from &&
       (!list.before || day < list.before);
@@ -84,11 +90,8 @@ export function Expenses({
       ((list.page === 1 || day < expenses[0].day) &&
         (list.page * list.size >= total || day >= expenses[expenses.length - 1].day));
     if (inList && onPage) return undefined;
-    const month = day.slice(0, 7);
-    // The usual range also lists what is still to come.
-    const range: Record<string, string> =
-      new Date(day) > new Date() ? {} : { period: 'CUSTOM', from: month, to: month };
-    return { label: 'Show', href: `${address(`/properties/${property}/returns`, range)}#expenses` };
+    const its = home === unitId ? unitId : null;
+    return { label: 'Show', href: costHref({ propertyId: property, unitId: its, day }) };
   };
   return (
     <>
@@ -148,7 +151,7 @@ export function Expenses({
                 <th scope="col">Date</th>
                 <th scope="col">Category</th>
                 {described && <th scope="col">Details</th>}
-                {several && <th scope="col">Property</th>}
+                {(several || homes) && <th scope="col">{several ? 'Property' : 'Home'}</th>}
                 <th scope="col" className="num">
                   Amount
                 </th>
@@ -157,8 +160,9 @@ export function Expenses({
             </thead>
             <tbody>
               {expenses.map((expense) => {
-                const { id, date, upcoming, vendor, description, propertyName } = expense;
+                const { id, date, upcoming, vendor, description, unitNumber } = expense;
                 const label = EXPENSE_CATEGORY_LABELS[expense.category];
+                const place = several ? placeName(expense) : homes ? unitNumber : null;
                 const amount = formatMoney(expense.amountCents);
                 // The dot stays with the vendor when the line breaks.
                 const about = [vendor, description].filter(Boolean).join('\u00a0· ');
@@ -174,10 +178,8 @@ export function Expenses({
                         <span>{about}</span>
                       </td>
                     )}
-                    {several && (
-                      <td data-cell="property">
-                        <span>{propertyName}</span>
-                      </td>
+                    {(several || homes) && (
+                      <td data-cell="property">{place && <span>{place}</span>}</td>
                     )}
                     <td data-cell="sum" className="num">
                       {expense.receipts.map((receipt) => (
@@ -198,7 +200,7 @@ export function Expenses({
                       <Button
                         size="sm"
                         variant="ghost"
-                        aria-label={`Edit ${[label, amount, date, several && propertyName].filter(Boolean).join(', ')}`}
+                        aria-label={`Edit ${[label, amount, date, several ? place : place && unitName(place)].filter(Boolean).join(', ')}`}
                         onClick={() => setOpen(expense)}
                       >
                         Edit
@@ -224,7 +226,7 @@ export function Expenses({
         />
       </Card>
       {repeating.length > 0 && (
-        <RepeatingCosts costs={repeating} several={several} edit={setChanging} />
+        <RepeatingCosts costs={repeating} several={several} homes={!unitId} edit={setChanging} />
       )}
       {open && (
         <ExpenseDialog
@@ -235,7 +237,7 @@ export function Expenses({
             setChanging(its ?? null);
           }}
           properties={properties}
-          propertyId={propertyId}
+          likely={{ propertyId, unitId }}
           afterwards={elsewhere}
           onClose={() => setOpen(null)}
         />

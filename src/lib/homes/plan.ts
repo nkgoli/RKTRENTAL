@@ -39,6 +39,14 @@ export const homeNo = ({ number, isImplicit }: Pick<Unit, 'number' | 'isImplicit
 export const homeName = (unit: Pick<Unit, 'number' | 'isImplicit' | 'property'>): string =>
   called(unit, homeNo(unit));
 
+/** What an entry is for: "Maple Court", or "Maple Court 4B" where that is one of its homes. */
+export const placeName = (of: { propertyName: string; unitNumber: string | null }): string =>
+  homeName({
+    number: of.unitNumber ?? '',
+    isImplicit: of.unitNumber === null,
+    property: { name: of.propertyName },
+  });
+
 /** What homes are called: "Cedar Row 6", and a house by its own name. By the unit's id. */
 export function homeNames(units: readonly Unit[]): Map<string, { no: string; name: string }> {
   const buildings = Map.groupBy(units, ({ propertyId }) => propertyId);

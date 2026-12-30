@@ -250,7 +250,7 @@ export async function loadReturnsOverview(
     listMortgages(organizationId, undefined, client),
     firstRecords(client, organizationId, held),
     listActiveLeases(client, organizationId),
-    listRepeating(organizationId, undefined, client).then((costs) =>
+    listRepeating(organizationId, {}, client).then((costs) =>
       returningCosts(organizationId, costs, month, client),
     ),
   ]);

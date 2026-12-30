@@ -3,8 +3,8 @@
 import { useState } from 'react';
 import { Button, Card } from '@/components/ui';
 import { formatMoney } from '@/lib/ledger/statement';
-import type { EntryProperty } from './EntryDialog';
 import type { MortgageView } from '@/lib/mortgages/view';
+import type { EntryProperty } from '@/lib/properties/places';
 import { MortgageDialog } from './MortgageDialog';
 import styles from './mortgages.module.css';
 import returns from './returns.module.css';

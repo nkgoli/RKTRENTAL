@@ -242,7 +242,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
           everyMonths: 1 | 3 | 6 | 12,
           on: string,
         ) => {
-          const about = { vendor: null, description: null };
+          const about = { unitId: null, vendor: null, description: null };
           const input = { propertyId, category, amountCents, everyMonths, occurredOn: d(on) };
           return saveExpense(organizationId, null, { ...input, ...about }, client, now);
         };
@@ -264,7 +264,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
         await repeat('REPAIRS', 8_000, 6, '2026-11-20');
         await says(30_000 + 120_000 + 90_000 + 16_000, 30_000 + 30_000 + 90_000 + 8_000);
         // No more dues from now on.
-        const [dues] = await listRepeating(organizationId, propertyId, client);
+        const [dues] = await listRepeating(organizationId, { propertyId }, client);
         expect(dues).toMatchObject({ category: 'HOA', nextOn: d('2027-01-05') });
         await stopRepeating(organizationId, dues!.id, client, now);
         await says(30_000 + 30_000 + 90_000 + 16_000, 30_000 + 30_000 + 90_000 + 8_000);
@@ -341,6 +341,54 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
         expect(home(unitId).capRate).toBeCloseTo((2_400_000 - 20_000) / 16_000_000, 8);
         expect(home(other.unitId).capRate).toBeCloseTo((900_000 - 10_000) / 8_000_000, 8);
         expect(home(other.unitId).cashOnCash).toBeCloseTo((890_000 - 400_000) / 2_000_000, 8);
+      }));
+
+    it('has the costs of one home with that home alone', () =>
+      rolledBack(prisma, async (client) => {
+        const books = await start(client);
+        const { organizationId, propertyId, lease, unitId } = books;
+        const other = await lease({
+          startDate: d('2027-01-01'),
+          endDate: d('2027-12-31'),
+          monthlyRent: '1000.00',
+        });
+        const spend = (unitId: string | null, amountCents: number, everyMonths?: 1) =>
+          saveExpense(
+            organizationId,
+            null,
+            {
+              ...{ propertyId, unitId, amountCents, everyMonths, occurredOn: d('2026-12-01') },
+              ...{ category: 'HOA', vendor: null, description: null },
+            },
+            client,
+            now,
+          );
+        // Once for the second one, every month for the first one, and every month for both: ten
+        // times until September, when the year that began with the first rent is over.
+        await spend(other.unitId, 50_000);
+        await spend(unitId, 10_000, 1);
+        await spend(null, 3_000, 1);
+        const own = await loadPropertyWorkspaceReturns(
+          organizationId,
+          propertyId,
+          resolvePeriod('12M', now),
+          client,
+          now,
+        );
+        const home = (id: string) => own!.units.find((unit) => unit.unitId === id)!.metrics;
+        const shared = 30_000 + 10 * 3_000;
+        expect(own!.property.metrics.capRate).toBeCloseTo(
+          (3_300_000 - shared - 50_000 - 100_000) / 24_000_000,
+          8,
+        );
+        expect(home(unitId).capRate).toBeCloseTo(
+          (2_400_000 - (shared * 2) / 3 - 100_000) / 16_000_000,
+          8,
+        );
+        expect(home(other.unitId).capRate).toBeCloseTo(
+          (900_000 - shared / 3 - 50_000) / 8_000_000,
+          8,
+        );
       }));
 
     it('is not estimated once there are records of twelve months', () =>

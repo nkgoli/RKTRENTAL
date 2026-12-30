@@ -2,6 +2,7 @@ import './mocks';
 import { vi } from 'vitest';
 import { interestField } from '@/lib/taxes/input';
 import { payload } from '../analysis/fixture';
+import type { Office } from './landlord';
 import { form, keepsLandlordsApart, suite } from './suite';
 
 const expense = { category: 'UTILITIES', amount: '80', vendor: 'Plain Power' };
@@ -190,17 +191,37 @@ keepsLandlordsApart([
           }),
         ],
       },
+      ...[() => null, (of: Office) => of.expense].map((id) => ({
+        send: (of: Office): [string | null, FormData] => [
+          id(of),
+          form({
+            ...{ ...expense, propertyId: of.property.court, unitId: of.unit.vacant },
+            occurredOn: of.day.today,
+          }),
+        ],
+      })),
     ],
     removeExpenseAction: { send: (of) => [of.expense] },
-    saveRepeatingAction: {
-      send: (of) => [
-        of.repeating,
-        form({
-          ...{ ...expense, everyMonths: '1' },
-          ...{ propertyId: of.property.house, nextOn: of.day.today },
-        }),
-      ],
-    },
+    saveRepeatingAction: [
+      {
+        send: (of) => [
+          of.repeating,
+          form({
+            ...{ ...expense, everyMonths: '1' },
+            ...{ propertyId: of.property.house, nextOn: of.day.today },
+          }),
+        ],
+      },
+      {
+        send: (of) => [
+          of.repeating,
+          form({
+            ...{ ...expense, everyMonths: '1', nextOn: of.day.today },
+            ...{ propertyId: of.property.court, unitId: of.unit.vacant },
+          }),
+        ],
+      },
+    ],
     stopRepeatingAction: { send: (of) => [of.repeating] },
     saveMortgageAction: [
       {

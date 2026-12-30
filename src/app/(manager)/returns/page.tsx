@@ -11,6 +11,7 @@ import { enterDueCosts, listRepeating } from '@/lib/expenses/repeats';
 import { repeatingView } from '@/lib/expenses/view';
 import { listMortgages } from '@/lib/mortgages/service';
 import { formatDollars } from '@/lib/properties/format';
+import { entryProperties } from '@/lib/properties/places';
 import { AutoSubmitSelect } from '@/components/ui/AutoSubmitSelect';
 import { cardSeries } from '@/components/returns/card-series';
 import { CollectionChart } from '@/components/returns/CollectionChart';
@@ -71,10 +72,11 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Sear
   const selected = overview.properties.find((p) => p.propertyId === params.property) ?? null;
   const propertyId = selected?.propertyId;
   const running = period.end > now;
-  const [scoped, expenses, repeating, collected] = await Promise.all([
+  const [scoped, expenses, repeating, properties, collected] = await Promise.all([
     propertyId ? loadPropertyWorkspaceReturns(session.organizationId, propertyId, period) : null,
     loadExpenseList(session.organizationId, period, params, { propertyId, now }),
-    listRepeating(session.organizationId, propertyId),
+    listRepeating(session.organizationId, { propertyId }),
+    entryProperties(session.organizationId),
     loadCollectionSeries(
       session.organizationId,
       running ? now : new Date(period.end.getTime() - 1),
@@ -423,7 +425,7 @@ export default async function ReturnsPage({ searchParams }: { searchParams: Sear
           list={expenses}
           repeating={repeating.map(repeatingView)}
           byCategory={expenseBreakdown}
-          properties={choices}
+          properties={properties}
           propertyId={selected?.propertyId}
           path="/returns"
           params={kept}

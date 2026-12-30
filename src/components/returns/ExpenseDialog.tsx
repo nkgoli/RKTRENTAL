@@ -10,7 +10,8 @@ import {
 import type { ToastInput } from '@/components/ui/Toast';
 import type { ExpenseView, RepeatingView } from '@/lib/expenses/view';
 import { formatMoney } from '@/lib/ledger/statement';
-import { EntryDialog, PropertyField, type EntryProperty } from './EntryDialog';
+import type { EntryProperty } from '@/lib/properties/places';
+import { EntryDialog, PlaceFields } from './EntryDialog';
 import { ExpenseFields, RepeatingFields, STOPPED, STOPPING } from './fields';
 import { Receipts, useReceipts } from './Receipts';
 
@@ -20,7 +21,7 @@ export function ExpenseDialog({
   repeating,
   change,
   properties,
-  propertyId,
+  likely,
   afterwards,
   onClose,
 }: {
@@ -30,8 +31,8 @@ export function ExpenseDialog({
   /** Opens that instead. */
   change: () => void;
   properties: EntryProperty[];
-  /** The one a new expense is most likely for. */
-  propertyId?: string;
+  /** What a new expense is most likely for. */
+  likely?: { propertyId?: string; unitId?: string };
   afterwards: (data: FormData) => ToastInput['action'];
   onClose: () => void;
 }) {
@@ -56,9 +57,9 @@ export function ExpenseDialog({
     >
       {(problems) => (
         <>
-          <PropertyField
+          <PlaceFields
             properties={properties}
-            chosen={expense?.propertyId ?? propertyId}
+            its={expense ?? likely}
             error={problems.propertyId}
           />
           <ExpenseFields
@@ -97,11 +98,7 @@ export function RepeatingDialog({
     >
       {(problems) => (
         <>
-          <PropertyField
-            properties={properties}
-            chosen={cost.propertyId}
-            error={problems.propertyId}
-          />
+          <PlaceFields properties={properties} its={cost} error={problems.propertyId} />
           <RepeatingFields cost={cost} problems={problems} />
         </>
       )}

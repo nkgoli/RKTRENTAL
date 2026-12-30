@@ -1,7 +1,9 @@
 import type { PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { EXPENSE_CATEGORY_LABELS } from '@/lib/expenses/core';
+import { placeName } from '@/lib/homes/plan';
 import { toCents } from '@/lib/ledger/core';
+import { placeNames, placeOf } from '@/lib/properties/places';
 import { getStorage } from '@/lib/storage/config';
 import type { StorageObject } from '@/lib/storage/types';
 import type { ZipEntry } from '@/lib/zip';
@@ -50,7 +52,7 @@ export async function* taxFiles(
       amount: true,
       vendor: true,
       description: true,
-      property: { select: { name: true } },
+      ...placeNames,
       receipts: {
         select: { name: true, storageKey: true, sizeBytes: true, createdAt: true },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
@@ -62,8 +64,9 @@ export async function* taxFiles(
   const rows: CostRow[] = [];
   let left = room;
   let missing = 0;
-  for (const { occurredOn, amount, property, receipts, ...cost } of costs) {
+  for (const { occurredOn, amount, property, unit, receipts, ...cost } of costs) {
     const day = occurredOn.toISOString().slice(0, 10);
+    const place = placeOf({ property, unit });
     const names: string[] = [];
     for (const receipt of receipts) {
       const file = receipt.sizeBytes <= left && (await read(receipt.storageKey).catch(() => null));
@@ -75,12 +78,19 @@ export async function* taxFiles(
       left -= file.body.length;
       const ending = /\.\w+$/.exec(receipt.name)?.[0] ?? '';
       const own = receipt.name.slice(0, receipt.name.length - ending.length);
-      const about = [day, EXPENSE_CATEGORY_LABELS[cost.category], property.name, own];
+      const about = [day, EXPENSE_CATEGORY_LABELS[cost.category], placeName(place), own];
       const name = free(taken, clean(about.join(' ')).slice(0, 120).trim(), ending);
       names.push(name);
       yield { name: `Receipts/${name}`, bytes: file.body, at: receipt.createdAt };
     }
-    rows.push({ ...cost, day, property: property.name, cents: toCents(amount), receipts: names });
+    rows.push({
+      ...cost,
+      day,
+      property: property.name,
+      home: place.unitNumber,
+      cents: toCents(amount),
+      receipts: names,
+    });
   }
   const note = `${missing} ${missing === 1 ? 'receipt is' : 'receipts are'} missing, see Costs.csv`;
   const text = (name: string, csv: string) => ({ name, bytes: Buffer.from(csv), at: new Date() });

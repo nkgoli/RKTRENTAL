@@ -57,21 +57,22 @@ describe('the summary for whoever prepares the return', () => {
 });
 
 it('lists each cost with its line, and takes nothing for a formula', () => {
-  const cost = { day: '2025-03-04', property: 'Maple Court', vendor: null, receipts: [] };
+  const at = { property: 'Maple Court', home: null };
+  const cost = { day: '2025-03-04', ...at, vendor: null, receipts: [] };
   expect(
     lines(
       costsCsv([
         { ...cost, category: 'REPAIRS', cents: 12_050, description: '@SUM(A1), "fast"' },
         {
           ...{ ...cost, category: 'IMPROVEMENTS', cents: 1_450_000, description: null },
-          ...{ vendor: '-Roofs', receipts: ['a.pdf', 'b.jpg'] },
+          ...{ home: '4B', vendor: '-Roofs', receipts: ['a.pdf', 'b.jpg'] },
         },
       ]),
     ),
   ).toEqual([
-    'Date,Property,Category,Line,Amount,Vendor,Description,Receipt',
-    '2025-03-04,Maple Court,Repairs,14,120.50,,"\'@SUM(A1), ""fast""",',
-    "2025-03-04,Maple Court,Improvements,18,14500.00,'-Roofs,,a.pdf; b.jpg",
+    'Date,Property,Home,Category,Line,Amount,Vendor,Description,Receipt',
+    '2025-03-04,Maple Court,,Repairs,14,120.50,,"\'@SUM(A1), ""fast""",',
+    "2025-03-04,Maple Court,4B,Improvements,18,14500.00,'-Roofs,,a.pdf; b.jpg",
     '',
   ]);
 });

@@ -51,9 +51,8 @@ somebody else who knew your password.
   card, a money order or a bank transfer, with the day you received it. **New
   repair** takes one a tenant phoned in: urgent, to do, booked for a day with
   somebody, or done already.
-  What a finished repair cost is recorded as an expense of the property. For a
-  hall, a roof or a boiler, press **Add** > **Repair** and pick **Whole
-  building**.
+  What a finished repair cost is recorded as an expense of the home. For a hall,
+  a roof or a boiler, press **Add** > **Repair** and pick **Whole building**.
 - **Properties** — **Add** > **Home** adds a property. The address is enough: it
   is called that until you give it a name. Its own page (from a
   home's menu, or the building's name) has its units, documents and history.
@@ -445,6 +444,12 @@ somebody else who knew your password.
   of those to change or remove it. **Add** in the panel, or at the top of any
   page, enters a cost or a loan. **⋯** leads to taxes, returns, ROI analysis and
   owner payouts, and exports what you are looking at.
+- **What a home costs** — a cost is for the **Whole building** or for one home.
+  Pick it under **Home** in the form, or open the home on **Homes** and press
+  **Add** beside **Costs**. It says there what the home took this year; **This
+  year** leads to each cost and to the home's return. There **Own costs** count
+  in full, and **Shared costs** are the home's part of what was spent on the
+  whole building, by its rent. A home that is archived keeps its costs.
 - **Taxes** (`/taxes`) — a year for your tax return, property by property, by the
   lines of Schedule E. Rent and costs count in the year the money came in or went
   out, also for homes you have archived since. Click a property for its lines,
@@ -470,7 +475,7 @@ somebody else who knew your password.
   **Money**, until its statement is sent: what you keep of it does. **Expenses**
   lists what was spent, here and on each property's **Returns** tab. Click a
   category or search to find one, then **Edit** to put it right, move it to
-  another property or remove it. An expense dated after this month is
+  another property or home, or remove it. An expense dated after this month is
   **Upcoming**: it counts once its month begins, and in an estimate before that.
   With **Repeats** a cost comes back every month, every 3 or 6 months, or every
   year. It is entered by itself on the day it is due, and stands under

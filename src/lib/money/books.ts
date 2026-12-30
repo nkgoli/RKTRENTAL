@@ -2,6 +2,7 @@ import { isOperating, type ExpenseCategoryValue } from '@/lib/expenses/core';
 import { addMonths, type Cents } from '@/lib/ledger/core';
 import type { RepeatingView } from '@/lib/expenses/view';
 import type { MortgageView } from '@/lib/mortgages/view';
+import type { EntryProperty } from '@/lib/properties/places';
 import {
   computeReturns,
   portfolioReturns,
@@ -31,6 +32,8 @@ export type Money = {
   first: string;
   last: string;
   books: Books[];
+  /** What a cost can be for. */
+  places: EntryProperty[];
   /** The costs that come back. */
   repeating: RepeatingView[];
   loans: MortgageView[];

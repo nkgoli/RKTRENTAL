@@ -1,10 +1,13 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useId, useSyncExternalStore, type ReactNode } from 'react';
+import { useId, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Alert, Button, ConfirmDialog, Dialog, Field, Select, useToast } from '@/components/ui';
 import type { ToastInput } from '@/components/ui/Toast';
+import { WHOLE } from '@/lib/maintenance/where';
+import { unitName } from '@/lib/properties/format';
+import type { EntryProperty } from '@/lib/properties/places';
 import { useEntry, type Ending, type Remove, type SaveEntry } from '../look/useEntry';
 import styles from './entry.module.css';
 
@@ -165,8 +168,6 @@ export function EntryDialog<
   );
 }
 
-export type EntryProperty = { id: string; name: string };
-
 /** The property an entry is for. With a single one there is nothing to choose. */
 export function PropertyField({
   properties,
@@ -204,5 +205,69 @@ export function PropertyField({
         ))}
       </Select>
     </Field>
+  );
+}
+
+/** What an entry is for, as far as that is known. */
+type Its = { propertyId?: string; unitId?: string | null; unitNumber?: string | null };
+
+/** The homes of a property. One that is archived stays a choice for what it has. */
+function homesOf({ id, homes = [] }: EntryProperty, its: Its = {}) {
+  const { propertyId, unitId, unitNumber } = its;
+  if (propertyId !== id || !unitId || !unitNumber || homes.some((home) => home.id === unitId))
+    return homes;
+  return [...homes, { id: unitId, name: unitName(unitNumber) }];
+}
+
+/** What an entry is for: a property, and where it has several homes, one of them or all of it. */
+export function PlaceFields({
+  properties,
+  its,
+  within,
+  error,
+}: {
+  properties: EntryProperty[];
+  its?: Its;
+  /** The property this is about: only its home is asked for. */
+  within?: string;
+  error?: string;
+}) {
+  const only = properties.length === 1 ? properties[0].id : '';
+  const [chosen, choose] = useState(within ?? its?.propertyId ?? only);
+  const property = properties.find(({ id }) => id === chosen);
+  const homes = property ? homesOf(property, its) : [];
+  const home = homes.length > 0 && (
+    <Field label="Home">
+      <Select
+        key={chosen}
+        name="unitId"
+        defaultValue={(chosen === its?.propertyId && its.unitId) || ''}
+      >
+        <option value="">{WHOLE}</option>
+        {homes.map(({ id, name }) => (
+          <option key={id} value={id}>
+            {name}
+          </option>
+        ))}
+      </Select>
+    </Field>
+  );
+  const at = within ? (
+    <input type="hidden" name="propertyId" value={within} />
+  ) : (
+    <PropertyField properties={properties} chosen={chosen} onChoose={choose} error={error} />
+  );
+  if (within || only)
+    return (
+      <>
+        {at}
+        {home}
+      </>
+    );
+  return (
+    <div className={home ? 'form-row' : undefined}>
+      {at}
+      {home}
+    </div>
   );
 }

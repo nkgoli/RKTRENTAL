@@ -15,8 +15,9 @@ import { formatMoney } from '@/lib/ledger/statement';
 import { localToday } from '@/lib/local-day';
 import type { MortgageProblems } from '@/lib/mortgages/core';
 import type { MortgageView } from '@/lib/mortgages/view';
+import type { EntryProperty } from '@/lib/properties/places';
 import { EntryForm } from '../look/EntryForm';
-import { PropertyField, type EntryProperty } from '../returns/EntryDialog';
+import { PlaceFields, PropertyField } from '../returns/EntryDialog';
 import {
   ExpenseFields,
   MortgageFields,
@@ -28,7 +29,10 @@ import { Receipts, useReceipts } from '../returns/Receipts';
 import type { ToastInput } from '../ui/Toast';
 
 /** Where to find something that was saved. */
-export type Entered = { propertyId: string; month: string };
+export type Entered = { propertyId: string; day: string };
+
+/** A home, or without one a whole property. */
+export type Place = { propertyId: string; unitId: string | null };
 
 type Common = {
   properties: EntryProperty[];
@@ -46,6 +50,7 @@ type Common = {
 export function CostForm({
   cost,
   month,
+  place,
   properties,
   propertyId,
   repeating,
@@ -59,9 +64,11 @@ export function CostForm({
   /** What it is one time of, as long as there are more to come. */
   repeating?: RepeatingView;
   /** Opens that instead. */
-  change: () => void;
+  change?: () => void;
   /** The one that is shown: a new cost is most likely from it. */
   month: string;
+  /** All that a new one can be for. */
+  place?: Place;
 }) {
   const today = localToday();
   const { save, ...receipts } = useReceipts({
@@ -81,7 +88,7 @@ export function CostForm({
       afterwards={(data) =>
         elsewhere({
           propertyId: String(data.get('propertyId')),
-          month: String(data.get('occurredOn')).slice(0, 7),
+          day: String(data.get('occurredOn')),
         })
       }
       done={done}
@@ -89,14 +96,18 @@ export function CostForm({
     >
       {(problems) => (
         <>
-          {cost || !propertyId ? (
-            <PropertyField
+          {place ? (
+            <>
+              <input type="hidden" name="propertyId" value={place.propertyId} />
+              <input type="hidden" name="unitId" value={place.unitId ?? ''} />
+            </>
+          ) : (
+            <PlaceFields
               properties={properties}
-              chosen={cost?.propertyId}
+              its={cost}
+              within={cost ? undefined : propertyId}
               error={problems.propertyId}
             />
-          ) : (
-            <input type="hidden" name="propertyId" value={propertyId} />
           )}
           <ExpenseFields
             expense={cost}
@@ -133,11 +144,7 @@ export function RepeatingForm({
     >
       {(problems) => (
         <>
-          <PropertyField
-            properties={properties}
-            chosen={cost.propertyId}
-            error={problems.propertyId}
-          />
+          <PlaceFields properties={properties} its={cost} error={problems.propertyId} />
           <RepeatingFields cost={cost} problems={problems} />
         </>
       )}

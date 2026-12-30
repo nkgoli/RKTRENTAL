@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterAll, describe, expect, it } from 'vitest';
 import type { PrismaClient } from '@prisma/client';
 import { connect } from '@/lib/db/connect';
@@ -58,6 +59,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('expenses', () => {
         id,
         {
           propertyId: maple,
+          unitId: null,
           category: 'REPAIRS',
           amountCents: 10_000,
           occurredOn: d('2026-06-15'),
@@ -100,6 +102,8 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('expenses', () => {
         id: expect.any(String),
         propertyId: elm,
         propertyName: 'Elm House',
+        unitId: null,
+        unitNumber: null,
         category: 'REPAIRS',
         amountCents: 3,
         occurredOn: d('2026-12-31'),
@@ -108,6 +112,136 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('expenses', () => {
         repeatingCostId: null,
         receipts: [],
       });
+    }));
+
+  it('are for all of a property, or for one of its homes', () =>
+    rolledBack(prisma, async (client) => {
+      const { organizationId, home, maple, elm, other, save, list, amounts } = await start(client);
+      const [first, second] = [await home(), await home()];
+      const theirs = await other.home();
+      const house = await client.unit.create({
+        data: { organizationId, propertyId: elm, number: 'Main', isImplicit: true },
+      });
+      await save({ amountCents: 1 });
+      await save({ amountCents: 2, unitId: first });
+      await save({ amountCents: 3, unitId: second });
+      // A house is no more than its one home.
+      await save({ amountCents: 4, propertyId: elm, unitId: house.id });
+      const places = async () =>
+        (await list())
+          .map((row) => [row.amountCents, row.propertyName, row.unitId, row.unitNumber])
+          .sort(([a], [b]) => Number(a) - Number(b));
+      expect(await places()).toEqual([
+        [1, 'Maple Court', null, null],
+        [2, 'Maple Court', first, '101'],
+        [3, 'Maple Court', second, '102'],
+        [4, 'Elm House', null, null],
+      ]);
+      expect((await amounts({ propertyId: maple })).sort()).toEqual([1, 2, 3]);
+      expect(await amounts({ propertyId: maple, unitId: first })).toEqual([2]);
+      expect(await amounts({ unitId: theirs })).toEqual([]);
+      // Whoever looks for a home finds what is for it.
+      expect(await amounts({ search: '102' })).toEqual([3]);
+      expect(await amounts({ search: 'unit 101' })).toEqual([2]);
+      expect((await amounts({ search: 'maple UNIT' })).sort()).toEqual([2, 3]);
+
+      const [wrong] = await list({ unitId: first });
+      await save({ amountCents: 2, unitId: second }, wrong.id);
+      expect((await amounts({ unitId: second })).sort()).toEqual([2, 3]);
+      await save({ amountCents: 2 }, wrong.id);
+      expect(await amounts({ unitId: second })).toEqual([3]);
+      const removed = new ExpenseError('This home was removed.');
+      // Neither one of another landlord nor one of another property.
+      for (const unitId of [theirs, 'no-such-home'])
+        await expect(save({ unitId }, wrong.id)).rejects.toThrow(removed);
+      await expect(save({ propertyId: elm, unitId: first }, wrong.id)).rejects.toThrow(removed);
+      expect((await list({ propertyId: maple })).find(({ id }) => id === wrong.id)).toEqual({
+        ...wrong,
+        unitId: null,
+        unitNumber: null,
+      });
+
+      // What an archived home cost can still be put right.
+      await client.unit.update({ where: { id: second }, data: { status: 'ARCHIVED' } });
+      const [old] = await list({ unitId: second });
+      await save({ amountCents: 5, unitId: second }, old.id);
+      expect(await amounts({ unitId: second })).toEqual([5]);
+      expect((await amounts({ propertyId: maple })).sort()).toEqual([1, 2, 5]);
+
+      // A building that became a house has no numbers any more.
+      await save({ amountCents: 6, unitId: first });
+      expect(await amounts({ search: 'unit 101' })).toEqual([6]);
+      await client.unit.update({ where: { id: first }, data: { isImplicit: true } });
+      expect(await places()).toContainEqual([6, 'Maple Court', first, null]);
+      expect(await amounts({ search: 'unit 101' })).toEqual([]);
+    }));
+
+  it('count for their home in full, and those of the property by rent', () =>
+    rolledBack(prisma, async (client) => {
+      const { organizationId, maple, home, lease, save } = await start(client);
+      const [large, small, gone] = [await home(), await home(), await home()];
+      await client.unit.update({ where: { id: gone }, data: { status: 'ARCHIVED' } });
+      await lease({ unitId: large, monthlyRent: '3000.00' });
+      await lease({ unitId: small, monthlyRent: '1000.00' });
+      await save({ amountCents: 40_000 });
+      await save({ amountCents: 80_000, category: 'IMPROVEMENTS' });
+      await save({ amountCents: 7_000, unitId: small });
+      await save({ amountCents: 2_000, unitId: small, category: 'IMPROVEMENTS' });
+      await save({ amountCents: 500, unitId: gone });
+      const own = await loadPropertyWorkspaceReturns(organizationId, maple, year, client, now);
+      expect(own!.property.metrics).toMatchObject({
+        expensesCents: 47_500,
+        improvementsCents: 82_000,
+      });
+      const of = (id: string) => {
+        const { metrics, sharedCents, expenseBreakdown } = own!.units.find(
+          ({ unitId }) => unitId === id,
+        )!;
+        return {
+          costs: metrics.expensesCents,
+          improvements: metrics.improvementsCents,
+          shared: sharedCents,
+          alone: expenseBreakdown.map(({ category, amountCents }) => `${category} ${amountCents}`),
+        };
+      };
+      expect(of(large)).toEqual({ costs: 30_000, improvements: 60_000, shared: 30_000, alone: [] });
+      expect(of(small)).toEqual({
+        costs: 7_000 + 10_000,
+        improvements: 2_000 + 20_000,
+        shared: 10_000,
+        alone: ['REPAIRS 7000', 'IMPROVEMENTS 2000'],
+      });
+      expect(of(gone)).toEqual({ costs: 500, improvements: 0, shared: 0, alone: ['REPAIRS 500'] });
+      expect(own!.property.sharedCents).toBe(0);
+    }));
+
+  it('of earlier repairs are given to the home they name', () =>
+    rolledBack(prisma, async (client) => {
+      const { maple, elm, organizationId, save, list } = await start(client);
+      const unit = async (number: string, propertyId = maple, isImplicit = false) =>
+        client.unit.create({ data: { organizationId, propertyId, number, isImplicit } });
+      const [a, b] = [await unit('4B'), await unit('14B')];
+      await unit('Main', elm, true);
+      await unit('4C', elm);
+      const costs = [
+        ['Leaking tap · 4B', a.id],
+        ['Heater · 14B', b.id],
+        ['Door · lock · 4B', a.id],
+        // In none of its homes, or in one that isn't there.
+        ['Roof', null],
+        ['Leaking tap 4B', null],
+        ['Leaking tap · 9Z', null],
+        ['Leaking tap · 4C', null],
+        [null, null],
+      ] as const;
+      for (const [description] of costs) await save({ description });
+      await save({ description: 'Oven · Main', propertyId: elm });
+      await save({ description: 'Water · 4B', category: 'UTILITIES' });
+      const file = 'prisma/migrations/20270116000000_costs_of_homes/migration.sql';
+      const [update] = /^UPDATE "Expense"[\s\S]*?;/m.exec(readFileSync(file, 'utf8'))!;
+      await client.$executeRawUnsafe(update);
+      const known = new Map((await list()).map((row) => [row.description, row.unitId]));
+      expect(known).toEqual(new Map([...costs, ['Oven · Main', null], ['Water · 4B', null]]));
     }));
 
   it('have receipts, which go with them', () =>

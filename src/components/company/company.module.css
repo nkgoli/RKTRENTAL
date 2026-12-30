@@ -77,12 +77,11 @@
 
 /* ---------- The paper ---------- */
 .paper {
-  padding: 44px 48px 56px;
+  padding: 43px 47px 55px;
+  border: 1px solid var(--rr-border);
   border-radius: 4px;
   background: #ffffff;
-  box-shadow:
-    0 0 0 1px var(--rr-border),
-    0 8px 28px rgb(22 24 29 / 0.07);
+  box-shadow: 0 8px 28px rgb(22 24 29 / 0.07);
 }
 .letterhead {
   display: flex;

@@ -474,6 +474,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - **Record payment** asks how the money came in (check, cash, Zelle, money order, bank transfer or other), the day you received it, and a check number or note. It opens on the page you are on: the rent roll, a tenant, a lease, its ledger or a property.
 - A payment entered by hand can be corrected or removed under **Payment history**. The lease's activity keeps what changed and who did it.
 - A payment from before the ledger starts says which months of rent it would add, and how much, before it is saved. It used to add them without a word.
+- **Venmo**, **PayPal**, **Cash App** and **Card** can be chosen for money that came in or went out: payments, refunds, owner payouts and deposits given back. Until now they were **Other**. New migration `20270113000000_ways_to_pay`.
 - Tenants see how each payment was made on their Pay page. The note stays with managers.
 - A repair somebody phoned in can be entered for them, with the day they called: they see it on their repairs page and hear about it like one they sent themselves. A tenant's page lists their repairs.
 - The other months in which money came in but no payout was sent are listed under Payouts, so a payment dated last month isn't forgotten.

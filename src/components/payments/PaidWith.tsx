@@ -8,6 +8,9 @@ import styles from './payment-dialog.module.css';
 
 type Way = { paidWith: PaidWithName | null; checkNumber: string | null };
 
+/** Too long for one of the four columns. */
+const LONG: PaidWithName[] = ['MONEY_ORDER', 'BANK_TRANSFER'];
+
 /** The way that is chosen, with what carries a number of its own. */
 export function useHandover(entry?: Way) {
   const [paidWith, choose] = useState(entry?.paidWith ?? null);
@@ -80,9 +83,9 @@ export function PaidWith({
       aria-describedby={problem ? wrong : undefined}
     >
       <legend className="field-label">{label}</legend>
-      <div className={cx(look.seg, look.thirds)}>
+      <div className={cx(look.seg, look.quarters)}>
         {(Object.keys(PAID_WITH) as PaidWithName[]).map((way) => (
-          <label key={way}>
+          <label key={way} className={LONG.includes(way) ? look.double : undefined}>
             <input
               type="radio"
               name="paidWith"

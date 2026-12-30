@@ -132,8 +132,12 @@ export const PAID_WITH: Record<PaidWithName, string> = {
   CHECK: 'Check',
   CASH: 'Cash',
   ZELLE: 'Zelle',
+  VENMO: 'Venmo',
   MONEY_ORDER: 'Money order',
   BANK_TRANSFER: 'Bank transfer',
+  PAYPAL: 'PayPal',
+  CASH_APP: 'Cash App',
+  CARD: 'Card',
   OTHER: 'Other',
 };
 

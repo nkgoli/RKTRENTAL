@@ -25,7 +25,17 @@ export type Cents = number;
 export type ChargeKindName = 'RENT' | 'LATE_FEE' | 'DEPOSIT' | 'OTHER';
 export type PaymentStatusName = 'PENDING' | 'SUCCEEDED' | 'FAILED' | 'REFUNDED';
 /** How money that a manager got outside the app was paid. */
-export type PaidWithName = 'CHECK' | 'CASH' | 'ZELLE' | 'MONEY_ORDER' | 'BANK_TRANSFER' | 'OTHER';
+export type PaidWithName =
+  | 'CHECK'
+  | 'CASH'
+  | 'ZELLE'
+  | 'VENMO'
+  | 'MONEY_ORDER'
+  | 'BANK_TRANSFER'
+  | 'PAYPAL'
+  | 'CASH_APP'
+  | 'CARD'
+  | 'OTHER';
 
 /** The rent from one day on, and the day of the month it is due. */
 export type RentStep = { from: Date; rentCents: Cents; dueDay: number };

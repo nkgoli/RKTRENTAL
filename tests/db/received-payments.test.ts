@@ -6,6 +6,7 @@ import {
   runOwnerPayouts,
   unsentPayouts,
 } from '@/lib/ledger';
+import type { PaidWithName } from '@/lib/ledger/core';
 import type { PaymentInput } from '@/lib/ledger/payment-input';
 import {
   changeReceived,
@@ -15,6 +16,7 @@ import {
   removeReceived,
 } from '@/lib/ledger/received';
 import { recordRefund } from '@/lib/ledger/refunds-by-hand';
+import { PAID_WITH } from '@/lib/ledger/statement';
 import { MockPaymentsProvider } from '@/lib/providers/mock';
 import { check, idOf, now, openBooks as home } from './books';
 import { d } from './landlord';
@@ -45,6 +47,26 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('received payments (Post
           note: 'Dropped off',
         },
       ]);
+    });
+  });
+
+  it('come and go back in every way there is to pay', async () => {
+    await rolledBack(prisma, async (client) => {
+      const { record, organizationId, options } = await home(client);
+      const ways = Object.keys(PAID_WITH) as PaidWithName[];
+      for (const paidWith of ways) {
+        const paid = { paidWith, checkNumber: null };
+        const paymentId = idOf(await record({ ...paid, amountCents: 5_000 }, `in-${paidWith}`));
+        await recordRefund(
+          organizationId,
+          { paymentId, key: `back-${paidWith}` },
+          { ...paid, amountCents: 5_000, refundedOn: d('2026-12-10'), note: null },
+          options,
+        );
+      }
+      const rows = await client.payment.findMany({ where: { organizationId } });
+      expect(new Set(rows.map(({ paidWith }) => paidWith))).toEqual(new Set(ways));
+      expect(rows.every((row) => row.refundedWith === row.paidWith)).toBe(true);
     });
   });
 

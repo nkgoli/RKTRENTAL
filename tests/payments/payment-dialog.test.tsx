@@ -75,7 +75,10 @@ describe('recording a payment', () => {
       within(dialog())
         .getAllByRole('radio')
         .map((radio) => radio.parentElement!.textContent),
-    ).toEqual(['Check', 'Cash', 'Zelle', 'Money order', 'Bank transfer', 'Other']);
+    ).toEqual([
+      ...['Check', 'Cash', 'Zelle', 'Venmo', 'Money order', 'Bank transfer'],
+      ...['PayPal', 'Cash App', 'Card', 'Other'],
+    ]);
     expect(within(dialog()).queryByRole('radio', { checked: true })).toBeNull();
 
     // Only what has a number asks for one, and what was typed survives a change of mind.

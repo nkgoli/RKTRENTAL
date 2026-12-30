@@ -104,8 +104,12 @@ enum PaidWith {
   CHECK
   CASH
   ZELLE
+  VENMO
   MONEY_ORDER
   BANK_TRANSFER
+  PAYPAL
+  CASH_APP
+  CARD
   OTHER
 }
 

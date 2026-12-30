@@ -163,9 +163,16 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
-.thirds > label {
+.quarters {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+:is(.thirds, .quarters) > label {
   height: 38px;
   padding: 0 4px;
+}
+.double {
+  grid-column: span 2;
 }
 
 .chips {

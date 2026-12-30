@@ -41,9 +41,10 @@ your login back for a week, in case it was somebody else who knew your password.
 ## Day to day
 
 - **Record what happened outside the app** — open the home, or press **Add**.
-  **Record payment** takes cash, a check, Zelle, a money order or a bank
-  transfer, with the day you received it. **New repair** takes one a tenant
-  phoned in: urgent, to do, booked for a day with somebody, or done already.
+  **Record payment** takes cash, a check, Zelle, Venmo, PayPal, Cash App, a
+  card, a money order or a bank transfer, with the day you received it. **New
+  repair** takes one a tenant phoned in: urgent, to do, booked for a day with
+  somebody, or done already.
   What a finished repair cost is recorded as an expense of the property. For a
   hall, a roof or a boiler, press **Add** > **Repair** and pick **Whole
   building**.
@@ -301,9 +302,10 @@ your login back for a week, in case it was somebody else who knew your password.
   payouts. Charges, late fees and balances live on the lease ledger. What is paid
   online updates by itself, also when a bank answers days later.
   **Record payment** enters money that came in outside the app: cash, a
-  check, Zelle, a money order or a bank transfer, with the day you received
-  it, a check number and a note only managers see. It is also on the tenant,
-  the lease, its ledger and the property, and works for a lease that is over.
+  check, Zelle, Venmo, PayPal, Cash App, a card, a money order or a bank
+  transfer, with the day you received it, a check number and a note only
+  managers see. It is also on the tenant, the lease, its ledger and the
+  property, and works for a lease that is over.
   What can be done about a payment is in its **⋯**, under Payment history on
   the ledger and on the tenant's page. The lease's activity keeps what changed
   and who did it.

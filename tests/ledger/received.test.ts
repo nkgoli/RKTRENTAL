@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { PaidWith } from '@prisma/client';
 import {
   describePayment,
   ledgerReach,
@@ -33,6 +34,7 @@ import {
   parseReturnInput,
   parseSince,
 } from '@/lib/ledger/payment-input';
+import { PAID_WITH } from '@/lib/ledger/statement';
 import { withRefunds } from '@/lib/ledger/with-refunds';
 
 const d = (day: string) => new Date(`${day}T00:00:00.000Z`);
@@ -392,6 +394,9 @@ describe('a payment in a list', () => {
     expect(describePayment(manual)).toBe('Check 1042');
     expect(describePayment({ ...manual, checkNumber: null })).toBe('Check');
     expect(describePayment({ paidWith: 'BANK_TRANSFER' })).toBe('Bank transfer');
+    expect(describePayment({ paidWith: 'CASH_APP' })).toBe('Cash App');
+    // Whatever the database keeps can be chosen, and the other way round.
+    expect(new Set(Object.keys(PAID_WITH))).toEqual(new Set(Object.keys(PaidWith)));
     // Recorded before the app asked, or paid in the app.
     expect(describePayment({ providerReference: 'manual:L1:abc' })).toBe('Recorded manually');
     expect(paymentMethod({ providerReference: 'manual:L1:abc' })).toBe('Cash or check');

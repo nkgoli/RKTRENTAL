@@ -313,7 +313,7 @@ test.describe('rent-roll row menu', () => {
       const form = page.getByRole('dialog', { name: 'Record payment' });
       await expect(form.getByRole('combobox', { name: 'Lease' })).toHaveValue(nextLease!);
       await form.getByLabel('Amount').fill('1.00');
-      await form.getByRole('radio', { name: 'Cash' }).check();
+      await form.getByRole('radio', { name: 'Cash', exact: true }).check();
       await form.getByRole('button', { name: 'Save payment' }).click();
       await expect(page.getByText('Payment recorded', { exact: true })).toBeVisible();
       await expect(

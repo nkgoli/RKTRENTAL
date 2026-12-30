@@ -54,7 +54,7 @@ for (const [width, height] of [
     await expect(dialog).toContainText('Leaves $150.00 credit');
     await dialog.getByRole('button', { name: 'Record refund' }).click();
     await expect(dialog.getByText('Choose how it was paid.')).toBeVisible();
-    await dialog.getByRole('radio', { name: 'Cash' }).check();
+    await dialog.getByRole('radio', { name: 'Cash', exact: true }).check();
     await dialog.getByLabel(/^Note/).fill('Paid twice');
     await dialog.getByRole('button', { name: 'Record refund' }).click();
     await said(page, 'Refund recorded');

@@ -80,7 +80,7 @@ for (const width of [1280, 390]) {
         const select = dialog.getByRole('combobox', { name: 'Lease' });
         await expect(select).toHaveValue('');
         await dialog.getByRole('textbox', { name: /^Amount/ }).fill('5.00');
-        await dialog.getByRole('radio', { name: 'Cash' }).check();
+        await dialog.getByRole('radio', { name: 'Cash', exact: true }).check();
         await dialog.getByRole('button', { name: 'Save payment' }).click();
         // A lease has to be chosen; nothing is recorded silently.
         await expect(dialog.getByText('Choose a lease.', { exact: true })).toBeVisible();

@@ -51,6 +51,9 @@ function standing({ over, status, term }: TenantLeaseView, now: Date): string {
 const Manager = ({ manager }: { manager: Contact }) => (
   <Fact name="Managed by">
     {manager.name}
+    {manager.address?.split('\n').map((line) => (
+      <small key={line}>{line}</small>
+    ))}
     {manager.phone && (
       <small>
         <a href={callTo(manager.phone)}>{manager.phone}</a>

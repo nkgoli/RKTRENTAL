@@ -122,7 +122,7 @@ export async function sendMessageMails(
   const [organization, team, homes, told, answers] = await Promise.all([
     client.organization.findUniqueOrThrow({
       where: { id: organizationId },
-      select: { name: true },
+      select: { name: true, email: true },
     }),
     teamOf(organizationId, client),
     sharedHomes(
@@ -191,7 +191,8 @@ export async function sendMessageMails(
       if (!fresh.length) continue;
       const writer = team.find((one) => one.id === fresh.at(-1)!.byId && may(one, 'LEASING'));
       mail(fresh, email, {
-        replyTo: (writer ?? team.find(({ role }) => role === 'MANAGER'))?.email,
+        replyTo:
+          writer?.email ?? organization.email ?? team.find(({ role }) => role === 'MANAGER')?.email,
         content: () =>
           messageMail({
             ...wordsOf(fresh),

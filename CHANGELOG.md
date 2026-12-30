@@ -32,7 +32,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - The page of a building or home in Payments, Repairs, Leases, Files and Applications has the same heading as the page of all of them, and **Show all** leads there.
 - Tenants have one page that leads everywhere, without a menu. At the top is how they stand with the rent, in its color: late, due, on its way or paid, with the button to pay it. Below are the lease, repairs, payments and files.
 - A tenant reports a repair on one page: what it is, where, what happened, photos, how soon, and whether somebody can come in while they are out. They see the day once one is booked.
-- Tenants call or write to you from the top of their page. The number is under **Your details**, in the menu under your initials.
+- Tenants call or write to you from the top of their page. The number is your company’s, or else the one under **Your details**, in the menu under your initials.
 - The offer of a new lease opens on the tenant's page. Declining it is asked once more.
 - A receipt is named after the rent it paid. One that came in a month late had the wrong month. A move-in fee is called that now, instead of by a technical name.
 - The next rent a tenant sees is less what they have paid ahead.
@@ -242,7 +242,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - **First steps** on Today lead a new landlord to the first home and its tenants.
 - A new home needs its address only. It is called that until it gets a name, and it is a single home unless you say otherwise.
 - Fields marked **Optional** line up with the ones beside them. They stood a pixel lower. The button for a new home says **Add home**.
-- **Your details**, in the menu under your initials, has your name and your company beside the phone number for your tenants. Changing them signs nobody out.
+- **Your details**, in the menu under your initials, has your name beside your phone number. Changing them signs nobody out.
 - One email and one password open several accounts: the home somebody rents, the properties they own with somebody else, homes of their own. Signing in asks which one, unless the link they came from says so, and **Switch account** in the menu goes on to another.
 - A tenant or owner can be invited although another landlord has an account for the same email. That was refused, for a reason neither of them could see. Whoever has a password already enters it instead of choosing another.
 - A new password counts for all accounts of that email and signs them out everywhere.
@@ -261,6 +261,16 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - Managers and helpers turn off their own emails with **Email notices** in the menu under their initials.
 - Tenants' answers to the emails about a repair go to whoever changed its status, for as long as repairs are their work.
 - New migration `20261227180000_team`.
+
+### Your company
+
+- **Company**, in the menu under your initials, has the name, address, phone, email and logo that tenants and applicants see. Beside the form is the top of a letter with all of it.
+- Emails begin with the logo and end with how to reach you. Letters about a deposit, notices of a house rule and condition reports are printed on the same letterhead. A letter to somebody who was declined says who it is from.
+- Tenants find all of it at the end of their page, and call the company from the top of it. Your own number under **Your details** is the one they call while the company has none.
+- The pages that an invitation leads to have your logo, or your name, in place of the app’s. The homes you list have the logo too.
+- A new lease, a renewal and a deposit letter begin with the company’s address and phone, where the company is the landlord, and a new listing with its phone. When you move, the next ones have the new address by themselves.
+- A logo is a PNG or JPG. The empty space around it is cut off, and one that can’t be seen on white paper is refused. A signed lease has no logo and stays as it was signed.
+- New migration `20270114000000_company_details`.
 
 ### Messages
 
@@ -286,6 +296,7 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - The sample tenant has a report on how the home was at the move-in. The large demo has more of them, not all confirmed yet.
 - The large demo has deposit statements of the last to leave, one of them still open.
 - Both samples have a helper for repairs, Robin Hale.
+- Both samples have a company with an address and a logo.
 - Both samples have conversations with tenants, and a message to everybody in a building.
 - Both samples have house rules: one for every home, one that starts in a building in three weeks, and one with a photo for a single home.
 - The large demo lost its renewal offers and most of the tenants who are leaving when it was made on the last day of a month.

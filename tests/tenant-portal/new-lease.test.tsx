@@ -16,15 +16,11 @@ const offer: OfferedLease = {
   ...{ otherwise: 'Your lease ends Mar 31, 2027.', answer: null, answered: null },
 };
 const says = { ends: 'Ends March 31', from: 'April 1', until: 'Mar 31, 2028', answered: '' };
-const show = (
-  over: Partial<OfferedLease> = {},
-  email: string | null = 'jo@example.com',
-  words: Partial<typeof says> = {},
-) =>
+const show = (over: Partial<OfferedLease> = {}, words: Partial<typeof says> = {}) =>
   render(
     <NewLease
       offer={{ ...offer, ...over }}
-      manager={{ name: 'Jo', email, phone: null }}
+      manager={{ name: 'Jo' }}
       says={{ ...says, ...words }}
     />,
   );
@@ -139,10 +135,10 @@ it('opens by itself from the link in the email, while it has no answer', () => {
 });
 
 it('says when it was answered, and leaves out a rent that stays the same', async () => {
-  show({ answer: 'agreed' }, null, { answered: 'December 22' });
+  show({ answer: 'agreed' }, { answered: 'December 22' });
   expect(within(box()).getByRole('status').textContent).toBe('Agreed December 22');
   cleanup();
-  show({ answer: 'declined' }, null, { answered: 'December 22' });
+  show({ answer: 'declined' }, { answered: 'December 22' });
   expect(outside()).toContain('Changed your mind? Ask Jo.');
   expect(within(box()).getByRole('link', { name: 'Jo' })).toBeTruthy();
   cleanup();

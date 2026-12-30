@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@prisma/client';
 import type { Person, Side } from '@/lib/auth/person';
+import { letterheadOf } from '@/lib/company/letterhead';
 import { db } from '@/lib/db/client';
 import { listText, longDate, placeText } from '@/lib/lease-create/format';
 import { landlordIn } from '@/lib/leases/landlord';
@@ -12,6 +13,7 @@ import {
   printable,
   stamp,
   STYLES,
+  type Letterhead,
   type Shown,
 } from '@/lib/pdf/paper';
 import { formatDate } from '@/lib/properties/format';
@@ -77,14 +79,19 @@ export async function conditionPdf(
   content: Content,
   photos: Photos,
   now: Date,
+  letterhead: Letterhead | null = null,
 ): Promise<Uint8Array> {
   const { at, home, address, landlord, tenants, day, report } = await printable(content);
   const title = `${AT_NAME[at]} condition`;
   const paper = await Paper.open(
     { title: `${title}, ${home}`, creator: 'RocketRental condition report', on: now },
-    JSON.stringify([home, address, landlord, tenants, report]),
+    JSON.stringify([home, address, landlord, tenants, report, { ...letterhead, logo: null }]),
   );
   paper.addPage();
+  if (letterhead) {
+    await paper.letterhead(letterhead);
+    paper.y -= 26;
+  }
   paper.lines([title], LEFT, STYLES.title);
   paper.y -= 12;
   paper.rule(paper.y);
@@ -180,7 +187,8 @@ export async function conditionFile(
   const view = await loadCondition(person, found.leaseId, found.at, { client, now });
   if (view?.report?.id !== reportId) return null;
   const { report, at, home, tenants, day } = view;
-  const [lease, office, files] = await Promise.all([
+  const [letterhead, lease, office, files] = await Promise.all([
+    letterheadOf(organizationId, { client, storage }),
     client.lease.findUniqueOrThrow({
       where: { id: found.leaseId },
       select: {
@@ -215,6 +223,6 @@ export async function conditionFile(
   };
   return {
     name: `${home} ${AT_NAME[at].toLowerCase()} condition.pdf`,
-    body: await conditionPdf(content, await picturesOf(files, storage), now),
+    body: await conditionPdf(content, await picturesOf(files, storage), now, letterhead),
   };
 }

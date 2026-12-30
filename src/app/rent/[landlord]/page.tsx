@@ -1,6 +1,7 @@
 import { cache } from 'react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { Logo } from '@/components/company/Logo';
 import { EmptyState } from '@/components/RouteStates';
 import { Frame } from '@/components/rent/Frame';
 import { Homes } from '@/components/rent/Homes';
@@ -27,6 +28,7 @@ export default async function LandlordPage({ params }: Params) {
   return (
     <Frame landlord={landlord} bare>
       <header className={styles.heading}>
+        {landlord.logo && <Logo logo={landlord.logo} width={240} height={64} />}
         <h1>{landlord.name}</h1>
         {homes.length > 0 && (
           <p>{homes.length === 1 ? '1 home for rent' : `${homes.length} homes for rent`}</p>

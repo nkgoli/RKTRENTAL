@@ -79,6 +79,9 @@ export async function completeLandlord(
   const { id: organizationId } = await client.organization.create({
     data: {
       name: `${word} Homes LLC`,
+      address: `${word} House\n8 ${word} Road\nAustin, TX 78701`,
+      phone: '(512) 555-0147',
+      email: `office@${word.toLowerCase()}.example`,
       minIncomeTimes: '2.50',
       minCreditScore: 620,
       // Of two with one name, the second waits for the first, and these take some minutes.
@@ -329,6 +332,14 @@ export async function completeLandlord(
       }));
   // Files. What is in them has the word as well.
   const storage = createStorageAdapter();
+  const logo = {
+    storageKey: `org/${organizationId}/logo/${randomUUID()}.png`,
+    width: 90,
+    height: 30,
+  };
+  const green = { width: 90, height: 30, channels: 3, background: '#225544' } as const;
+  await storage.put(logo.storageKey, await sharp({ create: green }).png().toBuffer(), 'image/png');
+  const { id: logoId } = await client.companyLogo.create({ data: { ...own, ...logo } });
   const file = async (
     target:
       | { leaseId: string }
@@ -1177,7 +1188,10 @@ export async function completeLandlord(
       ...{ onPaper: movedOut, hall },
     },
     deduction,
-    listing: { ...asks, landlord: landlordSlug, home: homeSlug, photo: toLet.home.photos[0].id },
+    listing: {
+      ...{ ...asks, landlord: landlordSlug, home: homeSlug },
+      ...{ photo: toLet.home.photos[0].id, logo: logoId },
+    },
     question: question!,
     roommates: both,
     message: { hers: herQuestion.id, key: herKey, everyone: everyone.id },

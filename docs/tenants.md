@@ -22,6 +22,8 @@ Everything starts here, and the arrow at the top of every other page leads back.
   files. A lease to sign, or the offer of a new one, is there as well.
 - The phone at the top calls your manager, once they have given a number. The
   speech bubble opens your messages and says how many are new.
+- At the end is the company that looks after your home, with its address, phone
+  and email.
 
 ## Paying rent (`/pay`)
 

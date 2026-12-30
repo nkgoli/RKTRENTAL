@@ -3,6 +3,8 @@
 import type { OfferAnswer } from '@prisma/client';
 import { correctInvite, invitePerson, InviteError, withdrawInvite } from '@/lib/leasing/invite';
 import { requireArea } from '@/lib/auth/access';
+import type { Company } from '@/lib/company/core';
+import { loadCompany } from '@/lib/company/load';
 import {
   addApplication,
   changeApplication,
@@ -215,8 +217,8 @@ export async function removeReportAction(
   }
 }
 
-/** Applicants about to be declined, and why their letters can't be emailed. */
-export type DeclineForm = { people: Declining[]; noMail: string };
+/** Applicants about to be declined, whom their letters come from, and why those can't be emailed. */
+export type DeclineForm = { people: Declining[]; sender: Company; noMail: string };
 
 const idsOf = (ids: unknown) => (Array.isArray(ids) ? ids.map(String).slice(0, 200) : []);
 
@@ -225,8 +227,9 @@ export async function declineFormAction(ids: string[]): Promise<DeclineForm | Re
   const session = await requireArea('LEASING');
   try {
     const people = await declining(session.organizationId, idsOf(ids));
+    const sender = await loadCompany(session.organizationId);
     const channel = await sessionChannel(session);
-    return { people, noMail: channel.mode === 'off' ? channel.reason : '' };
+    return { people, sender, noMail: channel.mode === 'off' ? channel.reason : '' };
   } catch (error) {
     return refused(error);
   }

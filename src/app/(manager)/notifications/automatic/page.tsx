@@ -2,7 +2,8 @@ import { AutomaticEmails } from '@/components/notifications/AutomaticEmails';
 import { PageHeader } from '@/components/shell/PageHeader';
 import { PAGE_SIZE, pageFrom, Pagination } from '@/components/ui';
 import { requireManagerRole } from '@/lib/auth/access';
-import { db } from '@/lib/db/client';
+import { loadCompany } from '@/lib/company/load';
+import { lateFeesFrom } from '@/lib/ledger/automatic-fees';
 import { sessionChannel } from '@/lib/mail/channel';
 import { countNotices, listNotices } from '@/lib/notifications/history';
 import { NOTICE_KINDS } from '@/lib/notifications/kinds';
@@ -20,14 +21,12 @@ export default async function AutomaticEmailsPage({
 }) {
   const session = await requireManagerRole();
   const { organizationId } = session;
-  const [channel, on, total, { name, lateFeesFrom }, query] = await Promise.all([
+  const [channel, on, total, company, fees, query] = await Promise.all([
     sessionChannel(session),
     noticeSettings(organizationId),
     countNotices(organizationId),
-    db.organization.findUniqueOrThrow({
-      where: { id: organizationId },
-      select: { name: true, lateFeesFrom: true },
-    }),
+    loadCompany(organizationId),
+    lateFeesFrom(organizationId),
     searchParams,
   ]);
   const page = pageFrom(query.page, total);
@@ -45,7 +44,7 @@ export default async function AutomaticEmailsPage({
       <ReminderTabs current="automatic" />
       <AutomaticEmails
         on={NOTICE_KINDS.filter((kind) => on[kind])}
-        samples={noticeSamples(name, lateFeesFrom !== null)}
+        samples={noticeSamples(company, fees !== null)}
         mode={channel.mode}
         problem={channel.mode === 'off' ? channel.reason : undefined}
         sent={sent}

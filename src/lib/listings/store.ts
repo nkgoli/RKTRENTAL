@@ -82,7 +82,13 @@ export async function listingDraft(
   const unit = await homeOf(organizationId, unitId, client);
   if (!unit) return null;
   const { listing } = unit;
-  const photos = await photosFor(organizationId, unit, client);
+  const [photos, company] = await Promise.all([
+    photosFor(organizationId, unit, client),
+    client.organization.findUniqueOrThrow({
+      where: { id: organizationId },
+      select: { phone: true },
+    }),
+  ]);
   const there = new Set(photos.map(({ id }) => id));
   const rentCents = toCents(unit.listedRent ?? unit.marketRent ?? 0);
   return {
@@ -93,7 +99,7 @@ export async function listingDraft(
     freeOn: listing?.freeOn ? listing.freeOn.toISOString().slice(0, 10) : null,
     pets: listing?.pets ?? null,
     text: listing?.text ?? '',
-    phone: listing?.phone ?? '',
+    phone: (listing ?? company).phone ?? '',
     showsAddress: listing?.showsAddress ?? true,
     photos,
     chosen: (listing?.photos ?? []).flatMap(({ documentId }) =>

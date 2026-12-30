@@ -1,4 +1,6 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
+import { isSamePlace } from '@/lib/company/core';
+import { letterheadOf } from '@/lib/company/letterhead';
 import { AT_NAME } from '@/lib/condition/core';
 import { drawThenAndNow, picturesOf, shownIn } from '@/lib/condition/pdf';
 import { longDate } from '@/lib/lease-create/format';
@@ -14,6 +16,7 @@ import {
   RIGHT,
   STYLES,
   type AmountRow,
+  type Letterhead,
   type Shown,
   type Style,
 } from '@/lib/pdf/paper';
@@ -25,6 +28,8 @@ import type { ReadStatement } from './store';
 /** The statement as a letter: to be mailed, handed over or read in the app. */
 
 export type Letter = {
+  /** Of the company that sends it. */
+  letterhead?: Letterhead | null;
   statement: Statement;
   /** Of the home. Its law can ask for certain words. */
   state: string;
@@ -45,7 +50,13 @@ const money = (cents: number) => (cents < 0 ? `–${formatMoney(-cents)}` : form
 const LOUD: Style = { size: 15, leading: 20.5, face: 'bold' };
 const RESULT: Style = { size: 14.5, leading: 20, face: 'bold' };
 
-export async function letterPdf({ state, on, sentOn, ...given }: Letter): Promise<Uint8Array> {
+export async function letterPdf({
+  letterhead = null,
+  state,
+  on,
+  sentOn,
+  ...given
+}: Letter): Promise<Uint8Array> {
   const { receipts } = given;
   const { statement, rooms, names } = await printable({
     statement: given.statement,
@@ -60,9 +71,13 @@ export async function letterPdf({ state, on, sentOn, ...given }: Letter): Promis
   const title = 'Deposit statement';
   const paper = await Paper.open(
     { title: `${title}, ${home}`, creator: 'RocketRental deposit statement', on },
-    JSON.stringify([statement, rooms, names]),
+    JSON.stringify([statement, rooms, names, { ...letterhead, logo: null }]),
   );
   paper.addPage();
+  if (letterhead) {
+    await paper.letterhead(letterhead);
+    paper.y -= 24;
+  }
 
   /** An address, or whoever lives there. */
   const block = (text: string, style: Style = STYLES.body) =>
@@ -72,14 +87,16 @@ export async function letterPdf({ state, on, sentOn, ...given }: Letter): Promis
       style,
     );
   const first = paper.y;
-  block(landlord, STYLES.strong);
-  const under = paper.y;
   const date = longDate(sentOn ?? on);
-  paper.y = first;
-  paper.lines([date], RIGHT - paper.widthOf(date, STYLES.body), STYLES.body);
-  paper.y = under;
-  if (replyTo) block(replyTo);
-  paper.y -= 24;
+  // Who writes is on the letterhead already where the company is the landlord.
+  if (letterhead?.name === landlord && (!replyTo || isSamePlace(replyTo, letterhead.address ?? '')))
+    paper.across(date);
+  else {
+    block(landlord, STYLES.strong);
+    paper.across(date, STYLES.body, first);
+    if (replyTo) block(replyTo);
+    paper.y -= 24;
+  }
   block(tenants.join('\n'), STYLES.strong);
   block(sendTo ?? address);
 
@@ -220,7 +237,8 @@ export async function letterOf(
     include: { entries, before: { include: { entries } } },
   });
   const rooms = ids.flatMap((id) => found.find((room) => room.id === id) ?? []);
-  const [photos, receipts] = await Promise.all([
+  const [letterhead, photos, receipts] = await Promise.all([
+    letterheadOf(organizationId, { client, storage }),
     picturesOf(
       rooms.flatMap(({ entries, before }) =>
         [...entries, ...(before?.entries ?? [])].flatMap(({ photo }) => photo ?? []),
@@ -241,6 +259,7 @@ export async function letterOf(
       photos,
     );
   return letterPdf({
+    letterhead,
     statement,
     state: deposit.last.unit.property.state,
     on: now,

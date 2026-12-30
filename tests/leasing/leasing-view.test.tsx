@@ -47,6 +47,7 @@ import { ToastProvider } from '@/components/ui';
 import type { Leasing } from '@/lib/leasing/types';
 import { TODAY, vacant } from '../homes/sample';
 import { pressButton } from '../press';
+import { company } from '../support/company';
 import { applicant, invitedAs, leasing, listed, offer, paper, toFill, toRenew } from './sample';
 
 const mia = applicant('mia');
@@ -95,6 +96,7 @@ const declining = (id: string, reason: string) => ({
     ...{ short: { incomeTimes: null, credit: null }, company: null, score: null },
   },
 });
+const sender = company();
 const told = (...sent: string[]) => ({ sent, test: false, problems: [] });
 const show = (address = '/leasing', given: Leasing = all) => {
   window.history.replaceState(null, '', address);
@@ -364,7 +366,11 @@ describe('the applicants of a home', () => {
 
   it('are declined one by one, and leave the table', async () => {
     show('/leasing?home=1a');
-    mocks.declineForm.mockResolvedValue({ people: [declining('bo', 'income')], noMail: '' });
+    mocks.declineForm.mockResolvedValue({
+      people: [declining('bo', 'income')],
+      sender,
+      noMail: '',
+    });
     await pressButton('Decline: Bo Lee');
     expect(sent(mocks.declineForm)).toEqual([['bo']]);
     const dialog = within(await screen.findByRole('dialog', { name: 'Decline Bo Lee' }));
@@ -441,7 +447,7 @@ describe('those who were not chosen', () => {
       '/applications?propertyId=maple&unitId=1a&applicant=cy',
     );
     mocks.declineForm.mockResolvedValue({
-      ...{ people: [declining('bo', 'rented'), declining('cy', 'rented')], noMail: '' },
+      ...{ people: [declining('bo', 'rented'), declining('cy', 'rented')], sender, noMail: '' },
     });
     await pressButton('Decline all');
     expect(sent(mocks.declineForm)).toEqual([['bo', 'cy']]);
@@ -459,7 +465,11 @@ describe('those who were not chosen', () => {
 
   it('are declined one at a time as well', async () => {
     show('/leasing?home=1a', taken(people));
-    mocks.declineForm.mockResolvedValue({ people: [declining('cy', 'rented')], noMail: '' });
+    mocks.declineForm.mockResolvedValue({
+      people: [declining('cy', 'rented')],
+      sender,
+      noMail: '',
+    });
     await pressButton('Decline: Cy Lee');
     expect(sent(mocks.declineForm)).toEqual([['cy']]);
     expect(await screen.findByRole('dialog', { name: 'Decline Cy Lee' })).toBeTruthy();

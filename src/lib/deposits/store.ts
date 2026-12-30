@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import type { Prisma, PrismaClient } from '@prisma/client';
 import type { Person } from '@/lib/auth/person';
+import type { Company } from '@/lib/company/core';
+import { loadCompany } from '@/lib/company/load';
 import { db } from '@/lib/db/client';
 import { homeName } from '@/lib/homes/plan';
 import { placeText } from '@/lib/lease-create/format';
@@ -206,15 +208,26 @@ const wordsOf = (termsSnapshot: unknown) => ({
   landlord: landlordIn(termsSnapshot),
 });
 
-/** The landlord's address in the letter before, for a lease that has none. */
-const addressBefore = async (client: Client, organizationId: string): Promise<string | null> =>
-  (
-    await client.depositReturn.findFirst({
-      where: { organizationId, replyTo: { not: null } },
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      select: { replyTo: true },
-    })
-  )?.replyTo ?? null;
+/**
+ * Where the landlord is reached. The company says so where it is the landlord, whatever a lease said once.
+ * For a lease that names no address, it is the one of the letter before.
+ */
+async function replyAddress(
+  client: Client,
+  organizationId: string,
+  landlord: { name: string; address: string },
+  company: Pick<Company, 'name' | 'address'>,
+): Promise<string | null> {
+  const isCompany = !landlord.name || landlord.name === company.name;
+  const known = (isCompany && company.address) || landlord.address;
+  if (known) return known;
+  const before = await client.depositReturn.findFirst({
+    where: { organizationId, replyTo: { not: null } },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    select: { replyTo: true },
+  });
+  return before?.replyTo ?? company.address;
+}
 
 export type ReadStatement = {
   deposit: Deposit;
@@ -236,12 +249,9 @@ export async function readStatement(
   if (!deposit) return null;
   const { leases, last, row, day } = deposit;
   const { held, unpaid, inHand, owing, back, short, kept } = deposit.account;
-  const [{ termsSnapshot }, office] = await Promise.all([
+  const [{ termsSnapshot }, company] = await Promise.all([
     client.lease.findUniqueOrThrow({ where: { id: last.id }, select: { termsSnapshot: true } }),
-    client.organization.findUniqueOrThrow({
-      where: { id: organizationId },
-      select: { name: true },
-    }),
+    loadCompany(organizationId, client),
   ]);
   const { within, landlord } = wordsOf(termsSnapshot);
   // Whatever a draft doesn't say yet, it will once there is one.
@@ -251,10 +261,8 @@ export async function readStatement(
     home: homeName(last.unit),
     address: placeText(last.unit),
     tenants: last.tenants.map(({ tenant }) => tenant.name),
-    landlord: landlord.name || office.name,
-    replyTo: moved
-      ? row.replyTo
-      : landlord.address || (await addressBefore(client, organizationId)),
+    landlord: landlord.name || company.name,
+    replyTo: moved ? row.replyTo : await replyAddress(client, organizationId, landlord, company),
     note: row?.note ?? null,
     sendTo: row?.sendTo ?? null,
     from: isoDay(leases[0].startDate),
@@ -270,7 +278,7 @@ export async function readStatement(
   };
   const files = row?.deductions.flatMap((one) => one.files.map(({ id }) => id)) ?? [];
   const seen = createHash('sha256')
-    .update(JSON.stringify([statement, files]))
+    .update(JSON.stringify([statement, files, company]))
     .digest('hex');
   return { deposit, statement, within: moved ? row.within : within, seen };
 }
@@ -320,7 +328,12 @@ async function holdDraft(
   const data = {
     leaseId: last.id,
     within,
-    replyTo: landlord.address || (await addressBefore(tx, organizationId)),
+    replyTo: await replyAddress(
+      tx,
+      organizationId,
+      landlord,
+      await loadCompany(organizationId, tx),
+    ),
   };
   const { id } = found
     ? await tx.depositReturn.update({ where: { id: found.id }, data })

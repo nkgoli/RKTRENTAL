@@ -6,7 +6,7 @@ import { asPhoto } from '@/app/(tenant)/repairs/new/Photos';
 import { ReportForm } from '@/app/(tenant)/repairs/new/ReportForm';
 import { MAX_FILE_BYTES } from '@/lib/storage/types';
 
-const manager = { name: 'Jordan Mills', email: 'jordan@example.test', phone: null };
+const manager = { name: 'Jordan Mills', phone: null };
 const words = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'What happened?' });
 const radio = (name: string) => screen.getByRole<HTMLInputElement>('radio', { name });
 const answers = (form: HTMLFormElement) => Object.fromEntries(new FormData(form));

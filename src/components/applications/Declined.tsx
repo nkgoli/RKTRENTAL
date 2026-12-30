@@ -3,7 +3,8 @@
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { sendLetterAction } from '@/app/(manager)/leasing/actions';
-import { mailText } from '@/lib/mail/layout';
+import type { Company } from '@/lib/company/core';
+import { mailText, signedBy } from '@/lib/mail/layout';
 import type { MailStatus } from '@/lib/mail/status';
 import { declineMail, type Letter as Written } from '@/lib/screening/letter';
 import { MailNote } from '../mail/MailNote';
@@ -19,12 +20,14 @@ export function Declined({
   applicationId,
   email,
   letter,
+  sender,
   mail,
 }: {
   applicationId: string;
   /** Where they are emailed. */
   email: string | null;
   letter: Written;
+  sender: Company;
   /** Null when it was never emailed there. */
   mail: MailStatus | null;
 }) {
@@ -32,7 +35,7 @@ export function Declined({
   const toast = useToast();
   const router = useRouter();
   const [sending, start] = useTransition();
-  const content = declineMail(letter);
+  const content = signedBy(declineMail(letter), sender);
   const copy = async () => {
     if (await copyText(`${content.subject}\n\n${mailText(content)}`))
       toast.success('Letter copied');

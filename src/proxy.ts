@@ -82,6 +82,7 @@ export const config = {
     '/inbox/:path*',
     '/owners/:path*',
     '/team/:path*',
+    '/company/:path*',
     '/sandbox/:path*',
     '/leases/:path*',
     '/applications/:path*',

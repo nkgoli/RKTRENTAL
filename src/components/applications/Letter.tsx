@@ -1,10 +1,12 @@
+import { contactParts } from '@/lib/company/core';
 import { hello, type MailContent } from '@/lib/mail/layout';
+import { Parts } from '../company/Letterhead';
 import { cx } from '../ui/cx';
 import styles from './decline.module.css';
 
 /** What an applicant is going to read, or has read. What is still missing is a dash. */
 export function Letter({ content, className }: { content: MailContent; className?: string }) {
-  const { heading, text, parts = [], from } = content;
+  const { heading, text, parts = [], from, company } = content;
   return (
     // It can be longer than there is room for, and then the keyboard has to get to its end.
     <section className={cx(styles.letter, className)} aria-label="Letter" tabIndex={0}>
@@ -38,7 +40,15 @@ export function Letter({ content, className }: { content: MailContent; className
           )}
         </div>
       ))}
-      <p>{from}</p>
+      <p>
+        {from}
+        {company &&
+          contactParts(company).map((parts) => (
+            <small key={parts[0]}>
+              <Parts parts={parts} />
+            </small>
+          ))}
+      </p>
     </section>
   );
 }

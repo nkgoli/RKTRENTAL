@@ -17,7 +17,7 @@ const NEEDED = ['category', 'description'] as const;
 type Needed = (typeof NEEDED)[number];
 
 /** Everything a manager needs to know to send somebody. */
-export function ReportForm({ manager }: { manager: Contact }) {
+export function ReportForm({ manager }: { manager: Pick<Contact, 'name' | 'phone'> }) {
   const form = useRef<HTMLFormElement>(null);
   const [where, setWhere] = useState('');
   const [soon, setSoon] = useState('NORMAL');

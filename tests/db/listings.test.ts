@@ -57,7 +57,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('listings (PostgreSQL)',
       const [landlord, home] = partsOf(href);
       const found = (await openHome(landlord, home, client))!;
       const photos = await client.listingPhoto.findMany({ orderBy: { position: 'asc' } });
-      expect(found.landlord).toEqual({ name: 'Harbor Homes', slug: landlord });
+      expect(found.landlord).toEqual({ name: 'Harbor Homes', slug: landlord, logo: null });
       expect(found.home).toEqual({
         slug: home,
         title: '1 Maple St, Unit 3A',
@@ -143,7 +143,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('listings (PostgreSQL)',
       expect((await openHome(landlord, home, client))!.home).not.toBeNull();
       await closeListing(organizationId, unitId, client);
       expect(await openHome(landlord, home, client)).toEqual({
-        landlord: { name: 'Harbor Homes', slug: landlord },
+        landlord: { name: 'Harbor Homes', slug: landlord, logo: null },
         home: null,
       });
       expect((await openHomes(landlord, client))!.homes).toEqual([]);

@@ -127,6 +127,7 @@ describe('the app of a helper', () => {
     const account = (who: { role: string; areas?: Area[] }) =>
       pagesIn('account', who).map(({ label }) => label);
     expect(account(manager)).toEqual([
+      'Company',
       'Team',
       'Owners',
       'Reminders',

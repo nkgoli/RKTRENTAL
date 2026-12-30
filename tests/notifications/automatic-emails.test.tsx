@@ -12,6 +12,9 @@ vi.mock('@/components/ui/Toast', () => ({ useToast: () => mocks.toast }));
 import { AutomaticEmails } from '@/components/notifications/AutomaticEmails';
 import type { SentNotice } from '@/lib/notifications/history';
 import { noticeSamples } from '@/lib/notifications/samples';
+import { company } from '../support/company';
+
+const harbor = company();
 
 const sent = (over: Partial<SentNotice> & { state?: SentNotice['mail']['state'] } = {}) => {
   const { state = 'sent', ...rest } = over;
@@ -28,7 +31,7 @@ const show = (over: Partial<Parameters<typeof AutomaticEmails>[0]> = {}) =>
   render(
     <AutomaticEmails
       on={['RENT_DUE']}
-      samples={noticeSamples('Harbor Homes', false, new Date('2026-12-22T12:00:00Z'))}
+      samples={noticeSamples(harbor, false, new Date('2026-12-22T12:00:00Z'))}
       mode="live"
       sent={[]}
       {...over}
@@ -112,7 +115,7 @@ describe('the emails that go out by themselves', () => {
 
   it('names the late fee in the examples where one is added automatically', () => {
     const now = new Date('2026-12-22T12:00:00Z');
-    const [without, withFees] = [false, true].map((on) => noticeSamples('Harbor Homes', on, now));
+    const [without, withFees] = [false, true].map((on) => noticeSamples(harbor, on, now));
     expect(without.RENT_DUE + without.RENT_LATE).not.toMatch(/fee/i);
     expect(withFees.RENT_DUE).toContain('$75 after January 6, 2027');
     expect(withFees.RENT_LATE).toContain('$1,925 is unpaid, including the late fee of $75.');

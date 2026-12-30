@@ -2,9 +2,10 @@ import { Prisma, type PrismaClient } from '@prisma/client';
 import { db } from '@/lib/db/client';
 import { may } from '@/lib/auth/areas';
 import type { AuthSession } from '@/lib/auth/session';
+import { companyOf, companyParts } from '@/lib/company/load';
 import { lastLeases } from '@/lib/leasing/applicants';
 import { titleOf } from '@/lib/listings/offered';
-import { mailHtml, mailSubject, mailText, type MailContent } from '@/lib/mail/layout';
+import { mailHtml, mailSubject, mailText, signedBy, type MailContent } from '@/lib/mail/layout';
 import { applyMail } from '@/lib/mail/messages';
 import {
   boundedSend,
@@ -45,7 +46,7 @@ export const isArchived = ({
   property: { archivedAt: Date | null };
 }) => status === 'ARCHIVED' || Boolean(property.archivedAt);
 export const invitationParts = {
-  organization: { select: { name: true } },
+  organization: { select: companyParts },
   unit: { include: { property: true, listing: { select: { showsAddress: true } } } },
   attempts: { orderBy: { createdAt: 'desc' as const }, take: 10 },
 } satisfies Prisma.ApplicationInvitationInclude;
@@ -193,16 +194,23 @@ export const invitedHome = (row: InvitedTo): string =>
     ? titleOf(row.unit, row.unit.listing?.showsAddress ?? false)
     : unitLabel(row.unit.property, row.unit);
 export const invitationMail = (
-  row: InvitedTo & { applicantName: string; expiresAt: Date; organization: { name: string } },
+  row: InvitedTo & {
+    applicantName: string;
+    expiresAt: Date;
+    organization: Parameters<typeof companyOf>[0];
+  },
   url: string,
 ): MailContent =>
-  applyMail({
-    home: invitedHome(row),
-    url,
-    until: row.expiresAt,
-    invited: asked(row) ? undefined : row.applicantName,
-    from: row.organization.name,
-  });
+  signedBy(
+    applyMail({
+      home: invitedHome(row),
+      url,
+      until: row.expiresAt,
+      invited: asked(row) ? undefined : row.applicantName,
+      from: row.organization.name,
+    }),
+    companyOf(row.organization),
+  );
 export function invitationMessage(
   row: Parameters<typeof invitationMail>[0] & { tokenCipher: string },
   env: InvitationEnvironment = process.env,

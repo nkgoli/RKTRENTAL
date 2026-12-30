@@ -1,0 +1,169 @@
+/* What a company says about itself, and the paper it will say it on. */
+.part {
+  display: inline-block;
+}
+.mark {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.mark img {
+  flex: none;
+}
+.mark span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--rr-gap);
+}
+
+/* ---------- The logo ---------- */
+/* As wide as the fields that stand beside each other, and as tall as two buttons. */
+.logo {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.tile {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: calc(2 * var(--rr-control) + 8px);
+  padding: 0 16px;
+  overflow: hidden;
+  border: 1px solid var(--rr-border);
+  border-radius: var(--rr-control-radius);
+  background: #ffffff;
+  cursor: pointer;
+}
+.empty {
+  border: 1.5px dashed #b4b7bf;
+  color: var(--design-muted);
+  font-size: 15px;
+  font-weight: 500;
+}
+.tile:hover {
+  border-color: var(--design-primary);
+  color: var(--design-text);
+}
+.tile input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.tile:focus-within {
+  outline: 2px solid var(--design-primary);
+  outline-offset: 2px;
+}
+.tile img {
+  max-width: 100%;
+  height: auto;
+  object-fit: contain;
+}
+.acts {
+  display: grid;
+  justify-content: start;
+  gap: 8px;
+}
+
+/* ---------- The paper ---------- */
+.paper {
+  padding: 44px 48px 56px;
+  border-radius: 4px;
+  background: #ffffff;
+  box-shadow:
+    0 0 0 1px var(--rr-border),
+    0 8px 28px rgb(22 24 29 / 0.07);
+}
+.letterhead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--rr-border);
+}
+.letterhead img {
+  flex: none;
+  max-width: 55%;
+  height: auto;
+}
+.letterhead b {
+  min-width: 0;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 26px;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+.letterhead address {
+  display: grid;
+  min-width: 0;
+  color: var(--design-muted);
+  font-size: 13px;
+  font-style: normal;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+  text-align: right;
+  white-space: pre-line;
+}
+.letterhead strong {
+  color: var(--design-text);
+  font-weight: 600;
+}
+/* Its words don't matter here. */
+.letter {
+  --line: linear-gradient(var(--rr-subtle), var(--rr-subtle));
+  height: 212px;
+  margin-top: 32px;
+  background-image:
+    var(--line), var(--line), var(--line), var(--line), var(--line), var(--line), var(--line),
+    var(--line);
+  background-position:
+    0 0,
+    0 40px,
+    0 64px,
+    0 88px,
+    0 128px,
+    0 152px,
+    0 176px,
+    0 200px;
+  background-repeat: no-repeat;
+  background-size:
+    38% 12px,
+    100% 8px,
+    94% 8px,
+    57% 8px,
+    97% 8px,
+    100% 8px,
+    91% 8px,
+    34% 8px;
+}
+
+@media (max-width: 1023px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 640px) {
+  .logo {
+    display: flex;
+    gap: 12px;
+  }
+  .tile {
+    flex: 1;
+    min-width: 0;
+  }
+  .paper {
+    padding: 28px 24px 36px;
+  }
+}

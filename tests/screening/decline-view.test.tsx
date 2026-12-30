@@ -15,8 +15,10 @@ vi.mock('@/app/(manager)/leasing/actions', () => ({
 import { Declined } from '@/components/applications/Declined';
 import { useDecline } from '@/components/applications/DeclineDialog';
 import { ToastProvider } from '@/components/ui';
+import type { Company } from '@/lib/company/core';
 import type { Declining } from '@/lib/screening/decline';
 import type { Letter } from '@/lib/screening/letter';
+import { company as firm } from '../support/company';
 
 const company = {
   name: 'Clearview Screening',
@@ -38,6 +40,10 @@ const priya = (over: Partial<Letter> = {}): Declining => ({
   }),
 });
 const mails = { sent: ['Priya Nguyen'], test: false, problems: [] as string[] };
+const harbor = firm('Harbor Homes', {
+  address: '9 Cedar Row\nAustin, TX 78702',
+  phone: '(512) 555-0188',
+});
 
 const reload = vi.fn();
 function Applicants({ ids, linked }: { ids: string[]; linked: boolean }) {
@@ -55,8 +61,8 @@ function Applicants({ ids, linked }: { ids: string[]; linked: boolean }) {
   );
 }
 /** Opens the dialog about these people. */
-async function open(people: Declining[], { noMail = '', linked = false } = {}) {
-  mocks.form.mockResolvedValue({ people, noMail });
+async function open(people: Declining[], { noMail = '', linked = false, sender = firm() } = {}) {
+  mocks.form.mockResolvedValue({ people, sender, noMail });
   const user = userEvent.setup();
   render(
     <ToastProvider>
@@ -426,11 +432,12 @@ describe('the letter to somebody who was declined', () => {
   const show = (
     mail: Parameters<typeof Declined>[0]['mail'],
     email: string | null = 'priya@example.test',
+    sender: Company = harbor,
   ) =>
     render(
       <ToastProvider>
         <Declined
-          {...{ applicationId: 'priya', email, mail }}
+          {...{ applicationId: 'priya', email, sender, mail }}
           letter={letter({ reasons: ['rented'] })}
         />
       </ToastProvider>,
@@ -447,8 +454,26 @@ describe('the letter to somebody who was declined', () => {
     await user.click(dialog.getByRole('button', { name: 'Copy' }));
     expect(await screen.findByText('Letter copied')).toBeTruthy();
     expect(await navigator.clipboard.readText()).toMatch(
-      /^Your application for Maple Court · Unit 3B\n\nHello Priya Nguyen,\n\n[^]*\n- The home has already been rented\n\nHarbor Homes$/,
+      /^Your application for Maple Court · Unit 3B\n\nHello Priya Nguyen,\n\n[^]*\n- The home has already been rented\n\nHarbor Homes\n9 Cedar Row, Austin, TX 78702\n\(512\) 555-0188$/,
     );
+  });
+
+  it('says below how to reach the company, where that is still called the same', async () => {
+    const user = userEvent.setup();
+    const end = () => screen.getByRole('region', { name: 'Letter' }).lastElementChild!.textContent;
+    const open = () => user.click(screen.getByRole('button', { name: 'Letter' }));
+    show(null);
+    await open();
+    expect(end()).toBe('Harbor Homes9 Cedar Row, Austin, TX 78702(512) 555-0188');
+    for (const other of [
+      { ...harbor, name: 'Bay Homes' },
+      { ...harbor, address: null, phone: null },
+    ]) {
+      cleanup();
+      show(null, null, other);
+      await open();
+      expect(end()).toBe('Harbor Homes');
+    }
   });
 
   it('can only be copied for somebody without an email address', async () => {

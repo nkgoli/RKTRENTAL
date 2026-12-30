@@ -23,7 +23,7 @@ export function NewLease({
   says,
 }: {
   offer: OfferedLease;
-  manager: Contact;
+  manager: Pick<Contact, 'name'>;
   /** Its days in words. The last day of the lease they have is empty where that goes on. */
   says: { ends: string; from: string; until: string; answered: string };
 }) {

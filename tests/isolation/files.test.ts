@@ -1,4 +1,5 @@
 import './mocks';
+import sharp from 'sharp';
 import type { Office } from './landlord';
 import { helpers, type Helper, type Person } from './mix';
 import { form, get, keepsLandlordsApart, params, post, suite } from './suite';
@@ -21,6 +22,17 @@ const photo = () =>
   new File([new Uint8Array([0xff, 0xd8, 0xff, 0xfe]), 'plain'], 'plain.jpg', {
     type: 'image/jpeg',
   });
+const plainHomes = {
+  name: 'Plain Homes',
+  address: '1 Plain Street',
+  phone: '(512) 555-0149',
+  email: 'office@plain.example',
+};
+const sign = async () => {
+  const blue = { width: 30, height: 30, channels: 3, background: '#224488' } as const;
+  const picture = await sharp({ create: blue }).png().toBuffer();
+  return new File([new Uint8Array(picture)], 'sign.png', { type: 'image/png' });
+};
 const read = (id: string, query: Record<string, string> = {}) =>
   [get('/api/files/x', query), params({ id })] as [Request, { params: Promise<{ id: string }> }];
 
@@ -229,6 +241,17 @@ keepsLandlordsApart([
       ],
     },
   ),
+  suite('api/company', () => import('@/app/api/company/route'), [], {
+    POST: [
+      {
+        send: async () => [post('/api/company', form({ ...plainHomes, logo: await sign() }))],
+      },
+      { send: () => [post('/api/company', form({ ...plainHomes, remove: 'on' }))] },
+    ],
+  }),
+  suite('logo/[file]', () => import('@/app/logo/[file]/route'), [], {
+    GET: { nobodys: 'Whoever gets an email of a company sees its logo.' },
+  }),
   suite('find', () => import('@/app/(manager)/find/route'), helpers, {
     POST: { send: () => [post('/find', { q: 'tess' })] },
   }),

@@ -111,7 +111,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('homes that are offered'
   it('say on their page what was published, and nothing else', async () => {
     const { listing } = theirs;
     const everything = await secretsOf(db, theirs);
-    const published = [everything.word, listing.photo, listing.rent];
+    const published = [everything.word, listing.logo, listing.photo, listing.rent];
     const { answer } = await happens(page(theirs), theirs, ours);
     expect(secretsIn(answer, everything).sort()).toEqual(
       [...published, listing.deposit, listing.fee].sort(),
@@ -120,5 +120,11 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('homes that are offered'
     const all = (await happens(list(theirs), theirs, ours)).answer;
     expect(secretsIn(all, everything).sort()).toEqual([...published].sort());
     expect(secretsIn(all, await secretsOf(db, ours))).toEqual([]);
+    // Where the company is and how to reach it is for those who rent from it.
+    const { address, phone, email } = await db.organization.findUniqueOrThrow({
+      where: { id: theirs.organizationId },
+    });
+    const [, street] = address!.split('\n');
+    for (const own of [street, phone!, email!]) expect(answer + all).not.toContain(own);
   });
 });

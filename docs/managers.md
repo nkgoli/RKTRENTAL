@@ -34,12 +34,18 @@ home, wherever you are. The speech bubble between them is **Messages**, with how
 many wait for you.
 Your team, owners, reminders, automatic emails, payment settings and connected
 services are in the menu under your initials. **Your details** there has your
-name, your company and the number your tenants can call from their home page. It
-also changes your email and your password. The email you had until then can take
-your login back for a week, in case it was somebody else who knew your password.
+name and your phone number. It also changes your email and your password. The
+email you had until then can take your login back for a week, in case it was
+somebody else who knew your password.
 
 ## Day to day
 
+- **Your company** — **Company** in the menu under your initials has its name,
+  address, phone, email and logo. They are on your emails, on deposit letters,
+  house rules and condition reports, and on the pages that tenants and
+  applicants open. Tenants call this number; while there is none, it is yours.
+  Where the company is the landlord, the next lease, renewal and deposit letter
+  begin with its address. A logo is a PNG or JPG that can be seen on white.
 - **Record what happened outside the app** — open the home, or press **Add**.
   **Record payment** takes cash, a check, Zelle, Venmo, PayPal, Cash App, a
   card, a money order or a bank transfer, with the day you received it. **New

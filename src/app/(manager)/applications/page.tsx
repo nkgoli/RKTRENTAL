@@ -22,6 +22,7 @@ import { usd } from '@/lib/homes/look';
 import { homeName } from '@/lib/homes/plan';
 import { dateInput } from '@/lib/leases/core';
 import { dateIn, dayIn } from '@/lib/reader-day';
+import { loadCompany } from '@/lib/company/load';
 import { reportFacts, rulesOf } from '@/lib/leasing/applicants';
 import { incomeTimes, shortOf } from '@/lib/leasing/steps';
 import { toCents } from '@/lib/ledger/core';
@@ -224,6 +225,7 @@ export default async function ApplicationsPage({
   // What somebody who was declined was told.
   const letter = selected?.status === 'DECLINED' ? letterOf(selected.declineLetter) : null;
   const letterMail = selected && letter && (await letterTo(session.organizationId, selected));
+  const sender = letter && (await loadCompany(session.organizationId));
   const selectedStage = selected ? stageOf(selected, providers) : null;
   const selectedSteps = selectedStage
     ? reviewSteps(selectedStage, Boolean(selected?.promotedTenantId))
@@ -635,12 +637,13 @@ export default async function ApplicationsPage({
                       {reasonText(selected.decisionReason, letter)}
                     </p>
                   </div>
-                  {letter && (
+                  {letter && sender && (
                     <Declined
                       key={selected.id}
                       applicationId={selected.id}
                       email={selected.applicantEmail}
                       letter={letter}
+                      sender={sender}
                       mail={letterMail?.mail ?? null}
                     />
                   )}

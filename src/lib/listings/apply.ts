@@ -7,9 +7,10 @@ import {
   invitedHome,
 } from '@/lib/applications/invitations';
 import { invitationLinkConfigurationError } from '@/lib/applications/link-config';
+import { companyOf } from '@/lib/company/load';
 import { db } from '@/lib/db/client';
 import { AppliedError, invite, InviteError } from '@/lib/leasing/invite';
-import type { MailContent } from '@/lib/mail/layout';
+import { signedBy, type MailContent } from '@/lib/mail/layout';
 import { appliedMail } from '@/lib/mail/messages';
 import { sendMail } from '@/lib/mail/send';
 import { newId } from '@/lib/new-id';
@@ -57,11 +58,14 @@ type Row = NonNullable<Awaited<ReturnType<typeof getApplicantInvitation>>>;
 
 /** To whoever asks for a link although they have applied. */
 const doneMail = (row: Row, on: Date) =>
-  appliedMail({
-    home: invitedHome({ ...row, createdBy: FROM_LISTING }),
-    on,
-    from: row.organization.name,
-  });
+  signedBy(
+    appliedMail({
+      home: invitedHome({ ...row, createdBy: FROM_LISTING }),
+      on,
+      from: row.organization.name,
+    }),
+    companyOf(row.organization),
+  );
 
 /** What a sandbox would have sent to whoever has this link. */
 export async function applicantMail(

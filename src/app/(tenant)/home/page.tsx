@@ -17,11 +17,20 @@ import {
   canPreview,
   loadFormerHome,
   loadTenantHome,
+  managerContact,
   repairState,
   type FormerHomeView,
   type TenantHomeView,
 } from '@/lib/tenant-portal';
-import { Conditions, Deposit, Payments, Rent, Section, ToSign } from '../_components/parts';
+import {
+  Company,
+  Conditions,
+  Deposit,
+  Payments,
+  Rent,
+  Section,
+  ToSign,
+} from '../_components/parts';
 import styles from '../tenant.module.css';
 import { NewLease } from './NewLease';
 
@@ -193,6 +202,7 @@ export default async function TenantHomePage() {
   if (!home && !left && !toSign.length)
     return <EmptyState title="No active lease yet" action="Check again" href={TENANT.home} />;
   const person = personOf(session);
+  const contact = current?.manager ?? (await managerContact(session.organizationId));
   const [condition, deposit, news] =
     home && person
       ? await Promise.all([
@@ -263,6 +273,7 @@ export default async function TenantHomePage() {
           <Files home={home} over={!current} signed={signed} />
         </>
       )}
+      {contact.isCompany && <Company contact={contact} />}
     </>
   );
 }

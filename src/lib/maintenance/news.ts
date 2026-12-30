@@ -76,7 +76,7 @@ export async function sendRepairMails(
   const [organization, team, told] = await Promise.all([
     client.organization.findUniqueOrThrow({
       where: { id: organizationId },
-      select: { name: true },
+      select: { name: true, email: true },
     }),
     teamOf(organizationId, client),
     client.emailDelivery.findMany({
@@ -153,7 +153,8 @@ export async function sendRepairMails(
         kind: 'REPAIR',
         eventKey: writtenKey(fresh.at(-1)!.id),
         recipient: email,
-        replyTo: (writer ?? team.find(({ role }) => role === 'MANAGER'))?.email,
+        replyTo:
+          writer?.email ?? organization.email ?? team.find(({ role }) => role === 'MANAGER')?.email,
         content: () =>
           repairCommentMail({
             ...about,

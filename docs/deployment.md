@@ -87,6 +87,8 @@ credentials to use AWS S3 or any S3-compatible store such as MinIO
 bucket beforehand and scope the credentials to that bucket only. With the
 `local` driver, files live under `STORAGE_LOCAL_DIR` on the container/host
 disk — put it on a persistent volume, or prefer S3 for multi-instance hosts.
+Nobody reads them there: the app hands out a file to whoever may see it. A
+company's logo is for everybody, at `/logo/<id>.png`, because it is in emails.
 
 ## Providers: sandbox vs live
 

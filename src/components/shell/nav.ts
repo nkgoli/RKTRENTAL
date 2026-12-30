@@ -176,6 +176,13 @@ export const MANAGER_PAGES: ManagerPage[] = [
   },
   { label: 'Rent comps', href: '/rent-comps', icon: 'tag', place: 'leasing', hidden: true },
   {
+    label: 'Company',
+    href: '/company',
+    icon: 'company',
+    place: 'account',
+    words: 'logo letterhead branding business name address phone email contact',
+  },
+  {
     label: 'Team',
     href: '/team',
     icon: 'tenants',

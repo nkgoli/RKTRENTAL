@@ -18,6 +18,7 @@ import {
   type TenantScope,
 } from '../../src/lib/tenant-portal';
 import { memoryRepo, PDF, PNG } from '../storage/helpers';
+import { company } from '../support/company';
 
 const ORG = 'org-1';
 const alex: TenantScope = {
@@ -151,6 +152,7 @@ function fakeClient(
       findFirst: async ({ where }: { where: { organizationId: string; leaseId: string } }) =>
         where.organizationId === ORG && where.leaseId === 'lease-alex' ? signed : null,
     },
+    organization: { findUniqueOrThrow: async () => company('Mills Homes') },
     user: {
       findMany: async () => [{ name: 'Jordan Mills', email: 'jordan@example.test', phone: null }],
     },
@@ -446,12 +448,17 @@ describe('portal rules', () => {
 
   it('names one manager with their own number, one who can be called if there is any', async () => {
     const contact = (...managers: Array<{ name: string; email: string; phone: string | null }>) =>
-      managerContact(ORG, { user: { findMany: async () => managers } } as never);
+      managerContact(ORG, {
+        organization: { findUniqueOrThrow: async () => company('Mills Homes') },
+        user: { findMany: async () => managers },
+      } as never);
     const jordan = { name: 'Jordan Mills', email: 'jordan@example.test', phone: ' ' };
     const sam = { name: 'Sam Lee', email: 'sam@example.test', phone: '512 555 0100' };
-    expect(await contact(jordan)).toEqual({ ...jordan, phone: null });
-    expect(await contact(jordan, sam)).toEqual(sam);
-    expect(await contact()).toEqual({ name: 'your property manager', email: null, phone: null });
+    const person = { address: null, logo: null, isCompany: false };
+    expect(await contact(jordan)).toEqual({ ...jordan, ...person, phone: null });
+    expect(await contact(jordan, sam)).toEqual({ ...sam, ...person });
+    const nobody = { name: 'your property manager', email: null, phone: null };
+    expect(await contact()).toEqual({ ...nobody, ...person });
   });
 
   it('parses occupants', () => {

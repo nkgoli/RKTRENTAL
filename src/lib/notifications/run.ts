@@ -91,7 +91,7 @@ export async function sendNotices(
   const [organization, team] = await Promise.all([
     client.organization.findUniqueOrThrow({
       where: { id: organizationId },
-      select: { name: true },
+      select: { name: true, email: true },
     }),
     client.user.findMany({
       where: { organizationId, role: { in: ['MANAGER', 'HELPER'] } },
@@ -99,8 +99,12 @@ export async function sendNotices(
       select: { id: true, email: true, role: true, areas: true },
     }),
   ]);
-  /** Whom an answer goes to: the first of these whose work this still is, else whoever runs it all. */
+  /**
+   * Where an answer goes: to the company's own address, else to the first of these whose work this still
+   * is, else to whoever runs it all.
+   */
   const answers: Answers = (area, ...ids) =>
+    organization.email ??
     (
       ids.map((id) => team.find((one) => one.id === id && may(one, area))).find(Boolean) ??
       team.find(({ role }) => role === 'MANAGER')

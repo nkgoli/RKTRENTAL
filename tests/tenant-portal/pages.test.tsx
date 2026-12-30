@@ -11,6 +11,7 @@ const loaders = vi.hoisted(() => ({
   deposit: vi.fn(),
   rules: vi.fn(),
   news: vi.fn(),
+  manager: vi.fn(),
 }));
 /** Where the tenant is, as their browser said. */
 const place = vi.hoisted(() => ({ zone: undefined as string | undefined }));
@@ -32,6 +33,7 @@ vi.mock('@/lib/tenant-portal', async (original) => ({
   loadTenantHome: loaders.home,
   loadFormerHome: loaders.former,
   loadTenantLease: loaders.lease,
+  managerContact: loaders.manager,
 }));
 vi.mock('@/components/lease-signing/LeaseAgreementList', () => ({
   leaseAgreements: loaders.agreements,
@@ -40,10 +42,14 @@ vi.mock('@/app/(tenant)/home/actions', () => ({ answerOfferAction: vi.fn() }));
 import Home from '@/app/(tenant)/home/page';
 import Lease from '@/app/(tenant)/lease/page';
 import { condition } from '../homes/sample';
+import { company } from '../support/company';
 
 const day = (date: string) => new Date(`${date}T00:00:00Z`);
 const term = { start: day('2026-01-01'), end: day('2026-12-31'), monthly: null as Date | null };
-const manager = { name: 'Live Manager', email: 'manager@example.test', phone: null };
+const manager = {
+  ...company('Live Manager', { email: 'manager@example.test' }),
+  isCompany: false,
+};
 const rent = (left = 198_000) => ({
   chargeId: 'november',
   kind: 'RENT',
@@ -194,6 +200,7 @@ beforeEach(() => {
   loaders.deposit.mockResolvedValue(null);
   loaders.rules.mockResolvedValue([]);
   loaders.news.mockResolvedValue([]);
+  loaders.manager.mockResolvedValue(manager);
   place.zone = undefined;
 });
 
@@ -661,6 +668,41 @@ describe('a tenant’s lease', () => {
     expect(wordsOf(html)).toContain('DepositAdd your new addressFiles');
     expect(html).toContain('href="/deposit?lease=lease-1"');
     expect(loaders.deposit.mock.lastCall![1]).toBe('lease');
+  });
+
+  it('says how to reach the company, on Home and on the lease', async () => {
+    expect(wordsOf(await seeHome())).not.toContain('Live Manager');
+    const homes = {
+      ...company('Mills Homes LLC', {
+        address: '2100 Barton Springs Road,\nSuite 14\nAustin, TX 78704',
+        phone: '(512) 555-0188',
+        email: 'office@millshomes.example',
+        logo: { href: '/logo/one.png?v=1', width: 600, height: 300 },
+      }),
+      isCompany: true,
+    };
+    const says = [
+      'Mills Homes LLC2100 Barton Springs Road, Suite 14, Austin, TX 78704',
+      '(512) 555-0188office@millshomes.example',
+    ].join('');
+    loaders.home.mockResolvedValue({ ...home(), manager: homes });
+    const html = await seeHome();
+    expect(wordsOf(html).endsWith(says)).toBe(true);
+    expect(html).toContain('href="tel:5125550188"');
+    expect(html).toContain('href="mailto:office@millshomes.example"');
+    // The name stands beside it already.
+    expect(html).toContain('<img src="/logo/one.png?v=1" alt="" width="64" height="32"/>');
+    // Somebody who has moved out can still reach them.
+    loaders.former.mockResolvedValue({ ...home(), manager: undefined, pay: paid() });
+    loaders.manager.mockResolvedValue(homes);
+    expect(wordsOf(await seeHome(null)).endsWith(says)).toBe(true);
+    expect(loaders.manager).toHaveBeenLastCalledWith('org');
+
+    const managed = wordsOf(await seeLease({ ...lease(), manager: homes }));
+    expect(managed).toContain(
+      'Managed byMills Homes LLC2100 Barton Springs Road,Suite 14Austin, TX 78704' +
+        '(512) 555-0188office@millshomes.example',
+    );
   });
 
   it('has who lives there, a notice, a number to call and photos when there are any', async () => {

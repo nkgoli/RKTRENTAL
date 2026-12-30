@@ -16,6 +16,7 @@ import {
   type PDFPage,
   type RGB,
 } from 'pdf-lib';
+import { fitted, type Company } from '@/lib/company/core';
 import {
   loadFonts,
   otherScripts,
@@ -40,6 +41,11 @@ export type AmountRow = { label: string; when: string; amount: string; total?: b
 export type Shown = { label: string } & (
   { photo: { body: Uint8Array; width: number; height: number } } | { text: string }
 );
+
+/** What stands on top of a company's letters: its words as `printable` gives them, and its logo as a PNG. */
+export type Letterhead = Omit<Company, 'logo'> & {
+  logo: { body: Uint8Array; width: number; height: number } | null;
+};
 
 /** The colors of the lease on screen (styles/globals.css): words, labels and lines. */
 export const INK = rgb(22 / 255, 24 / 255, 29 / 255);
@@ -71,6 +77,9 @@ export const COLUMN_GAP = 28;
 
 /** A photo that stands upright takes no more than a quarter of the page. */
 const PHOTO_HEIGHT = 190;
+const LOGO = { width: 170, height: 44 };
+/** From the top of a line down to the foot of its letters. */
+const footOf = ({ leading }: Style) => leading * 0.72;
 
 export const columnWidth = (columns: number) =>
   (RIGHT - LEFT - COLUMN_GAP * (columns - 1)) / columns;
@@ -234,6 +243,48 @@ export class Paper {
   /** Text over the whole width. */
   text(text: string, style: Style = STYLES.body) {
     this.lines(this.wrap(text, RIGHT - LEFT, style), LEFT, style);
+  }
+
+  /** Text that ends at the right edge, no wider than `width`. */
+  ending(text: string, style: Style = STYLES.body, width = RIGHT - LEFT) {
+    for (const line of this.wrap(text, width, style).map((words) => words.trimEnd()))
+      this.lines([line], RIGHT - this.widthOf(line, style), style);
+  }
+
+  /** Text that ends at the right edge, across from what is on the left. That goes on where it was. */
+  across(text: string, style: Style = STYLES.body, y = this.y) {
+    const under = this.y;
+    this.y = y;
+    this.ending(text, style);
+    this.y = under;
+  }
+
+  /** The company's logo, or else its name. On the right is how to reach it, and a line goes below. */
+  async letterhead({ name, address, phone, email, logo }: Letterhead) {
+    const { heading, strong, small } = STYLES;
+    const top = this.y;
+    let width: number;
+    if (logo) {
+      const size = fitted(logo, LOGO);
+      // It begins as high as the letters beside it.
+      this.y -= size.height + 4;
+      const image = await this.pdf.embedPng(logo.body);
+      this.page.drawImage(image, { x: LEFT, y: this.y, ...size });
+      width = size.width;
+    } else {
+      const names = this.wrap(name, columnWidth(2), heading);
+      this.lines(names, LEFT, heading);
+      width = Math.max(...names.map((line) => this.widthOf(line, heading)));
+    }
+    const under = this.y;
+    // The first lines stand on one line, whatever their size.
+    this.y = logo ? top : top - footOf(heading) + footOf(small);
+    const room = RIGHT - LEFT - COLUMN_GAP - width;
+    if (logo) this.ending(name, strong, room);
+    for (const line of [...(address?.split('\n') ?? []), phone, email])
+      if (line) this.ending(line, small, room);
+    this.y = Math.min(under, this.y) - 14;
+    this.rule(this.y);
   }
 
   heading(text: string, follows: number, style: Style = STYLES.heading, above = 22) {

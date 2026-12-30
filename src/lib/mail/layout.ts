@@ -1,3 +1,12 @@
+import {
+  contactLines,
+  contactParts,
+  fitted,
+  isKnown,
+  needsName,
+  type Company,
+} from '@/lib/company/core';
+
 type Fact = { label: string; value: string };
 
 /** A part of an email under a heading of its own. */
@@ -29,6 +38,8 @@ export type MailContent = {
   mark?: keyof typeof MARKS;
   /** Who it comes from, as the reader knows them. */
   from: string;
+  /** What they say about themselves: `signedBy` adds it. */
+  company?: Company;
   /** Under all of it: how to stop emails that nobody pressed a button for. */
   footer?: string;
 };
@@ -60,9 +71,28 @@ export const hello = ({ name }: Pick<MailContent, 'name'>) =>
 
 export const mailSubject = (content: MailContent) => line(content.subject);
 
+/**
+ * What a company says about itself, on an email that comes from it. The app's own stay the app's, and so
+ * do those of a company that says nothing. `site` is where the app is: without it, only the app itself
+ * can show the logo.
+ */
+export function signedBy(
+  content: MailContent,
+  company: Company,
+  site = content.action?.url,
+): MailContent {
+  if (content.from !== company.name || !isKnown(company)) return content;
+  const { logo } = company;
+  const whole = (href: string) => (/^https?:/.test(site ?? '') ? new URL(href, site).href : href);
+  return {
+    ...content,
+    company: { ...company, logo: logo && { ...logo, href: whole(logo.href) } },
+  };
+}
+
 /** `keepLink: false` leaves a private link or code out, for the copy that is stored. */
 export function mailText(content: MailContent, { keepLink = true } = {}): string {
-  const { action, code, parts = [], facts = [], note, footer } = content;
+  const { action, code, parts = [], facts = [], note, company, footer } = content;
   const row = ({ label, value }: Fact) => `${line(label)}: ${line(value)}`;
   return [
     hello(content),
@@ -80,16 +110,34 @@ export function mailText(content: MailContent, { keepLink = true } = {}): string
     action &&
       `${line(action.label)}:\n${action.private && !keepLink ? '(private link)' : action.url}`,
     note && line(note),
-    line(content.from),
+    [content.from, ...(company ? contactLines(company) : [])].map(line).join('\n'),
     footer && line(footer),
   ]
     .filter(Boolean)
     .join('\n\n');
 }
 
+/** The company's logo or name. Where pictures aren't shown, it is the name in any case. */
+function letterhead({ name, logo }: Company): string {
+  if (!logo) return escaped(name);
+  const { width, height } = fitted(logo, { width: 200, height: 40 });
+  const picture = (alt: string, style: string) =>
+    `<img src="${escaped(logo.href)}" width="${width}" height="${height}" alt="${escaped(alt)}" style="${style}border:0;">`;
+  return needsName(logo)
+    ? `${picture('', 'display:inline-block;vertical-align:middle;margin:0 12px 0 0;')}<span style="display:inline-block;vertical-align:middle;">${escaped(name)}</span>`
+    : picture(name, 'display:block;');
+}
+
 export function mailHtml(content: MailContent): string {
-  const { action, code, parts = [], facts = [], mark, note, footer } = content;
+  const { action, code, parts = [], facts = [], mark, note, company, footer } = content;
   const [paper, ink] = mark ? MARKS[mark] : ['#ffffff', INK];
+  const head = company ? letterhead(company) : 'RocketRental';
+  const whole = (part: string) => `<span style="display:inline-block;">${escaped(part)}</span>`;
+  const foot = [
+    escaped(content.from),
+    ...(company ? contactParts(company).map((parts) => parts.map(whole).join(' ')) : []),
+    ...(footer ? [escaped(footer)] : []),
+  ].join('<br>');
   const paragraph = (value: string, style = '') =>
     `<p style="margin:0 0 16px;font:400 16px/24px ${FONT};color:${INK};${style}">${value}</p>`;
   const table = (rows: Fact[]) => {
@@ -131,7 +179,7 @@ export function mailHtml(content: MailContent): string {
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f3f4f6;">
 <tr><td align="center" style="padding:28px 12px;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:540px;text-align:left;">
-<tr><td style="padding:20px 24px;background:#ffffff;border-radius:14px 14px 0 0;font:700 17px/24px ${FONT};letter-spacing:-0.01em;color:${INK};">RocketRental</td></tr>
+<tr><td style="padding:20px 24px;background:#ffffff;border-radius:14px 14px 0 0;font:700 17px/24px ${FONT};letter-spacing:-0.01em;color:${INK};">${head}</td></tr>
 <tr><td style="padding:${mark ? '24px' : '4px 24px 0'};background:${paper};">
 <h1 style="margin:0;font:700 28px/34px ${FONT};letter-spacing:-0.02em;color:${ink};">${escaped(content.heading)}</h1>
 </td></tr>
@@ -153,7 +201,7 @@ ${
 }
 ${note ? paragraph(escaped(note), `margin:20px 0 0;font-size:14px;color:${MUTED};`) : ''}
 </td></tr>
-<tr><td style="padding:18px 24px 0;font:400 13px/20px ${FONT};color:${MUTED};">${[content.from, footer ?? ''].filter(Boolean).map(escaped).join('<br>')}</td></tr>
+<tr><td style="padding:18px 24px 0;font:400 13px/20px ${FONT};color:${MUTED};">${foot}</td></tr>
 </table>
 </td></tr>
 </table>

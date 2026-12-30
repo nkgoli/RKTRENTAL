@@ -1,8 +1,10 @@
 import type { ExpenseCategory, Prisma } from '@prisma/client';
+import { fillCompany } from '../scripts/demo-seed/company';
 import { fillCondition } from '../scripts/demo-seed/condition';
 import { picturePng, type SceneName } from '../scripts/demo-seed/image';
 import type { Hue } from '../scripts/demo-seed/looks';
 import { fillMessages, type SampleMessage } from '../scripts/demo-seed/messages';
+import { company } from '../scripts/demo-seed/plan';
 import { fillRules, planRules } from '../scripts/demo-seed/rules';
 import { receiptPdf } from '../scripts/demo-seed/receipt';
 import { hashPassword } from '../src/lib/auth/password';
@@ -20,7 +22,6 @@ import { sampleDays, type SampleDays } from './sample-days';
 
 const prisma = connect();
 const organizationId = 'seed-rocket-rental';
-const company = 'RocketRental Demo';
 const seedDemoPasswords =
   process.env.NODE_ENV !== 'production' || process.env.SEED_DEMO_PASSWORDS === '1';
 const demoPasswords = {
@@ -503,6 +504,7 @@ async function main() {
       timeout: 120_000,
     });
     const jordan = { organizationId, id: 'seed-jordan-mills', name: 'Jordan Mills' };
+    await fillCompany(jordan, { client: prisma, storage });
     // Alex and the landlord went through the home a day after the lease began.
     await fillCondition(
       {

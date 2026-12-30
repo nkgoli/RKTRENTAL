@@ -53,6 +53,9 @@
 .heading {
   margin: 40px 0 28px;
 }
+.heading img {
+  margin-bottom: 20px;
+}
 .heading h1,
 .about h1 {
   margin: 0;

@@ -11,6 +11,7 @@ vi.mock('@/lib/applications/invitations', () => ({
 vi.mock('@/components/applications/ApplicantForm', () => ({ ApplicantForm: () => <form /> }));
 
 import ApplyPage from '@/app/apply/[token]/page';
+import { company } from '../support/company';
 
 afterEach(() => {
   cleanup();
@@ -20,7 +21,7 @@ afterEach(() => {
 it('is open until the day it is then for whoever applies', async () => {
   found.mockResolvedValue({
     ...{ applicantName: 'Ben Ode', applicantEmail: 'ben@example.test', createdBy: 'jordan' },
-    ...{ draftName: null, draft: null, submittedAt: null },
+    ...{ draftName: null, draft: null, submittedAt: null, organization: company() },
     unit: {
       ...{ number: '3A', isImplicit: false },
       property: { name: 'Maple Court', street: '214 Maple Ave', city: 'Austin' },

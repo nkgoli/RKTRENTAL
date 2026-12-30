@@ -92,7 +92,7 @@ export async function sendAutopayMails(
   const [organization, manager, rateIn, ledgers] = await Promise.all([
     client.organization.findUniqueOrThrow({
       where: { id: organizationId },
-      select: { name: true },
+      select: { name: true, email: true },
     }),
     client.user.findFirst({
       where: { organizationId, role: 'MANAGER' },
@@ -128,7 +128,7 @@ export async function sendAutopayMails(
       kind: 'AUTOPAY',
       eventKey,
       recipient,
-      replyTo: manager?.email,
+      replyTo: organization.email ?? manager?.email,
       content,
     });
     const news = (date: Date) => date >= daysAfter(now, -NEWS_DAYS);

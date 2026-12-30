@@ -341,6 +341,18 @@ const scenes = {
 export type SceneName = keyof typeof scenes;
 export const SCENES = Object.keys(scenes) as SceneName[];
 
+/** A sign for the sample company: a white house on a green tile. */
+export function signPng(): Uint8Array {
+  const sheet = new Sheet();
+  sheet.rect(WHITE, 0, 0, 240, 150);
+  sheet.tile('#0f7a5f', 70, 25, 100, 100, 24);
+  sheet.line(WHITE, 9, [94, 74], [120, 51], [146, 74]);
+  sheet.rect(WHITE, 101, 73, 38, 30);
+  sheet.poly(WHITE, [101, 74], [120, 57], [139, 74]);
+  sheet.rect('#ffc64d', 114, 84, 12, 19);
+  return sheet.png();
+}
+
 /** An original drawing for the demo gallery, always the same for a scene and hue. The caption
  *  lives in the app, not the pixels. */
 export function picturePng(scene: SceneName, hue: Hue): Uint8Array {

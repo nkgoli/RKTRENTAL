@@ -25,6 +25,7 @@ import { planApplications } from './applications';
 import { assertDemoTarget } from './guard';
 import { demoDraft, type Held } from './leases';
 import { planListing } from './listings';
+import { fillCompany } from './company';
 import { fillCondition, planConditions } from './condition';
 import { fillDeposit, planDeposits } from './deposits';
 import { keptChannel } from './mail';
@@ -500,6 +501,7 @@ async function seedDatabase() {
   for (const condition of conditions) await fillCondition(condition, manager, { client: prisma, storage });
   const deposits = planDeposits(plan, now, hueOf);
   for (const deposit of deposits) await fillDeposit(deposit, manager, { client: prisma, storage });
+  await fillCompany(manager, { client: prisma, storage });
   await fillMessages(messages, manager, { client: prisma, storage });
   // The home of the login that everybody has.
   const rules = planRules({ propertyId: propertyId('harbor'), leaseId: portalLease!.id }, now);

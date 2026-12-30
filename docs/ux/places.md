@@ -419,22 +419,38 @@ They are drawn for a phone and stay one column on a larger screen.
   hands over what was entered by then. A form that keeps its answers in state needs it.
 - **A repair** has no columns for what it is, where, and whether somebody may come in. They head its
   description (`composeDescription` and `parseDescription` in `repairs/format.ts`).
-- **Who tenants call** is a manager with a number, else whoever has been there longest
-  (`src/lib/tenant-portal/contact.ts`). The box for messages has their name too, though whoever does
-  leasing can answer. Managers enter their number in the menu under their initials.
+- **Who tenants call** is the company, with the number of a manager where it has none. A company that
+  gives nothing but its name leaves it to a manager: one with a number, else whoever has been there
+  longest (`src/lib/tenant-portal/contact.ts`). The box for messages has that name too, though whoever
+  does leasing can answer.
 - `_components/parts.tsx` reads through the database and belongs to pages; `Facts.tsx`, `Fold.tsx` and
   `Photo.tsx` can be used in the browser too.
+
+## The company
+
+- `/company` is for managers. `POST /api/company` keeps what they enter (`saveCompany` in
+  `src/lib/company/store.ts`), and `loadCompany` is what everything else asks for.
+- **A logo** is kept once, as a PNG of 640 × 240 pixels at most without the empty space around it
+  (`readLogo`). `seenOnWhite` finds what of it can be seen on paper, in the browser and on the server.
+  `/logo/<id>.png` is public. Its `v` changes with the picture, and an email that is out has the new
+  one within a day.
+- One that isn't twice as wide as tall is a sign rather than a name, so the name stands beside it
+  (`needsName`).
+- **A letter** begins with `Paper.letterhead`, from `letterheadOf`. It goes out without the logo when
+  the file is lost. The PDF of a lease has no letterhead.
+- **The landlord of a new lease** has the address and phone of the company where that is its name
+  (`reached` in `src/lib/lease-create/start.ts`), whatever the lease before said.
 
 ## Checks
 
 `tests/today`, `tests/homes`, `tests/maintenance`, `tests/money`, `tests/leasing`,
 `tests/applications`, `tests/listings`, `tests/condition`, `tests/deposits`, `tests/rules`,
-`tests/messages`, `tests/team`, `tests/lease-editor`, `tests/lease-create`, `tests/lease-templates`,
+`tests/messages`, `tests/team`, `tests/company`, `tests/lease-editor`, `tests/lease-create`, `tests/lease-templates`,
 `tests/shell`, `tests/find`, `tests/look`, `tests/unit/reader-day.test.ts`,
-`tests/db/{today,homes,money,leasing,listings,listing-apply,listing-photos,condition,condition-by-hand,deposit-statements,deposit-news,choose-applicants,applications-by-hand,invitations-by-hand,renewal-offers,lease-template,find,recorded-repairs,reported-repairs,repairs-by-hand,vendors,house-rules,rule-mails,messages,message-mails,repair-mails,team,helper-lists,readers-day}.test.ts`, `tests/db/readers-pages.test.tsx` (every page
+`tests/db/{today,homes,money,leasing,listings,listing-apply,listing-photos,condition,condition-by-hand,deposit-statements,deposit-news,choose-applicants,applications-by-hand,invitations-by-hand,renewal-offers,lease-template,find,recorded-repairs,reported-repairs,repairs-by-hand,vendors,house-rules,rule-mails,messages,message-mails,repair-mails,team,helper-lists,readers-day,company}.test.ts`, `tests/db/readers-pages.test.tsx` (every page
 that writes a day, on an evening in Chicago and in UTC),
 and the browser tests
-`tests/{today,homes,maintenance,money,leasing,applications,listings,condition,deposits,rules,messages,team,lease-create,lease-templates}/*.spec.ts`,
+`tests/{today,homes,maintenance,money,leasing,applications,listings,condition,deposits,rules,messages,team,company,lease-create,lease-templates}/*.spec.ts`,
 which run at 1440 px and at 390 px. The tenant's pages have
 `tests/{tenant-portal,tenant-pay,tenant-repairs}`, and `tests/layout/lines.spec.ts` measures at
 three widths that everything on them stands on the same two lines.

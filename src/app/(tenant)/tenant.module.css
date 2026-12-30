@@ -143,16 +143,49 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-:is(.rows, .facts) a:not([class]),
+:is(.rows, .facts, .reach) a:not([class]),
 .name {
   color: var(--design-text);
   text-decoration: underline;
   text-decoration-color: #c5c8cf;
   text-underline-offset: 4px;
 }
-:is(.rows, .facts) a:not([class]):hover,
+:is(.rows, .facts, .reach) a:not([class]):hover,
 .name:hover {
   text-decoration-color: var(--design-primary);
+}
+
+/* The company's name with its logo, and how to reach it. */
+.sign {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.sign h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sign img {
+  flex: none;
+}
+.address,
+.reach {
+  margin: 0;
+  padding-top: 10px;
+}
+.address {
+  color: var(--design-muted);
+  overflow-wrap: anywhere;
+}
+.reach {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+}
+.reach a {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 /* ---------- Something to choose ---------- */

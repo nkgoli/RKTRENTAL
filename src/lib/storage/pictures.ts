@@ -1,7 +1,7 @@
 import sharp from 'sharp';
 
 /** Larger than any phone's: nothing that small in bytes should fill the memory. */
-const MOST_PIXELS = 100_000_000;
+export const MOST_PIXELS = 100_000_000;
 
 export type WebPicture = { body: Uint8Array; width: number; height: number };
 

@@ -20,6 +20,7 @@ type Rows = Map<string, Row[]>;
 const TABLE: Record<string, Whose | ((row: Row, rows: Rows) => Whose)> = {
   // The homes, who lives there, and what their rooms were like.
   Organization: ALL,
+  CompanyLogo: ALL,
   Property: ALL,
   Unit: ALL,
   Tenant: ALL,

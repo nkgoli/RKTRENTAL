@@ -28,7 +28,10 @@ import { pressButton } from '../press';
 
 const jordan = {
   ...{ name: 'Jordan Mills', email: 'jordan@old.example', initials: 'JM' },
-  details: { name: 'Jordan Mills', company: 'Mills Homes', phone: '(512) 555-0100' },
+  details: {
+    ...{ name: 'Jordan Mills', phone: '(512) 555-0100' },
+    ...{ company: 'Mills Homes', isCalled: true },
+  },
 };
 const show = (over: object = {}) =>
   render(<ManagerShell user={{ ...jordan, ...over }}>content</ManagerShell>);

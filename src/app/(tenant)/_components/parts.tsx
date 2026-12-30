@@ -1,12 +1,16 @@
 import { Fragment, useId, type ReactNode } from 'react';
+import { Parts } from '@/components/company/Letterhead';
+import { Logo } from '@/components/company/Logo';
 import type { leaseAgreements } from '@/components/lease-signing/LeaseAgreementList';
 import look from '@/components/look/look.module.css';
 import { TENANT } from '@/components/shell/nav';
 import { cx } from '@/components/ui/cx';
+import { addressParts } from '@/lib/company/core';
 import { AT_NAME, conditionPath, progressText, type ConditionLine } from '@/lib/condition/core';
 import { depositPath } from '@/lib/deposits/core';
 import type { TenantDeposit } from '@/lib/deposits/load';
 import { homeName } from '@/lib/homes/plan';
+import { callTo } from '@/lib/phone';
 import { dateIn } from '@/lib/reader-day';
 import {
   autopayText,
@@ -16,6 +20,7 @@ import {
   type Receipt,
   type TenantPayView,
 } from '@/lib/tenant-pay';
+import type { Contact } from '@/lib/tenant-portal';
 import styles from '../tenant.module.css';
 
 /** A part of a page, with what goes beside its heading. */
@@ -38,6 +43,30 @@ export function Section({
         {side}
       </div>
       {children}
+    </section>
+  );
+}
+
+/** The company they rent from, and how to reach it. */
+export function Company({ contact: { name, address, phone, email, logo } }: { contact: Contact }) {
+  const heading = useId();
+  return (
+    <section className={look.sec} aria-labelledby={heading}>
+      <div className={styles.sign}>
+        <h2 id={heading}>{name}</h2>
+        {logo && <Logo logo={logo} width={140} height={32} />}
+      </div>
+      {address && (
+        <p className={styles.address}>
+          <Parts parts={addressParts(address)} />
+        </p>
+      )}
+      {(phone || email) && (
+        <p className={styles.reach}>
+          {phone && <a href={callTo(phone)}>{phone}</a>}
+          {email && <a href={`mailto:${email}`}>{email}</a>}
+        </p>
+      )}
     </section>
   );
 }

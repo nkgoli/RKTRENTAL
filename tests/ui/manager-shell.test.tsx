@@ -5,7 +5,7 @@ import { ManagerShell } from '@/components/shell/ManagerShell';
 import { MANAGER_PAGES } from '@/components/shell/nav';
 import { PageHeader } from '@/components/shell/PageHeader';
 import type { Area } from '@/lib/auth/areas';
-import type { DetailErrors, OwnDetails } from '@/lib/auth/own-details';
+import type { DetailErrors, OwnDetails, OwnProfile } from '@/lib/auth/own-details';
 
 let pathname = '/dashboard';
 const saveOwnDetails = vi.hoisted(() =>
@@ -186,14 +186,14 @@ describe('the account', () => {
   });
 
   it('says who the manager is, and changes it', async () => {
-    const shell = (details: OwnDetails) => (
+    const shell = (details: OwnProfile) => (
       <ManagerShell
         user={{ name: details.name, email: 'jordan@example.test', initials: 'JM', details }}
       >
         content
       </ManagerShell>
     );
-    const jordan = { name: 'Jordan Mills', company: '', phone: '' };
+    const jordan = { name: 'Jordan Mills', company: '', phone: '', isCalled: true };
     const { rerender } = render(shell(jordan));
     const menu = screen.getByRole('button', { name: 'Account menu · JM' });
     const entry = () => screen.getByRole('button', { name: /^Your details/ });
@@ -205,12 +205,10 @@ describe('the account', () => {
     const dialog = within(screen.getByRole('dialog', { name: 'Your details' }));
     const field = (name: RegExp) => dialog.getByRole<HTMLInputElement>('textbox', { name });
     const phone = field(/^Phone/);
-    expect([field(/^Name/).value, field(/^Company/).value, phone.value, phone.type]).toEqual([
-      'Jordan Mills',
-      '',
-      '',
-      'tel',
-    ]);
+    expect([field(/^Name/).value, phone.value, phone.type]).toEqual(['Jordan Mills', '', 'tel']);
+    expect(dialog.getByText('Shown to your tenants.')).toBeTruthy();
+    // What the company is called has a page of its own.
+    expect(dialog.queryByRole('textbox', { name: /^Company/ })).toBeNull();
 
     // It says "Saving…" for a moment longer than the answer takes.
     const save = async () => fireEvent.click(await dialog.findByRole('button', { name: 'Save' }));
@@ -226,25 +224,34 @@ describe('the account', () => {
 
     saveOwnDetails.mockResolvedValueOnce(null);
     fireEvent.change(phone, { target: { value: '(512) 555-0123' } });
-    fireEvent.change(field(/^Company/), { target: { value: 'Mills Homes' } });
     await save();
     expect(await screen.findByText('Details saved.')).toBeTruthy();
     expect(screen.queryByRole('dialog', { name: 'Your details' })).toBeNull();
     // Together with the dialog's end: a moment later could be too early on a slow computer.
     expect(document.activeElement).toBe(menu);
-    const saved = { name: 'Jordan Mills', company: 'Mills Homes', phone: '(512) 555-0123' };
-    expect(saveOwnDetails.mock.calls).toEqual([
-      [{ ...jordan, phone: '12' }],
-      [{ ...jordan, phone: '12' }],
-      [saved],
-    ]);
+    const wrong = { name: 'Jordan Mills', phone: '12' };
+    const saved = { name: 'Jordan Mills', phone: '(512) 555-0123' };
+    expect(saveOwnDetails.mock.calls).toEqual([[wrong], [wrong], [saved]]);
 
     // Not while it still says "Saving…": React would put off what is drawn now.
     await dialog.findByText('Save');
-    rerender(shell(saved));
+    rerender(shell({ ...jordan, ...saved, company: 'Mills Homes' }));
     fireEvent.click(menu);
     expect(screen.getByText('Mills Homes')).toBeTruthy();
     expect(entry().textContent).toBe('Your details ');
+  });
+
+  it('asks nobody for a number that tenants are never given', () => {
+    const user = { name: 'Jordan Mills', email: 'jordan@example.test', initials: 'JM' };
+    const details = { name: 'Jordan Mills', company: 'Mills Homes', phone: '', isCalled: false };
+    render(<ManagerShell user={{ ...user, details }}>content</ManagerShell>);
+    fireEvent.click(screen.getByRole('button', { name: 'Account menu · JM' }));
+    const entry = screen.getByRole('button', { name: /^Your details/ });
+    expect(entry.textContent).toBe('Your details ');
+    fireEvent.click(entry);
+    const dialog = within(screen.getByRole('dialog', { name: 'Your details' }));
+    expect(dialog.getByRole('textbox', { name: /^Phone/ })).toBeTruthy();
+    expect(dialog.queryByText('Shown to your tenants.')).toBeNull();
   });
 });
 

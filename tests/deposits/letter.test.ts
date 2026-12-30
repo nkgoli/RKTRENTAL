@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { letterPdf, type Letter } from '@/lib/deposits/letter';
 import type { Statement } from '@/lib/deposits/core';
 import { LEFT, RIGHT } from '@/lib/pdf/paper';
+import { company } from '../support/company';
 import { FOOTER, printedLines, printedText, type Line } from '../support/pdf';
 
 const statement = (over: Partial<Statement> = {}): Statement => ({
@@ -103,6 +104,38 @@ describe('the letter', () => {
     expect(text).not.toContain('Unpaid');
     // One line needs no sum.
     expect(text).not.toContain('Total');
+  });
+});
+
+describe('the letter of a company with details of its own', () => {
+  const letterhead = {
+    ...company('Harbor Homes', { address: '9 Cedar Row,\nMiami, FL 33102', phone: '305 555 0188' }),
+    logo: null,
+  };
+  const COMPANY = 'Harbor Homes 9 Cedar Row, Miami, FL 33102 305 555 0188';
+  const TENANTS = 'Alex Rivera Sam Reed 14 Elm St Tampa, FL 33601 Deposit statement';
+
+  it('has the letterhead in place of who writes', async () => {
+    const { text, lines, at } = await letter({ letterhead });
+    expect(text.startsWith(`${COMPANY} January 4, 2027 ${TENANTS}`)).toBe(true);
+    // The date stands across from whom it goes to.
+    expect(at('January 4, 2027').y).toBe(at('Alex Rivera').y);
+    expect(at('January 4, 2027').y).toBeLessThan(at('305 555 0188').y);
+    // They sign it with their name as before.
+    expect(lines.filter(({ text }) => text === 'Harbor Homes')).toHaveLength(2);
+  });
+
+  it('still says who writes where that is somebody else, or somewhere else', async () => {
+    const from = async (over: Partial<Statement>) =>
+      (await letter({ letterhead, statement: statement(over) })).text;
+    expect(await from({ landlord: 'Cedar Holdings LLC' })).toContain(
+      `${COMPANY} Cedar Holdings LLC January 4, 2027 9 Cedar Row Miami, FL 33102 ${TENANTS}`,
+    );
+    expect(await from({ replyTo: 'PO Box 9\nMiami, FL 33102' })).toContain(
+      `${COMPANY} Harbor Homes January 4, 2027 PO Box 9 Miami, FL 33102 ${TENANTS}`,
+    );
+    // Nothing was said about where to answer: the letterhead says it.
+    expect(await from({ replyTo: null })).toContain(`${COMPANY} January 4, 2027 ${TENANTS}`);
   });
 });
 

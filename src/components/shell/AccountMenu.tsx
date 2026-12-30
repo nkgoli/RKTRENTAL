@@ -3,9 +3,8 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useFormStatus } from 'react-dom';
 import { signOutAction } from '@/app/(auth)/sign-out/actions';
-import type { OwnDetails } from '@/lib/auth/own-details';
+import type { OwnProfile } from '@/lib/auth/own-details';
 import styles from './account-menu.module.css';
-import { useMember } from './member';
 import { useAsked } from './section';
 import { YourDetails } from './YourDetails';
 
@@ -37,7 +36,7 @@ export function AccountMenu({
   /** The account's own pages. */
   links?: { label: string; href: string }[];
   /** What somebody on the team says about themselves. Nobody else can change it here. */
-  details?: OwnDetails;
+  details?: OwnProfile;
   /** What they sign in with. */
   email?: string;
   /** They have other accounts to go to. */
@@ -45,7 +44,6 @@ export function AccountMenu({
   /** Settings of their own, above signing out. */
   children?: ReactNode;
 }) {
-  const { role } = useMember();
   const [open, setOpen] = useState(false);
   const [telling, setTelling] = useState(false);
   useAsked(
@@ -114,7 +112,7 @@ export function AccountMenu({
                 setTelling(true);
               }}
             >
-              Your details {role === 'MANAGER' && !details.phone && <small>Add your phone</small>}
+              Your details {details.isCalled && !details.phone && <small>Add your phone</small>}
             </button>
           )}
           {several && (

@@ -11,7 +11,7 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/app/(auth)/sign-out/actions', () => ({ signOutAction: vi.fn() }));
 vi.mock('@/components/shell/email-notices', () => ({ setEmailNoticesAction: vi.fn() }));
 
-const manager = { name: 'Jordan Mills', email: 'jordan@example.test', phone: '(512) 555-0100' };
+const manager = { name: 'Jordan Mills', phone: '(512) 555-0100' };
 const show = (over: Partial<Parameters<typeof TenantShell>[0]> = {}) =>
   render(
     <TenantShell
@@ -84,7 +84,7 @@ describe('the bar above a tenant’s pages', () => {
   });
 
   it('leaves out a call that nobody could take, and is still a page without a lease', () => {
-    show({ manager: { ...manager, phone: null, email: null } });
+    show({ manager: { ...manager, phone: null } });
     expect(links()).toEqual([['Messages', '/messages']]);
     cleanup();
     show({ manager: undefined, home: undefined, emailNotices: undefined });

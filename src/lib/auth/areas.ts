@@ -77,6 +77,7 @@ const PAGES: Record<string, Opens> = {
   '/taxes': ['MONEY'],
   '/notifications': ['MONEY'],
   '/notifications/automatic': 'managers',
+  '/company': 'managers',
   '/integrations': 'managers',
   '/owners': 'managers',
   '/team': 'managers',

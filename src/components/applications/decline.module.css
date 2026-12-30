@@ -98,6 +98,11 @@
 .letter > p:last-child {
   margin: 20px 0 0;
 }
+.letter small {
+  display: block;
+  color: var(--design-muted);
+  font-size: 13px;
+}
 .letter ul {
   margin: 0;
   padding-left: 18px;

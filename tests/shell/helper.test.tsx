@@ -136,7 +136,7 @@ describe('the frame around a helper’s pages', () => {
 
   it('has their own things in the account, and none of the company’s settings', () => {
     const links = (...areas: Area[]) => {
-      const details = { name: 'Casey Lane', company: 'Mills Homes', phone: '' };
+      const details = { name: 'Casey Lane', company: 'Mills Homes', phone: '', isCalled: false };
       const user = { ...helper(...areas), name: 'Casey Lane', email: 'casey@example.test' };
       render(
         <ManagerShell user={{ ...user, initials: 'CL', details, emailNotices: true }}>
@@ -158,7 +158,7 @@ describe('the frame around a helper’s pages', () => {
 
   it('lets them change their name and phone, and not the company’s name', () => {
     const user = { name: 'Casey Lane', email: 'casey@example.test', initials: 'CL' };
-    const details = { name: 'Casey Lane', company: 'Mills Homes', phone: '' };
+    const details = { name: 'Casey Lane', company: 'Mills Homes', phone: '', isCalled: false };
     render(<ManagerShell user={{ ...user, ...helper('REPAIRS'), details }}>content</ManagerShell>);
     fireEvent.click(screen.getByRole('button', { name: 'Account menu · CL' }));
     fireEvent.click(screen.getByRole('button', { name: /^Your details/ }));

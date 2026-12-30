@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Entry } from '@/lib/condition/core';
 import { conditionPdf } from '@/lib/condition/pdf';
 import type { WebPicture } from '@/lib/storage/pictures';
+import { company } from '../support/company';
 import { drawings, printedLines, printedText } from '../support/pdf';
 
 vi.mock('@/lib/db/client', () => ({ db: {} }));
@@ -125,6 +126,15 @@ describe('a condition report as a PDF', () => {
     expect(nothing.x).toBe(then.x);
     expect(nothing.y).toBeCloseTo(all('Key is missing')[0].y, -1);
     expect(images(pdf)).toBe(1);
+  });
+
+  it('begins with the company that wrote it down', async () => {
+    const letterhead = { ...company('Harbor Homes', { phone: '(512) 555-0188' }), logo: null };
+    const words = async (...given: [typeof letterhead?]) =>
+      printedText(await PDFDocument.load(await conditionPdf(content(), new Map(), NOW, ...given)));
+    const plain = await words();
+    expect(plain.startsWith('Move-in condition')).toBe(true);
+    expect(await words(letterhead)).toBe(`Harbor Homes (512) 555-0188 ${plain}`);
   });
 
   it('names who confirmed it, and leaves a line for whoever has not', async () => {

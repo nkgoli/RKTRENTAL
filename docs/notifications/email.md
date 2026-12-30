@@ -45,6 +45,10 @@ What the app emails, how to turn it on, and what to do when an email doesn't arr
 - An email about a house rule waits a minute, so it can still be undone. Nobody hears twice what they know, and whoever signed a lease in the app after the rule was there has read it. Tenants who turned **Email notices** off aren't emailed either: the page names them, and **Print** is there for them.
 - The reminder about a deposit goes out once, by itself, within the hours below. If it can't get out, it is tried again every hour until the last day. When somebody changes that day, it goes out once for the new one.
 
+## What an email looks like
+
+At the top is the company's logo, or its name, and at the end its name, address, phone and email, as they are under **Company**. While it gives nothing but a name, that is at the end and the app's is at the top. The logo is loaded from the app: where the address in `ROCKETRENTAL_APP_URL` can't be reached, or pictures are turned off, the name stands in its place.
+
 ## Emails that go out by themselves
 
 | Email         | To                        | When                                             |

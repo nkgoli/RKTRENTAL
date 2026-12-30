@@ -5,6 +5,7 @@ import { sendMail, type OutgoingMail } from '@/lib/mail/send';
 import { mailProblem, mailStatus } from '@/lib/mail/status';
 import { sendTestEmail } from '@/lib/mail/test-email';
 import type { TransportMessage, TransportResult } from '@/lib/notifications/reminder-transport';
+import { company } from '../support/company';
 
 const mail: OutgoingMail = {
   organizationId: 'org',
@@ -35,6 +36,7 @@ function outbox() {
       update: vi.fn(async ({ data }) => (row = { ...row, ...data })),
       findUniqueOrThrow: vi.fn(async () => ({ id: 'earlier' })),
     },
+    organization: { findUniqueOrThrow: vi.fn(async () => company()) },
   };
   return { client: client as unknown as PrismaClient, calls: client.emailDelivery, row: () => row };
 }
@@ -184,9 +186,6 @@ it('sends a manager an email of their own to try it out, at most once a minute',
   const { client, calls, row } = outbox();
   const earlier: { status: string; sentAt: Date }[] = [];
   Object.assign(calls, { findMany: vi.fn(async () => earlier) });
-  Object.assign(client, {
-    organization: { findUniqueOrThrow: vi.fn(async () => ({ name: 'Harbor Homes' })) },
-  });
   const transport = server({ status: 'ACCEPTED' });
   const channel = { mode: 'live', origin: 'https://rentals.example', transport } as const;
   const jordan = {

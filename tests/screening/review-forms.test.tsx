@@ -13,6 +13,7 @@ vi.mock('@/app/(manager)/leasing/actions', () => ({
 
 import { DecisionForm } from '@/app/(manager)/applications/ReviewForms';
 import { ToastProvider } from '@/components/ui';
+import { company } from '../support/company';
 
 const after = '/applications?propertyId=maple&applicant=app-1';
 const show = (over: Partial<Parameters<typeof DecisionForm>[0]> = {}) => {
@@ -80,6 +81,7 @@ describe('the decision about an applicant', () => {
     };
     mocks.form.mockResolvedValue({
       people: [{ id: 'app-1', email: 'nina@example.com', letter, asks: false }],
+      sender: company(),
       noMail: '',
     });
     mocks.decline.mockResolvedValue({

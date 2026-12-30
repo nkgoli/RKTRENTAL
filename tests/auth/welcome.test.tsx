@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   landing: vi.fn(),
   session: vi.fn(),
   signIn: vi.fn(),
+  company: vi.fn(),
   redirect: vi.fn((href: string): never => {
     throw new Error(`redirect:${href}`);
   }),
@@ -23,10 +24,12 @@ vi.mock('@/lib/auth/server-session', () => ({
   getSession: mocks.session,
   startSession: mocks.signIn,
 }));
+vi.mock('@/lib/company/load', () => ({ loadCompany: mocks.company }));
 vi.mock('@/app/(auth)/sign-in/actions', () => ({ signInAction: vi.fn() }));
 import WelcomePage from '@/app/(auth)/welcome/[token]/page';
 import { chooseFirstPasswordAction } from '@/app/(auth)/welcome/[token]/actions';
 import { WrongPasswordError } from '@/lib/auth/first-password';
+import { company } from '../support/company';
 
 const alex = {
   id: 'alex',
@@ -51,6 +54,7 @@ beforeEach(() => {
   mocks.read.mockResolvedValue({ user: alex, used: false, known: false });
   mocks.landing.mockResolvedValue('/home');
   mocks.session.mockResolvedValue(null);
+  mocks.company.mockResolvedValue(company());
 });
 afterEach(cleanup);
 
@@ -65,6 +69,23 @@ describe('the page an invite opens', () => {
     expect(screen.getByRole('button', { name: 'Continue to the lease' })).toBeTruthy();
     expect(container.querySelector('input[name=lease]')).toHaveProperty('value', 'lease-1');
     expect(mocks.landing.mock.calls[0]![1]).toBe('lease-1');
+  });
+
+  it('is the company’s own once that has said how to reach it', async () => {
+    const mark = () => document.querySelector('[class*="brand"]');
+    await show();
+    expect(mark()?.textContent).toBe('RocketRental');
+    cleanup();
+    mocks.company.mockResolvedValue(company('Harbor Homes', { phone: '(512) 555-0188' }));
+    await show();
+    expect(mocks.company).toHaveBeenLastCalledWith('org');
+    expect(mark()?.textContent).toBe('Harbor Homes');
+    cleanup();
+    const logo = { href: '/logo/one.png?v=1', width: 600, height: 100 };
+    mocks.company.mockResolvedValue(company('Harbor Homes', { logo }));
+    await show();
+    expect(screen.getByRole('img', { name: 'Harbor Homes' }).getAttribute('src')).toBe(logo.href);
+    expect(mark()?.textContent).toBe('');
   });
 
   it('does not promise a lease that is not there', async () => {

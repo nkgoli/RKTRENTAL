@@ -232,7 +232,7 @@ keepsLandlordsApart([
   }),
   suite('own-details', () => import('@/app/(manager)/own-details'), helpers, {
     saveOwnDetailsAction: {
-      send: () => [{ name: 'Nora New', company: 'Plain Homes', phone: '(512) 555-0149' }],
+      send: () => [{ name: 'Nora New', phone: '(512) 555-0149' }],
     },
   }),
   suite('own-login', () => import('@/app/(manager)/own-login'), helpers, {

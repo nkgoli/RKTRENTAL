@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { ApplicantForm } from '@/components/applications/ApplicantForm';
 import styles from '@/components/applications/apply.module.css';
+import { Brand } from '@/components/company/Logo';
 import { LocalTime } from '@/components/lease-document/LocalTime';
 import look from '@/components/look/look.module.css';
 import { Door } from '@/components/look/Panel';
@@ -9,6 +10,8 @@ import { Icon } from '@/components/shell/Icons';
 import { cx } from '@/components/ui/cx';
 import { FROM_LISTING, type ApplicantFacts } from '@/lib/applications/invitation-policy';
 import { getApplicantInvitation, invitedHome } from '@/lib/applications/invitations';
+import type { Company } from '@/lib/company/core';
+import { companyOf } from '@/lib/company/load';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
@@ -27,6 +30,7 @@ export default async function ApplyPage({ params }: { params: Promise<{ token: s
       </Page>
     );
   const { property, number, isImplicit } = row.unit;
+  const company = companyOf(row.organization);
   // Whoever found it by its page knows no more than that says.
   const home =
     row.createdBy === FROM_LISTING ? (
@@ -42,13 +46,14 @@ export default async function ApplyPage({ params }: { params: Promise<{ token: s
     );
   if (row.submittedAt)
     return (
-      <Page title="Application received" home={home}>
+      <Page title="Application received" company={company} home={home}>
         <p>The property manager will be in touch.</p>
       </Page>
     );
   return (
     <Page
       title="Rental application"
+      company={company}
       home={home}
       form={
         <ApplicantForm
@@ -68,11 +73,13 @@ export default async function ApplyPage({ params }: { params: Promise<{ token: s
 
 function Page({
   title,
+  company,
   home,
   form,
   children,
 }: {
   title: string;
+  company?: Company;
   home?: ReactNode;
   form?: ReactNode;
   children: ReactNode;
@@ -80,8 +87,10 @@ function Page({
   return (
     <main className={styles.page}>
       <div className={styles.brand}>
-        <Icon name="brand" />
-        RocketRental
+        <Brand company={company}>
+          <Icon name="brand" />
+          RocketRental
+        </Brand>
       </div>
       <section className={styles.card}>
         {home}

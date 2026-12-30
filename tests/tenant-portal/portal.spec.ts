@@ -89,7 +89,7 @@ test('Alex Rivera sees how everything stands, and gets to all of it and back', a
   await signIn(page);
   await expect(page.getByRole('heading', { name: 'Maple Court 4B', level: 1 })).toBeVisible();
   for (const [name, address] of [
-    ['Call Jordan Mills', 'tel:5125550100'],
+    ['Call RocketRental Demo', 'tel:5125550120'],
     [/^Messages/, '/messages'],
   ] as const)
     await expect(page.getByRole('link', { name })).toHaveAttribute('href', address);
@@ -146,7 +146,7 @@ test('Alex opens the lease, previews and downloads a document, and is refused an
     `${shortDate(startDate)} – ${shortDate(endDate)}`,
     '$1,850',
     'Alex Rivera, Casey Rivera',
-    'Jordan Mills',
+    'RocketRental Demo',
   ]);
   const photo = part(page, 'Photos').getByRole('button', { name: 'View Living room' });
   await photo.click();
@@ -187,7 +187,13 @@ test('Alex opens the lease, previews and downloads a document, and is refused an
   expect(refused?.status()).toBe(403);
 });
 
-test('a manager says at which number tenants can call', async ({ browser, page }) => {
+test('a manager says at which number tenants can call when the company doesn’t', async ({
+  browser,
+  page,
+}) => {
+  const where = { id: 'seed-rocket-rental' };
+  const { address, phone, email } = await prisma.organization.findUniqueOrThrow({ where });
+  const logo = await prisma.companyLogo.findFirstOrThrow({ where: { organizationId: where.id } });
   const manager = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const office = await manager.newPage();
   await signIn(office, managerEmail, managerPassword);
@@ -204,6 +210,15 @@ test('a manager says at which number tenants can call', async ({ browser, page }
     return { dialog, menu };
   };
   try {
+    const company = page.getByRole('link', { name: 'Call RocketRental Demo' });
+    await expect(company).toHaveAttribute('href', 'tel:5125550120');
+    await prisma.organization.update({ where, data: { phone: null } });
+    await page.reload();
+    await expect(company).toHaveAttribute('href', 'tel:5125550100');
+    // It says nothing of itself but its name.
+    await prisma.organization.update({ where, data: { address: null, email: null } });
+    await prisma.companyLogo.delete({ where: { id: logo.id } });
+
     const { dialog, menu } = await change('(512) 555-0100', '12');
     await expect(dialog.getByRole('alert')).toHaveText('Enter a valid phone number.');
     await page.reload();
@@ -226,6 +241,8 @@ test('a manager says at which number tenants can call', async ({ browser, page }
     await expect(page.getByRole('link', { name: /^Messages/ })).toBeVisible();
     await expect(call).toHaveCount(0);
   } finally {
+    await prisma.organization.update({ where, data: { address, phone, email } });
+    await prisma.companyLogo.upsert({ where: { id: logo.id }, create: logo, update: {} });
     // Without `updatedAt`, which would sign them out everywhere.
     await prisma.$executeRaw`UPDATE "User" SET phone = '(512) 555-0100' WHERE id = 'seed-jordan-mills'`;
     await manager.close();

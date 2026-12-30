@@ -1,4 +1,6 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
+import { oneLine, type Company } from '@/lib/company/core';
+import { loadCompany } from '@/lib/company/load';
 import { db } from '@/lib/db/client';
 import { dateInput, parseLeaseDate } from '@/lib/leases/core';
 import type { Offer } from '@/lib/homes/types';
@@ -30,7 +32,7 @@ import { endOptionDates, optionsFor } from './validation';
 type Client = PrismaClient | Prisma.TransactionClient;
 type Money = { toString(): string };
 const withHome = {
-  property: { include: { owner: { select: { name: true, email: true } } } },
+  property: { include: { owner: { select: { name: true, email: true, role: true } } } },
 } satisfies Prisma.UnitInclude;
 type UnitWithHome = Prisma.UnitGetPayload<{ include: typeof withHome }>;
 
@@ -42,12 +44,26 @@ const features = (unit: UnitWithHome) => ({
   floodZone: unit.property.isFloodZone,
 });
 
+type Landlord = Partial<
+  Pick<WizardDraft, 'lessorName' | 'lessorAddress' | 'lessorPhone' | 'lessorEmail'>
+>;
+/** Where the company is the landlord, it is reached as it says today: it can have moved. */
+const reached = (landlord: Landlord, { name, address, phone }: Company): Landlord =>
+  landlord.lessorName !== name
+    ? landlord
+    : {
+        ...landlord,
+        ...(address && { lessorAddress: oneLine(address) }),
+        ...(phone && { lessorPhone: phone }),
+      };
+
 /** The landlord and the utilities usually stay the same from one lease to the next. */
 async function habits(
   client: Client,
   organizationId: string,
   unit: UnitWithHome,
 ): Promise<Partial<WizardDraft>> {
+  const company = await loadCompany(organizationId, client);
   // The last one written for this home, or else for this building. One that has moved here since can
   // still speak of the home it was signed for (`leases/home.ts`).
   const [last] = await client.$queryRaw<{ draft: Prisma.JsonObject }[]>`
@@ -63,10 +79,7 @@ async function habits(
     const before = coerceDraft(last.draft);
     if (before.lessorName && before.lessorAddress)
       return {
-        lessorName: before.lessorName,
-        lessorAddress: before.lessorAddress,
-        lessorPhone: before.lessorPhone,
-        lessorEmail: before.lessorEmail,
+        ...reached(landlordOf(before), company),
         tenantUtilities: before.tenantUtilities,
         landlordUtilities: before.landlordUtilities,
         appliances: before.appliances,
@@ -74,13 +87,16 @@ async function habits(
   }
   // The property's owner signs for the landlord, so the lease names them.
   const { owner } = unit.property;
-  if (owner) return { lessorName: owner.name, lessorEmail: owner.email };
-  const { name } = await client.organization.findUniqueOrThrow({
-    where: { id: organizationId },
-    select: { name: true },
-  });
-  return { lessorName: name };
+  if (owner) {
+    // Whoever runs the company is found where it is.
+    const name = owner.role === 'MANAGER' ? owner.name : company.name;
+    return reached({ lessorName: owner.name, lessorEmail: owner.email }, { ...company, name });
+  }
+  return reached({ lessorName: company.name, lessorEmail: company.email ?? '' }, company);
 }
+const landlordOf = ({ lessorName, lessorAddress, lessorPhone, lessorEmail }: WizardDraft) => ({
+  ...{ lessorName, lessorAddress, lessorPhone, lessorEmail },
+});
 
 /**
  * What a lease says about its home where that is another one than it was written for. The landlord only
@@ -332,7 +348,7 @@ export async function renewalDraft(
     prorateFirstMonth: draft.prorateFirstMonth && !(start && firstDaysPaid(source, start)),
     occupants: onlyOccupants(draft.occupants, records.tenantNames),
     ...(draft.lessorName && draft.lessorAddress
-      ? {}
+      ? reached(landlordOf(draft), await loadCompany(organizationId, client))
       : await habits(client, organizationId, source.unit)),
     ...records,
     balconyPatio: draft.balconyPatio || home.balconyPatio,

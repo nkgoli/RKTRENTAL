@@ -32,7 +32,7 @@ export function TenantShell({
   name?: string;
   /** What their home is called. */
   home?: string;
-  manager?: Contact;
+  manager?: Pick<Contact, 'name' | 'phone'>;
   /** How many conversations they haven't read. */
   unread?: number;
   /** Whether they get emails about rent, repairs and their lease. */

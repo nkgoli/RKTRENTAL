@@ -86,7 +86,7 @@ export async function sendRuleMails(
   const [organization, team, homes, rows] = await Promise.all([
     client.organization.findUniqueOrThrow({
       where: { id: organizationId },
-      select: { name: true },
+      select: { name: true, email: true },
     }),
     teamOf(organizationId, client),
     rentedHomes(client, organizationId, now),
@@ -103,7 +103,7 @@ export async function sendRuleMails(
     ...reader,
     theirs: everybody.filter(({ renter }) => addressOf(renter) === reader.email),
   }));
-  const replyTo = team.find(({ role }) => role === 'MANAGER')?.email;
+  const replyTo = organization.email ?? team.find(({ role }) => role === 'MANAGER')?.email;
 
   const mails: DueMail[] = rules.flatMap((rule) => {
     const { id, title, text, version, startsOn, property, files } = rule;

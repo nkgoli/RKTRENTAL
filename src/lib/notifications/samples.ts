@@ -1,5 +1,6 @@
+import type { Company } from '@/lib/company/core';
 import { addMonths, monthKey, monthStart } from '@/lib/ledger/core';
-import { mailHtml, type MailContent } from '@/lib/mail/layout';
+import { mailHtml, signedBy, type MailContent } from '@/lib/mail/layout';
 import { leaseEndMail, rentDueMail, rentLateMail, repairMail } from '@/lib/mail/messages';
 import type { NoticeKind } from './kinds';
 
@@ -7,7 +8,7 @@ const DAY = 86_400_000;
 
 /** One example of each email, to look at before it is turned on. Its people and homes are made up. */
 export function noticeSamples(
-  from: string,
+  company: Company,
   /** Late fees are added automatically, and the emails name them. */
   fees: boolean,
   now = new Date(),
@@ -16,7 +17,7 @@ export function noticeSamples(
     name: 'Alex Rivera',
     place: 'Maple Court · Unit 2A',
     origin: 'https://example.com',
-    from,
+    from: company.name,
   };
   const month = monthKey(now);
   const next = monthStart(addMonths(month, 1));
@@ -49,6 +50,9 @@ export function noticeSamples(
     }),
   };
   return Object.fromEntries(
-    Object.entries(contents).map(([kind, content]) => [kind, mailHtml(content)]),
+    Object.entries(contents).map(([kind, content]) => [
+      kind,
+      mailHtml(signedBy(content, company, '')),
+    ]),
   ) as Record<NoticeKind, string>;
 }

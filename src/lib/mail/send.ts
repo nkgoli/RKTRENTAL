@@ -1,4 +1,5 @@
 import { Prisma, type EmailDelivery, type PrismaClient } from '@prisma/client';
+import { loadCompany } from '@/lib/company/load';
 import { db } from '@/lib/db/client';
 import type { NoticeKind } from '@/lib/notifications/kinds';
 import { validEmail } from '@/lib/notifications/reminder-content';
@@ -7,7 +8,7 @@ import {
   reminderTransport,
   type ReminderTransport,
 } from '@/lib/notifications/reminder-transport';
-import { mailHtml, mailSubject, mailText, type MailContent } from './layout';
+import { mailHtml, mailSubject, mailText, signedBy, type MailContent } from './layout';
 
 export type MailKind =
   | 'PASSWORD_RESET'
@@ -64,11 +65,13 @@ export const neverLeft = ({ status }: Pick<EmailDelivery, 'status'>) =>
  * private link included, so it can be looked at. Throws when no mail server is set up.
  */
 export async function sendMail(
-  { content, replyTo, ...mail }: OutgoingMail,
+  { content: written, replyTo, ...mail }: OutgoingMail,
   { client = db, env = process.env, transport: given, again = false }: MailOptions = {},
 ): Promise<EmailDelivery> {
   const transport = given ?? (await reminderTransport(mail.organizationId, 'EMAIL', client, env));
   const live = transport.name !== 'mock';
+  const company = await loadCompany(mail.organizationId, client);
+  const content = signedBy(written, company, env.ROCKETRENTAL_APP_URL || written.action?.url);
   const subject = mailSubject(content);
   const html = mailHtml(content);
   const data = {

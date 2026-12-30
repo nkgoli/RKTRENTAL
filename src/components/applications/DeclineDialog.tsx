@@ -8,6 +8,7 @@ import {
 } from '@/app/(manager)/leasing/actions';
 import type { OfferMails } from '@/lib/leasing/offers';
 import { adWarnings } from '@/lib/listings/fair';
+import { signedBy } from '@/lib/mail/layout';
 import type { Declining } from '@/lib/screening/decline';
 import {
   declineMail,
@@ -83,7 +84,7 @@ const NOBODY: Company = { name: '', address: '', phone: '' };
 
 /** Why somebody doesn't get the home. Their letter writes itself beside it. */
 export function DeclineDialog({
-  form: { people, noMail },
+  form: { people, sender, noMail },
   done,
   close,
   reload,
@@ -276,7 +277,7 @@ export function DeclineDialog({
             )}
           </div>
         </div>
-        <Letter content={declineMail(written(shown))} className={styles.beside} />
+        <Letter content={signedBy(declineMail(written(shown)), sender)} className={styles.beside} />
       </form>
     </Dialog>
   );

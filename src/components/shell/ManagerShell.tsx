@@ -3,7 +3,7 @@
 import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { leads, mayOpen, type Member } from '@/lib/auth/areas';
-import type { OwnDetails } from '@/lib/auth/own-details';
+import type { OwnProfile } from '@/lib/auth/own-details';
 import { cx } from '../ui/cx';
 import { Dots } from '../ui/Dots';
 import { ToastProvider } from '../ui/Toast';
@@ -25,7 +25,7 @@ export type ManagerUser = Partial<Member> & {
   name: string;
   email: string;
   initials: string;
-  details?: OwnDetails;
+  details?: OwnProfile;
   /** Whether they get the emails that go out by themselves. */
   emailNotices?: boolean;
   several?: boolean;

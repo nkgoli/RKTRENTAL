@@ -239,6 +239,11 @@ model Organization {
   roiAnalyses         RoiAnalysisState[]
   id                  String               @id @default(cuid())
   name                String
+  /// Where the company is and how to reach it: on its letters and emails, and for its tenants.
+  address             String?
+  phone               String?
+  email               String?
+  logo                CompanyLogo?
   /// What applicants are measured by, the same for everybody: income in months of rent, and a credit score.
   minIncomeTimes      Decimal?             @db.Decimal(4, 2)
   minCreditScore      Int?
@@ -286,6 +291,18 @@ model Organization {
   conversations       Conversation[]
   messages            Message[]
   houseRules          HouseRule[]
+}
+
+/// What stands on a company's letters, emails and pages. Its id is part of an address that everybody can
+/// open. It stays when another picture takes its place, so that earlier emails show that one too.
+model CompanyLogo {
+  id             String       @id @default(cuid())
+  organizationId String       @unique
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  storageKey     String
+  width          Int
+  height         Int
+  updatedAt      DateTime     @updatedAt
 }
 
 model User {

@@ -1,4 +1,6 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
+import type { Company } from '@/lib/company/core';
+import { companyOf, companyParts } from '@/lib/company/load';
 import { db } from '@/lib/db/client';
 import { byNumber } from '@/lib/homes/plan';
 import { toCents } from '@/lib/ledger/core';
@@ -153,27 +155,36 @@ export function offered(row: ListingRow): Offered {
   };
 }
 
-export type Landlord = { name: string; slug: string };
+/** Whose homes they are. How else to reach them, only a listing says. */
+export type Landlord = Pick<Company, 'name' | 'logo'> & { slug: string };
 
-const landlordBy = (slug: string, client: Client) =>
-  client.organization.findUnique({
+async function landlordBy(
+  slug: string,
+  client: Client,
+): Promise<(Landlord & { id: string }) | null> {
+  const row = await client.organization.findUnique({
     where: { listingSlug: slug },
-    select: { id: true, name: true },
+    select: { id: true, ...companyParts },
   });
+  if (!row) return null;
+  const { name, logo } = companyOf(row);
+  return { id: row.id, name, logo, slug };
+}
 
 /** A landlord's homes that are free, by their addresses. Null: nobody goes by this one. */
 export async function openHomes(
   landlordSlug: string,
   client: Client = db,
 ): Promise<{ landlord: Landlord; homes: Offered[] } | null> {
-  const landlord = await landlordBy(landlordSlug, client);
-  if (!landlord) return null;
+  const found = await landlordBy(landlordSlug, client);
+  if (!found) return null;
+  const { id, ...landlord } = found;
   const rows = await client.listing.findMany({
-    where: { organizationId: landlord.id, openSince: { not: null } },
+    where: { organizationId: id, openSince: { not: null } },
     select: shown,
   });
   return {
-    landlord: { name: landlord.name, slug: landlordSlug },
+    landlord,
     homes: rows
       .filter(openSince)
       .map(offered)
@@ -194,16 +205,15 @@ export async function openHome(
   client: Client = db,
 ): Promise<OpenHome | { landlord: Landlord; home: null } | null> {
   const found = await landlordBy(landlordSlug, client);
-  const row =
-    found &&
-    (await client.listing.findUnique({
-      where: { organizationId_slug: { organizationId: found.id, slug: homeSlug } },
-      select: shown,
-    }));
+  if (!found) return null;
+  const { id: organizationId, ...landlord } = found;
+  const row = await client.listing.findUnique({
+    where: { organizationId_slug: { organizationId, slug: homeSlug } },
+    select: shown,
+  });
   if (!row) return null;
-  const landlord = { name: found.name, slug: landlordSlug };
   if (!openSince(row)) return { landlord, home: null };
-  const { id, organizationId, unitId, openedById } = row;
+  const { id, unitId, openedById } = row;
   return {
     landlord,
     home: offered(row),

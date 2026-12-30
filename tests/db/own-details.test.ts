@@ -32,7 +32,8 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
         const jordan = await add('Jordan', 'MANAGER', 2);
         const alex = await add('Alex', 'TENANT', 3);
         const contact = () => managerContact(organizationId, client);
-        const nobody = { name: 'Morgan', email: 'morgan@own-details.test', phone: null };
+        const plain = { address: null, logo: null, isCompany: false };
+        const nobody = { ...plain, name: 'Morgan', email: 'morgan@own-details.test', phone: null };
         expect(await contact()).toEqual(nobody);
 
         const versions = () =>
@@ -44,27 +45,32 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
         const before = await versions();
         const company = async () =>
           (await client.organization.findUniqueOrThrow({ where: { id: organizationId } })).name;
-        // The company bears Jordan's own name, so they have none.
-        const own = { name: 'Jordan', company: '', phone: '' };
-        expect(await ownDetails(jordan, client)).toEqual(own);
+        // The company bears Jordan's own name, so they have none. It goes on bearing it.
+        const own = { name: 'Jordan', phone: '' };
+        expect(await ownDetails(jordan, client)).toEqual({ ...own, company: '', isCalled: true });
+        await saveOwnDetails(morgan, { name: 'Morgan', phone: '' }, client);
+        expect(await company()).toBe('Jordan');
         await saveOwnDetails(jordan, { ...own, name: 'Jordan Mills' }, client);
         expect(await company()).toBe('Jordan Mills');
 
-        const given = { name: 'Jordan Mills', company: 'Mills Homes', phone: '(512) 555-0123' };
+        // One with a name of its own keeps it, whatever its manager is called.
+        const called = (name: string) =>
+          client.organization.update({ where: { id: organizationId }, data: { name } });
+        await called('Mills Homes');
+        const given = { name: 'Jordan C. Mills', phone: '(512) 555-0123' };
         await saveOwnDetails(jordan, given, client);
-        expect(await ownDetails(jordan, client)).toEqual(given);
-        expect(await ownDetails(morgan, client)).toEqual({
-          name: 'Morgan',
-          company: 'Mills Homes',
-          phone: '',
-        });
+        expect(await company()).toBe('Mills Homes');
+        const theirs = { company: 'Mills Homes', isCalled: true };
+        expect(await ownDetails(jordan, client)).toEqual({ ...given, ...theirs });
+        expect(await ownDetails(morgan, client)).toEqual({ name: 'Morgan', phone: '', ...theirs });
         expect(await contact()).toEqual({
-          name: 'Jordan Mills',
+          ...plain,
+          name: 'Jordan C. Mills',
           email: 'jordan@own-details.test',
           phone: '(512) 555-0123',
         });
         // Not a manager, and not in this company.
-        const forged = { name: 'Forged', company: 'Forged', phone: '(512) 555-0199' };
+        const forged = { name: 'Forged', phone: '(512) 555-0199' };
         await saveOwnDetails(alex, forged, client);
         await saveOwnDetails({ ...morgan, organizationId: 'other' }, forged, client);
         expect(await ownDetails(alex, client)).toBeNull();
@@ -74,6 +80,44 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
 
         await saveOwnDetails(jordan, own, client);
         expect(await contact()).toEqual(nobody);
+      }));
+
+    it('gives tenants the company once it says how to reach it, and a manager for the rest', () =>
+      rolledBack(client, async (client) => {
+        const { id: organizationId } = await client.organization.create({
+          data: {
+            name: 'Mills Homes',
+            address: '2100 Barton Springs Road\nAustin, TX 78704',
+            users: {
+              create: {
+                name: 'Jordan Mills',
+                role: 'MANAGER',
+                email: 'jordan@own-details.test',
+                phone: '(512) 555-0123',
+              },
+            },
+          },
+          include: { users: true },
+        });
+        const { id: subjectId } = await client.user.findFirstOrThrow({ where: { organizationId } });
+        const isCalled = async () =>
+          (await ownDetails({ subjectId, organizationId }, client))!.isCalled;
+        const known = {
+          name: 'Mills Homes',
+          address: '2100 Barton Springs Road\nAustin, TX 78704',
+          phone: '(512) 555-0123',
+          email: 'jordan@own-details.test',
+          logo: null,
+          isCompany: true,
+        };
+        expect(await managerContact(organizationId, client)).toEqual(known);
+        expect(await isCalled()).toBe(true);
+
+        const own = { phone: '(512) 555-0188', email: 'office@own-details.test' };
+        await client.organization.update({ where: { id: organizationId }, data: own });
+        expect(await managerContact(organizationId, client)).toEqual({ ...known, ...own });
+        // Nobody is given the manager's own number then.
+        expect(await isCalled()).toBe(false);
       }));
 
     it('is a helper’s own name and phone, never what the company is called', () =>
@@ -95,16 +139,11 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
         const version = async () =>
           (await client.user.findUniqueOrThrow({ where: { id: subjectId } })).updatedAt;
         const before = await version();
-        expect(await ownDetails(harper, client)).toEqual({
-          name: 'Harper',
-          company: 'Harper',
-          phone: '',
-        });
-        const asked = { name: 'Harper Lane', company: 'Lane Homes', phone: '(512) 555-0177' };
+        const theirs = { company: 'Harper', isCalled: false };
+        expect(await ownDetails(harper, client)).toEqual({ name: 'Harper', phone: '', ...theirs });
+        const asked = { name: 'Harper Lane', phone: '(512) 555-0177' };
         await saveOwnDetails(harper, asked, client);
-        expect(await ownDetails(harper, client)).toEqual({ ...asked, company: 'Harper' });
-        await saveOwnDetails(harper, { ...asked, company: '' }, client);
-        expect(await ownDetails(harper, client)).toEqual({ ...asked, company: 'Harper' });
+        expect(await ownDetails(harper, client)).toEqual({ ...asked, ...theirs });
         expect(await version()).toEqual(before);
         // Tenants write to a manager, and to nobody else on the team.
         const contact = await managerContact(organizationId, client);
@@ -114,11 +153,10 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')(
 );
 
 it('keeps no detail that is missing or too long', () => {
-  const good = { name: 'Jordan', company: '', phone: '' };
+  const good = { name: 'Jordan', phone: '' };
   expect(detailErrors(good)).toBeNull();
-  expect(detailErrors({ name: '', company: 'x'.repeat(121), phone: '12' })).toEqual({
+  expect(detailErrors({ name: '', phone: '12' })).toEqual({
     name: 'Enter your name.',
-    company: 'Use no more than 120 characters.',
     phone: 'Enter a valid phone number.',
   });
   expect(Object.keys(detailErrors({ ...good, name: 'x'.repeat(101) })!)).toEqual(['name']);

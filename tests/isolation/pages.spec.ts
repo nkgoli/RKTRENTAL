@@ -73,6 +73,7 @@ const pages: Record<string, Page | Page[] | Nobodys | Everybodys> = {
   },
   '/apply/[token]': { nobodys: 'Whoever has the link was invited.' },
   '/apply/[token]/email': { nobodys: 'It shows an email that a sandbox doesn’t send.' },
+  '/company': {},
   '/condition': { works: ['tenant'], send: (of) => ({ query: { lease: of.lease.signed } }) },
   '/dashboard': {},
   '/deposit': { works: ['neighbor'], send: (of) => ({ query: { lease: of.lease.settled } }) },
@@ -381,8 +382,9 @@ for (const [name, given] of Object.entries(pages)) {
         const told = secretsIn(await response.text(), secrets);
         return { status: response.status() < 500, told: told.sort() };
       };
-      // Their name stands on it as well.
-      const published = [secrets.word, ...shows.map((one) => theirs.listing[one])].sort();
+      // Their name and their logo stand on it as well.
+      const sign = [secrets.word, theirs.listing.logo];
+      const published = [...sign, ...shows.map((one) => theirs.listing[one])].sort();
       const { landlord, home } = theirs.listing;
       for (const with_ of [
         signedOut,
@@ -394,7 +396,7 @@ for (const [name, given] of Object.entries(pages)) {
         // There is no such home at the address of another landlord.
         expect(await look(with_, { ...ours.listing, home })).toEqual({ status: true, told: [] });
         const { told } = await look(with_, { ...ours.listing, landlord });
-        expect(told).toEqual(name.includes('[home]') ? [secrets.word] : published);
+        expect(told).toEqual(name.includes('[home]') ? sign.sort() : published);
       }
     });
     continue;

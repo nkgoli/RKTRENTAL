@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { mailHtml, mailSubject, mailText, type MailContent } from '@/lib/mail/layout';
+import { mailHtml, mailSubject, mailText, signedBy, type MailContent } from '@/lib/mail/layout';
+import { company } from '../support/company';
 
 const content = {
   subject: 'Your lease for Maple Court · Unit 2A is ready to sign',
@@ -171,5 +172,80 @@ describe('an email', () => {
     expect(html).toContain('href="https://rentals.example/?a=1&amp;b=&quot;&gt;&lt;script&gt;"');
     expect(mailSubject(mail)).not.toMatch(/[\r\n]/);
     expect(mailText(mail)).not.toMatch(/^Bcc:/m);
+  });
+});
+
+describe('an email of a company', () => {
+  const wide = { href: '/logo/one.png?v=1', width: 600, height: 100 };
+  const harbor = company('Harbor Homes', {
+    address: '9 Cedar Row\nAustin, TX 78702',
+    phone: '(512) 555-0188',
+    email: 'office@harbor.example',
+    logo: wide,
+  });
+  /** The first cell: whose email it is. */
+  const head = (html: string) => /letter-spacing:-0\.01em;[^>]*>([^]*?)<\/td>/.exec(html)![1];
+  const foot = (html: string) => /padding:18px 24px 0;[^>]*>([^]*?)<\/td>/.exec(html)![1];
+  const words = (html: string) => html.replaceAll('<br>', '\n').replace(/<[^>]*>/g, '');
+
+  it('has its logo on top, and says at the end how to reach it', () => {
+    const mail = signedBy({ ...content, footer: 'To stop these emails, turn them off.' }, harbor);
+    expect(mailText(mail)).toMatch(
+      /only for you\.\n\nHarbor Homes\n9 Cedar Row, Austin, TX 78702\n\(512\) 555-0188 · office@harbor\.example\n\nTo stop these emails, turn them off\.$/,
+    );
+    const html = mailHtml(mail);
+    // Where pictures aren't shown, the name is. A mail program knows no address without its site.
+    expect(head(html)).toBe(
+      '<img src="https://rentals.example/logo/one.png?v=1" width="200" height="33" alt="Harbor Homes" style="display:block;border:0;">',
+    );
+    expect(words(foot(html))).toBe(
+      [
+        'Harbor Homes',
+        '9 Cedar Row, Austin, TX 78702',
+        '(512) 555-0188 · office@harbor.example',
+        'To stop these emails, turn them off.',
+      ].join('\n'),
+    );
+    // Only between its parts does an address go on with another line.
+    expect(foot(html)).toContain('<span style="display:inline-block;">Austin, TX 78702</span>');
+  });
+
+  it('has the name beside a logo that is only a sign, or in its place', () => {
+    const of = (said: Partial<typeof harbor>) =>
+      head(mailHtml(signedBy(content, { ...harbor, ...said })));
+    const sign = of({ logo: { ...wide, width: 240, height: 240 } });
+    expect(sign).toMatch(/^<img [^>]*width="40" height="40" alt=""/);
+    expect(words(sign)).toBe('Harbor Homes');
+    expect(of({ logo: null })).toBe('Harbor Homes');
+  });
+
+  it('is the app’s own while the company says nothing, or somebody else writes', () => {
+    for (const mail of [
+      signedBy(content, company()),
+      signedBy({ ...content, from: 'RocketRental' }, harbor),
+      signedBy({ ...content, from: 'Cedar Holdings LLC' }, harbor),
+    ]) {
+      expect(mail.company).toBeUndefined();
+      expect(head(mailHtml(mail))).toBe('RocketRental');
+      expect(mailText(mail)).not.toContain('Cedar Row');
+    }
+  });
+
+  it('finds the logo where the app is', () => {
+    const source = (site?: string, action?: MailContent['action']) =>
+      / src="([^"]*)"/.exec(head(mailHtml(signedBy({ ...content, action }, harbor, site))))![1];
+    expect(source('https://homes.example/app')).toBe('https://homes.example/logo/one.png?v=1');
+    // Shown in the app itself, or without anything that says where that is.
+    expect(source()).toBe(wide.href);
+    expect(source('/pay', { label: 'Pay', url: '/pay' })).toBe(wide.href);
+  });
+
+  it('can’t be more than words, whatever they typed', () => {
+    const hostile = 'Harbor "Homes" <script>';
+    const said = { name: hostile, address: `${hostile}\nAustin`, email: 'a@b.example"><i>' };
+    const html = mailHtml(signedBy({ ...content, from: hostile }, { ...harbor, ...said }));
+    expect(html).not.toMatch(/<script|<i>/);
+    expect(head(html)).toContain('alt="Harbor &quot;Homes&quot; &lt;script&gt;"');
+    expect(foot(html)).toContain('a@b.example&quot;&gt;&lt;i&gt;');
   });
 });

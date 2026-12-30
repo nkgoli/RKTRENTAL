@@ -32,6 +32,12 @@ const drawings = {
       <path d="M5 20c.8-3.8 3.5-5.5 7-5.5s6.2 1.7 7 5.5" />
     </>
   ),
+  company: (
+    <>
+      <rect x="3" y="7.5" width="18" height="12.5" rx="2.5" />
+      <path d="M8.5 7.5V6a2.5 2.5 0 0 1 2.5-2.5h2A2.5 2.5 0 0 1 15.5 6v1.5M3 13h18" />
+    </>
+  ),
   tenants: (
     <>
       <circle cx="9" cy="8" r="3" />

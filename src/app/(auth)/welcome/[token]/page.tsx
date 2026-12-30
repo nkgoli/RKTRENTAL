@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/Button';
 import { landingPage, readInvite } from '@/lib/auth/accounts';
 import { sameEmail } from '@/lib/auth/email';
 import { getSession } from '@/lib/auth/server-session';
+import { loadCompany } from '@/lib/company/load';
 import { AuthCard } from '../../AuthCard';
 import styles from '../../auth.module.css';
 import { PasswordForm } from '../../PasswordForm';
@@ -36,23 +37,26 @@ export default async function WelcomePage({
       </AuthCard>
     );
   const { user, used, known } = invite;
-  const next = await landingPage(
-    { organizationId: user.organizationId, subjectId: user.id, role: user.role },
-    typeof query.lease === 'string' ? query.lease : '',
-  );
-  const session = await getSession();
+  const [next, company, session] = await Promise.all([
+    landingPage(
+      { organizationId: user.organizationId, subjectId: user.id, role: user.role },
+      typeof query.lease === 'string' ? query.lease : '',
+    ),
+    loadCompany(user.organizationId),
+    getSession(),
+  ]);
   if (used) {
     // The link in the email keeps leading to the lease; from now on by signing in.
     if (session?.subjectId === user.id) redirect(next);
     return (
-      <AuthCard title="Welcome back">
+      <AuthCard title="Welcome back" company={company}>
         <SignInForm next={next} email={user.email} />
       </AuthCard>
     );
   }
   const lease = /^\/sign\/leases\/([^/]+)$/.exec(next)?.[1];
   return (
-    <AuthCard title={`Welcome, ${user.tenant?.name ?? user.name}`}>
+    <AuthCard title={`Welcome, ${user.tenant?.name ?? user.name}`} company={company}>
       <PasswordForm
         open={chooseFirstPasswordAction}
         token={token}

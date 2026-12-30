@@ -4,11 +4,11 @@ import { afterAll, describe, expect, it, vi } from 'vitest';
 import { tenantLogin } from '@/lib/auth/accounts';
 import { connect } from '@/lib/db/connect';
 import { sendLeaseForSignature } from '@/lib/esign/service';
+import { addNote } from '@/lib/notes/store';
 import { setReminders } from '@/lib/notifications/preference';
 import { MockPaymentsProvider } from '@/lib/providers/mock';
 import { turnOffLogin } from '@/lib/tenants/login';
 import { deleteTenant, loadTenantRemoval } from '@/lib/tenants/removal';
-import { addTenantNote, changeTenantNote, deleteTenantNote } from '@/lib/tenants/service';
 import { agreed, at, autopayLandlord, due } from './autopay-landlord';
 import { createDraft, createHome } from './home';
 import { d, savedMethod } from './landlord';
@@ -17,7 +17,7 @@ import { rolledBack } from './rolled-back';
 import { signing } from './signing';
 import { whileOpen } from './while-open';
 
-/** What a landlord can put right about a tenant: their login, notes and reminders, or that they exist. */
+/** What a landlord can put right about a tenant: their login and reminders, or that they exist. */
 
 async function office(client: PrismaClient) {
   const landlord = await autopayLandlord(client);
@@ -38,8 +38,8 @@ async function office(client: PrismaClient) {
     ...landlord,
     ...{ client, provider, forgotten, login, removal },
     editor: { organizationId, name: 'Jordan Mills' },
-    note: (tenantId: string, body: string) =>
-      addTenantNote(organizationId, tenantId, 'Jordan Mills', body, client),
+    note: (tenantId: string, text: string) =>
+      addNote({ organizationId, name: 'Jordan Mills' }, { tenantId }, text, client),
     remove: (tenantId: string, named: string[], money = true) =>
       deleteTenant(organizationId, tenantId, named, { client, money, provider }),
     read: (id: string) => client.tenant.findUnique({ where: { id } }),
@@ -128,44 +128,6 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('tenants by hand (Postgr
       }));
   });
 
-  describe('notes', () => {
-    it('can be put right, and still say who wrote them and when', () =>
-      test(async ({ client, organizationId, tenant, note }) => {
-        const [tenantId, somebody] = [await tenant(), await tenant('Kim Lee')];
-        await note(tenantId, 'Called about the leak');
-        const before = await client.tenantNote.findFirstOrThrow({ where: { tenantId } });
-        expect(before.editedAt).toBeNull();
-        const its = { id: before.id, tenantId };
-        const read = () => client.tenantNote.findFirst({ where: { tenantId } });
-        const options = { client, now: due };
-        await changeTenantNote(organizationId, its, 'Called about the leak', options);
-        expect(await read()).toEqual(before);
-        await changeTenantNote(organizationId, its, 'Called twice', options);
-        const after = { ...before, body: 'Called twice', editedAt: due };
-        expect(await read()).toEqual(after);
-
-        const gone = { message: 'This note was deleted.' };
-        const theirs = await office(client);
-        const wrong = [
-          [organizationId, { ...its, tenantId: somebody }],
-          [theirs.organizationId, its],
-        ] as const;
-        for (const [org, which] of wrong) {
-          await expect(changeTenantNote(org, which, 'Mine', options)).rejects.toMatchObject(gone);
-          await expect(deleteTenantNote(org, which, client)).rejects.toMatchObject(gone);
-        }
-        expect(await read()).toEqual(after);
-        await note(tenantId, 'Moved the couch');
-        await deleteTenantNote(organizationId, its, client);
-        expect(await client.tenantNote.findMany({ where: { tenantId } })).toMatchObject([
-          { body: 'Moved the couch' },
-        ]);
-        await expect(changeTenantNote(organizationId, its, 'Again', options)).rejects.toMatchObject(
-          gone,
-        );
-      }));
-  });
-
   describe('reminders', () => {
     it('go out the way the landlord sets it for each tenant', () =>
       test(async ({ client, organizationId, tenant, read }) => {
@@ -222,7 +184,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('tenants by hand (Postgr
         expect(await remove(tenantId, gone)).toEqual({ deleted: true });
         expect(await h.read(tenantId)).toBeNull();
         expect(await client.user.findUnique({ where: { id: userId } })).toBeNull();
-        expect(await client.tenantNote.findMany({ where: { organizationId } })).toMatchObject([
+        expect(await client.note.findMany({ where: { organizationId } })).toMatchObject([
           { body: 'Theirs' },
         ]);
         expect(await client.paymentMethod.count({ where: { organizationId } })).toBe(0);

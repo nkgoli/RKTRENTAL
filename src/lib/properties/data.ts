@@ -564,15 +564,15 @@ export function propertiesDb(organizationId: string, client: PrismaClient = db) 
               data: { organizationId, propertyId: id, number, isImplicit: true },
               select: { id: true },
             }));
-          await repairsToHouse(tx, { propertyId: id, unitId });
+          await allToHouse(tx, { propertyId: id, unitId });
         }
       }
       return { ok: true, id, ...(analysis ? { analysis } : {}) };
     });
   }
 
-  /** A house is no more than its one home: what was broken in all of the building is broken there. */
-  async function repairsToHouse(
+  /** A house is no more than its one home: what was about all of the building is about that one now. */
+  async function allToHouse(
     tx: Prisma.TransactionClient,
     { propertyId, unitId }: { propertyId: string; unitId: string },
   ) {
@@ -581,6 +581,7 @@ export function propertiesDb(organizationId: string, client: PrismaClient = db) 
     const ids = repairs.map(({ id }) => id);
     await movePhotos(tx, organizationId, ids, { propertyId, unitId });
     await tx.maintenanceRequest.updateMany({ where: own, data: { unitId } });
+    await tx.note.updateMany({ where: own, data: { unitId } });
   }
 
   /** Says who owns a property, and changes nothing else about it. */

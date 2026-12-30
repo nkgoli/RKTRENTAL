@@ -281,9 +281,6 @@
   flex: none;
   margin: -8px -9px -8px 0;
 }
-.timelineToggle {
-  margin: 12px 0 -8px calc(-1 * var(--btn-edge));
-}
 .paymentToggle {
   display: none;
 }

@@ -4,6 +4,7 @@ import { useActionState, useEffect, useState } from 'react';
 import { deleteDraftLeaseAction, type DeleteDraftState } from '@/app/(manager)/leases/actions';
 import { Action, Alert } from '@/components/ui';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { listText } from '@/lib/lease-create/format';
 
 export type DeleteDraftReturn = 'leases' | 'leasing' | 'property' | 'unit';
 
@@ -18,6 +19,8 @@ type Draft = {
   renewal?: boolean;
   /** Uploaded files removed with the draft, when known. */
   fileCount?: number;
+  /** What the team wrote about it, which goes too. */
+  noteCount?: number;
   returnTo?: DeleteDraftReturn;
   /** Reports the confirmed delete starting and settling, so the host can hold its own writes. */
   onPendingChange?: (pending: boolean) => void;
@@ -36,6 +39,7 @@ export function DeleteDraftDialog({
   tenantName,
   renewal = false,
   fileCount = 0,
+  noteCount = 0,
   returnTo = 'leases',
   onPendingChange,
 }: Draft & { open: boolean; onClose: () => void }) {
@@ -46,8 +50,10 @@ export function DeleteDraftDialog({
     onPendingChange?.(pending);
   }, [pending, onPendingChange]);
   const error = state.message && state !== dismissed ? state.message : null;
-  const files =
-    fileCount > 0 ? ` and its ${fileCount === 1 ? 'uploaded file' : `${fileCount} files`}` : '';
+  const more = [
+    ...(fileCount ? [`its ${fileCount === 1 ? 'uploaded file' : `${fileCount} files`}`] : []),
+    ...(noteCount ? [`its ${noteCount === 1 ? 'note' : `${noteCount} notes`}`] : []),
+  ];
   return (
     <ConfirmDialog
       open={open}
@@ -59,8 +65,8 @@ export function DeleteDraftDialog({
       title={`Delete draft lease for ${placeLabel}?`}
       description={
         <>
-          {(tenantName || files) &&
-            `Deletes the draft${tenantName ? ` for ${tenantName}` : ''}${files}. `}
+          {(tenantName || more.length > 0) &&
+            `Deletes ${listText([`the draft${tenantName ? ` for ${tenantName}` : ''}`, ...more])}. `}
           {renewal && 'The current lease stays active. '}This can’t be undone.
         </>
       }

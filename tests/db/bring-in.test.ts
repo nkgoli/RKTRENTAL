@@ -371,7 +371,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('leases signed elsewhere
       const { organizationId, unitId } = h;
       const known = await h.tenant('Kim Cole');
       await client.tenant.update({ where: { id: known }, data: { email: 'kim@example.test' } });
-      await client.tenantNote.create({
+      await client.note.create({
         data: { organizationId, tenantId: known, authorName: 'Jordan', body: 'Has a dog.' },
       });
       const kim = { name: 'Kim Cole', email: 'kim@example.test', phone: null };

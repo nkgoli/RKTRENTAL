@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 import {
   Action,
   ActionGlyph,
@@ -546,6 +547,7 @@ export function PropertyOverview({
   payments,
   signals,
   unitsPage,
+  notes,
 }: {
   who: Member;
   property: PropertyDetail;
@@ -554,6 +556,8 @@ export function PropertyOverview({
   payments?: PaymentsMonth;
   signals?: OverviewSignals;
   unitsPage?: string;
+  /** What the team wrote down about it. */
+  notes?: ReactNode;
 }) {
   const today = timeline?.today ?? new Date();
   const live = activeUnits(property.units);
@@ -647,6 +651,7 @@ export function PropertyOverview({
         {house ? (
           <>
             <Facts who={who} unitId={house.id} facts={house.facts} />
+            {notes}
             {timeline && (
               <Card aria-label="Lease timeline">
                 <CardHeader title="Lease timeline" />
@@ -655,14 +660,17 @@ export function PropertyOverview({
             )}
           </>
         ) : (
-          <PropertyUnits
-            who={who}
-            property={property}
-            page={unitsPage}
-            timeline={timeline}
-            signals={signals}
-            today={today}
-          />
+          <>
+            <PropertyUnits
+              who={who}
+              property={property}
+              page={unitsPage}
+              timeline={timeline}
+              signals={signals}
+              today={today}
+            />
+            {notes}
+          </>
         )}
       </div>
       {runsAll(who) && (
@@ -848,12 +856,15 @@ export function UnitOverview({
   timeline,
   payments,
   signals,
+  notes,
 }: {
   who: Member & { zone?: string };
   unit: UnitDetail;
   timeline?: Timeline;
   payments?: PaymentsMonth;
   signals?: OverviewSignals;
+  /** What the team wrote down about it. */
+  notes?: ReactNode;
 }) {
   const today = timeline?.today ?? new Date();
   const currentLease = unit.currentLease;
@@ -915,6 +926,7 @@ export function UnitOverview({
       </div>
       <div className={styles.unitsArea}>
         <Facts who={who} unitId={unit.id} facts={unit.facts} />
+        {notes}
       </div>
       {timeline && (
         <div className={styles.archiveArea}>

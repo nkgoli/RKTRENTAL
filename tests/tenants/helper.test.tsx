@@ -70,9 +70,12 @@ vi.mock('@/app/(manager)/payments/actions', async (original) => ({
   ...(await original<typeof import('@/app/(manager)/payments/actions')>()),
   stopAutopayAction: fixture.stop,
 }));
-vi.mock('@/app/(manager)/tenants/actions', () => ({
+vi.mock('@/components/notes/actions', () => ({
   addNoteAction: vi.fn(),
   deleteNoteAction: vi.fn(),
+  saveNoteAction: vi.fn(),
+}));
+vi.mock('@/app/(manager)/tenants/actions', () => ({
   deleteTenantAction: vi.fn(),
   inviteTenantAction: vi.fn(),
   loadMergeChoicesAction: vi.fn(),
@@ -80,7 +83,6 @@ vi.mock('@/app/(manager)/tenants/actions', () => ({
   mergeTenantAction: vi.fn(),
   moveInAction: vi.fn(),
   moveOutAction: vi.fn(),
-  saveNoteAction: vi.fn(),
   turnOffLoginAction: vi.fn(),
   updateTenantAction: vi.fn(),
 }));

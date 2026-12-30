@@ -1,0 +1,55 @@
+.notes,
+.latest {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.notes li,
+.latest li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.notes li {
+  padding-block: 12px;
+  border-top: 1px solid var(--rr-border);
+}
+.notes li:last-child {
+  padding-bottom: 0;
+}
+.notes p {
+  font-size: 14px;
+  line-height: 20px;
+}
+.latest li {
+  padding-top: 10px;
+}
+.notes li > :first-child,
+.latest li > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.notes p,
+.latest p {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.notes small,
+.latest small {
+  display: block;
+  margin-top: 2px;
+  color: var(--design-muted);
+  font-size: 13px;
+  line-height: 18px;
+}
+/* Beside the first line, and no taller than that. Its dots end where the lines do. */
+.menu {
+  flex: none;
+  margin: -8px -9px -8px 0;
+}
+@media (max-width: 640px) {
+  .menu {
+    margin-block: -12px;
+  }
+}

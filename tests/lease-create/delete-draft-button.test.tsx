@@ -53,6 +53,23 @@ describe('Delete draft confirmation', () => {
     expect(deleteDraftLeaseAction).not.toHaveBeenCalled();
   });
 
+  it.each([
+    [{}, 'Deletes the draft for Synthetic Tenant. '],
+    [{ fileCount: 1 }, 'Deletes the draft for Synthetic Tenant and its uploaded file. '],
+    [{ noteCount: 1 }, 'Deletes the draft for Synthetic Tenant and its note. '],
+    [
+      { fileCount: 2, noteCount: 3 },
+      'Deletes the draft for Synthetic Tenant, its 2 files, and its 3 notes. ',
+    ],
+    [{ tenantName: undefined, noteCount: 1 }, 'Deletes the draft and its note. '],
+    // There is nothing to say about one that is empty.
+    [{ tenantName: undefined }, 'Unit 2?This can’t be undone.'],
+  ])('says what goes with it: %j', async (props, words) => {
+    renderButton(props);
+    await userEvent.click(screen.getByRole('button', { name: /Delete draft lease/ }));
+    expect(screen.getByRole('dialog').textContent).toContain(words);
+  });
+
   it('keeps a server refusal in the dialog and clears it after Cancel', async () => {
     deleteDraftLeaseAction.mockResolvedValue({
       message: 'This draft has been sent for signature, so its agreement history is kept.',

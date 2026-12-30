@@ -56,7 +56,8 @@ const TABLE: Record<string, Whose | ((row: Row, rows: Rows) => Whose)> = {
   // What was done about money is told on the lease to whoever keeps the books as well.
   LeaseEvent: ({ area }) => (area ? 'managers' : LEASING),
   RenewalOffer: LEASING,
-  TenantNote: LEASING,
+  // Everybody knows what is noted about the homes, but not about who lives there.
+  Note: ({ propertyId }) => (propertyId ? ALL : LEASING),
   Conversation: LEASING,
   ConversationTenant: LEASING,
   ConversationReader: LEASING,

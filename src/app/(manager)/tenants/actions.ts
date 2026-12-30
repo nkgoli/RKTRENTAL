@@ -15,19 +15,11 @@ import { mergeChoices, mergeTenant, type MergeChoices, type Merged } from '@/lib
 import { deleteTenant, loadTenantRemoval, type TenantRemoval } from '@/lib/tenants/removal';
 import {
   moveInTenant,
-  addTenantNote,
-  changeTenantNote,
-  deleteTenantNote,
   moveOutTenant,
   TenantServiceError,
   updateTenant,
 } from '@/lib/tenants/service';
-import {
-  parseIsoDate,
-  parseNoteInput,
-  parseTenantInput,
-  type FieldErrors,
-} from '@/lib/tenants/validation';
+import { parseIsoDate, parseTenantInput, type FieldErrors } from '@/lib/tenants/validation';
 
 export type FormState = { errors: FieldErrors; message?: string; values?: Record<string, string> };
 
@@ -52,11 +44,10 @@ function failure(error: unknown, formData: FormData): FormState {
 function resultHref(
   tenantId: string,
   returnTo: string,
-  options: { error?: string; note?: boolean; notice?: string } = {},
+  options: { error?: string; notice?: string } = {},
 ) {
   const query = new URLSearchParams({ tenantId, returnTo });
   if (options.error) query.set('error', options.error);
-  if (options.note) query.set('note', '1');
   if (options.notice) query.set('notice', options.notice);
   return `/tenants/result?${query}`;
 }
@@ -77,57 +68,6 @@ export async function updateTenantAction(
   }
   revalidatePath('/tenants');
   redirect(resultHref(tenantId, tenantReturnHref(formData.get('returnTo')), { notice: 'updated' }));
-}
-
-export async function addNoteAction(
-  tenantId: string,
-  _prev: FormState,
-  formData: FormData,
-): Promise<FormState> {
-  const session = await requireArea('LEASING');
-  const parsed = parseNoteInput(formData);
-  if (!parsed.ok) return { errors: parsed.errors, values: values(formData) };
-  try {
-    await addTenantNote(session.organizationId, tenantId, session.name, parsed.data.body);
-  } catch (error) {
-    return failure(error, formData);
-  }
-  revalidatePath(`/tenants/${tenantId}`);
-  redirect(resultHref(tenantId, tenantReturnHref(formData.get('returnTo')), { note: true }));
-}
-
-/** Why something about a note didn't work, or null. */
-async function refused(change: Promise<void>): Promise<string | null> {
-  try {
-    await change;
-    return null;
-  } catch (error) {
-    if (!(error instanceof TenantServiceError)) throw error;
-    return error.message;
-  }
-}
-
-/** Puts a note right. */
-export async function saveNoteAction(
-  tenantId: string,
-  id: string,
-  data: FormData,
-): Promise<{ saved: true } | { problems: { body?: string }; message?: string }> {
-  const { organizationId } = await requireArea('LEASING');
-  const parsed = parseNoteInput(data);
-  if (!parsed.ok) return { problems: parsed.errors };
-  const note = { id: String(id), tenantId: String(tenantId) };
-  const message = await refused(changeTenantNote(organizationId, note, parsed.data.body));
-  return message ? { problems: {}, message } : { saved: true };
-}
-
-export async function deleteNoteAction(
-  tenantId: string,
-  id: string,
-): Promise<{ message?: string }> {
-  const { organizationId } = await requireArea('LEASING');
-  const note = { id: String(id), tenantId: String(tenantId) };
-  return { message: (await refused(deleteTenantNote(organizationId, note))) ?? undefined };
 }
 
 /**

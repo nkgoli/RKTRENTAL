@@ -18,6 +18,7 @@ const helpers: Area[][] = [
   ['LEASING', 'MONEY'],
 ];
 
+const note = { id: 'n1', text: 'Shut-off', by: 'Jo', on: '2026-12-05', edited: false };
 /** A home with something of everything, where each value says whose it is. */
 const full: Home = home('2a', {
   rentCents: 100_001,
@@ -67,6 +68,7 @@ const full: Home = home('2a', {
   repairs: [repair('repair-9', { title: 'Leak 9', since: '2026-09-01', vendor: 'Vendor 9' })],
   condition: [condition('MOVE_IN', { TENANT: '2026-12-20' })],
   photos: 4,
+  ...{ notes: [note], noteCount: 5 },
 });
 /** What stands in a home that belongs to one of the areas alone. */
 const OWN: Record<Area, RegExp> = {
@@ -118,6 +120,8 @@ describe('a home, for a helper', () => {
       name: 'Maple Court 2A',
       people: full.people,
       photos: 4,
+      // What is written down about the home is for the whole team.
+      ...{ notes: [note], noteCount: 5 },
       condition: full.condition,
       lease: { id: 'l-2a', leaves: '2027-01-10', next: { who: 'Next Nora', from: '2027-01-15' } },
     });

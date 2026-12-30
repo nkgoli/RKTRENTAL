@@ -69,7 +69,7 @@ for (const width of [1280, 390]) {
       .first()
       .click();
     await expect(page.getByRole('heading', { name: 'Alex Rivera', exact: true })).toBeVisible();
-    await expect(page.getByLabel('Add a note')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Add note' })).toBeVisible();
     await expect(page.locator('#lease-summary a').first()).toBeVisible();
     await page.getByRole('link', { name: 'Edit profile', exact: true }).click();
     await expect(page).toHaveURL(/[?&]edit=1#edit-profile$/);

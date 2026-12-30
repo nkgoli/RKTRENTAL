@@ -19,25 +19,29 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-const show = (tenants: number, staying: string[]) =>
+const show = (tenants: number, staying: string[], notes?: number) =>
   render(
     <RemoveLeaseButton
       leaseId="lease"
       placeLabel="Maple Court · Unit 1B"
       tenants={tenants}
       staying={staying}
+      notes={notes}
     />,
   );
 const ask = () => userEvent.click(screen.getAllByRole('button', { name: 'Remove lease' })[0]);
 
-it.each<[number, string[], string]>([
+it.each<[number, string[], string, number?]>([
   [1, [], 'Its tenant, charges and files go too.'],
   [2, [], 'Its tenants, charges and files go too.'],
   [2, ['Kim Lee'], 'Its tenants, charges and files go too, except Kim Lee.'],
   [1, ['Kim Lee'], 'Its charges and files go too. Its tenant stays.'],
   [2, ['Kim Lee', 'Sam Lee'], 'Its charges and files go too. Its tenants stay.'],
-])('says what goes with a lease of %i when %j stay', async (tenants, staying, words) => {
-  show(tenants, staying);
+  [1, [], 'Its tenant, charges, files and note go too.', 1],
+  [2, ['Kim Lee'], 'Its tenants, charges, files and notes go too, except Kim Lee.', 2],
+  [1, ['Kim Lee'], 'Its charges, files and notes go too. Its tenant stays.', 3],
+])('says what goes with a lease of %i when %j stay', async (tenants, staying, words, notes) => {
+  show(tenants, staying, notes);
   await ask();
   expect(screen.getByRole('dialog').textContent).toContain(
     `Maple Court · Unit 1B${words} This can’t be undone.`,

@@ -74,6 +74,8 @@ export type LeaseEditorProps = {
   /** Sent for signature before, so it can't be deleted from here. */
   sent: boolean;
   files: LeaseFile[];
+  /** How many notes are about it. */
+  noteCount?: number;
   /** The day the lease being renewed ends. */
   sourceEnd?: string;
   /** The lease being renewed goes from month to month. */
@@ -744,6 +746,7 @@ export function LeaseEditor(props: LeaseEditorProps) {
           tenantName={chosen[0]?.name}
           renewal={Boolean(renewId)}
           fileCount={files.length}
+          noteCount={props.noteCount}
           returnTo="leasing"
           onPendingChange={saving.onDeletePending}
         />

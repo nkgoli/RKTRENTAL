@@ -280,7 +280,7 @@ model Organization {
   applicationGroups   ApplicationGroup[]
   screeningConsents   ScreeningConsent[]
   screeningReports    ScreeningReport[]
-  tenantNotes         TenantNote[]
+  notes               Note[]
   leaseEvents         LeaseEvent[]
   expenses            Expense[]
   repeatingCosts      RepeatingCost[]
@@ -385,6 +385,7 @@ model Property {
   repeatingCosts         RepeatingCost[]
   mortgages              Mortgage[]
   houseRules             HouseRule[]
+  notes                  Note[]
 
   @@unique([id, organizationId])
   @@index([organizationId, archivedAt])
@@ -452,6 +453,7 @@ model Unit {
   applicationGroups   ApplicationGroup[]
   autopays            Autopay[]
   listing             Listing?
+  notes               Note[]
 
   @@unique([propertyId, number])
   @@unique([id, organizationId])
@@ -477,7 +479,7 @@ model Tenant {
   emergencyContactRelationship String?
   createdAt                    DateTime             @default(now())
   updatedAt                    DateTime             @updatedAt
-  notes                        TenantNote[]
+  notes                        Note[]
   leaseEvents                  LeaseEvent[]
   leases                       LeaseTenant[]
   formerLeases                 FormerTenant[]
@@ -558,6 +560,7 @@ model Lease {
   conditionReports  ConditionReport[]
   depositReturn     DepositReturn?
   houseRules        HouseRule[]
+  notes             Note[]
 
   @@unique([id, organizationId])
   @@index([organizationId, unitId, status])
@@ -824,18 +827,30 @@ model Document {
   @@index([houseRuleId])
 }
 
-model TenantNote {
+/// What a landlord's team writes down for itself, about a tenant, a lease or a home. Tenants and
+/// owners never see it.
+model Note {
   id             String       @id @default(cuid())
   organizationId String
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  tenantId       String
-  tenant         Tenant       @relation(fields: [tenantId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  /// What it is about: one of these three.
+  tenantId       String?
+  tenant         Tenant?      @relation(fields: [tenantId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  leaseId        String?
+  lease          Lease?       @relation(fields: [leaseId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  propertyId     String?
+  property       Property?    @relation(fields: [propertyId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  /// One of the property's homes. Null for the whole building.
+  unitId         String?
+  unit           Unit?        @relation(fields: [unitId, propertyId, organizationId], references: [id, propertyId, organizationId], onDelete: Cascade)
   authorName     String
   body           String
   createdAt      DateTime     @default(now())
   editedAt       DateTime?
 
   @@index([organizationId, tenantId, createdAt])
+  @@index([organizationId, leaseId, createdAt])
+  @@index([organizationId, propertyId, unitId, createdAt])
 }
 
 // Per-signer e-sign events and other lease activity shown on the lease detail screen.

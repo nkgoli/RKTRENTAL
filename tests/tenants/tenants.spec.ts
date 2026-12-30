@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { writeNote } from '../notes/write';
 import { tenantLifecycleFixture } from './lifecycle-fixture';
 
 const managerEmail = 'jordan.mills@rocketrental.example';
@@ -122,8 +123,7 @@ for (const width of [1280, 390]) {
       await expect(page.getByRole('heading', { name: editedName, level: 1 })).toBeVisible();
       await expect(page.locator('#contact').getByRole('link', { name: editedEmail })).toBeVisible();
       await expect(page.locator('#contact')).toContainText('Sibling');
-      await page.getByLabel('Add a note').fill(note);
-      await page.getByRole('button', { name: 'Save note', exact: true }).click();
+      await writeNote(page, note);
       await expect(page.locator('#tenant-history').getByText(note, { exact: true })).toBeVisible();
       await page.screenshot({
         path: `tests/tenants/evidence/lifecycle-edited-${width}.png`,

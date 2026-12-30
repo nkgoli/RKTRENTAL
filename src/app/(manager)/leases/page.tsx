@@ -283,6 +283,7 @@ export default async function LeasesPage({
                             }
                             tenantName={tenant?.name}
                             renewal={renewals.has(lease.id)}
+                            noteCount={lease._count.notes}
                             text={null}
                           />
                         )}

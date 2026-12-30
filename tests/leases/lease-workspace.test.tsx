@@ -8,6 +8,7 @@ import { isoDay, type DepositLine } from '@/lib/deposits/core';
 import type { LeaseEnding } from '@/lib/leases/ended';
 import type { LeaseSettings } from '@/lib/leases/load-settings';
 import type { PeopleView } from '@/lib/leases/people-fields';
+import type { Note } from '@/lib/notes/core';
 import type { LeaseRules } from '@/lib/rules/core';
 import { wordsOf } from '../support/line';
 
@@ -47,6 +48,8 @@ const fixture = vi.hoisted(() => ({
   who: { role: 'MANAGER' } as Member,
   /** The rent that has come due is posted. */
   post: vi.fn(),
+  /** What the team wrote down about it. */
+  notes: [] as Note[],
   /** What the form for its terms was given. */
   form: null as ComponentProps<typeof EditTerms> | null,
   /** The files on its Documents tab. */
@@ -101,6 +104,13 @@ vi.mock('@/lib/rules/load', () => ({
   },
 }));
 vi.mock('@/app/(manager)/leases/rules/actions', () => ({ loadLeaseRulesAction: vi.fn() }));
+vi.mock('@/lib/notes/store', () => ({
+  notesAbout: async (...asked: unknown[]) => {
+    fixture.asked.push(['notes', ...asked]);
+    return fixture.notes;
+  },
+}));
+vi.mock('@/components/notes/actions', () => ({}));
 vi.mock('@/lib/esign/service', () => ({
   SIGNED_LEASE_NAME: 'Signed lease agreement.pdf',
   sentCopyMatches: async () => fixture.current,
@@ -286,6 +296,7 @@ beforeEach(() => {
     ending: null,
     people: null,
     settings: null,
+    notes: [],
     form: null,
   });
   fixture.post.mockReset();
@@ -970,7 +981,45 @@ describe('lease workspace', () => {
     await render({ tab: 'documents' });
     fixture.lease.status = 'DRAFT';
     await render();
-    expect(fixture.asked).toEqual([]);
+    expect(fixture.asked.filter((asked) => (asked as unknown[])[0] !== 'notes')).toEqual([]);
+  });
+
+  it('has what the team wrote down about it, by the day it was for whoever reads it', async () => {
+    const note = { id: 'n1', text: 'Pays by check', by: 'Jo Park', on: '2026-12-05', edited: true };
+    const card = (html: string) => html.slice(html.indexOf('id="notes"')).split('</section>')[0];
+    const asked = () => fixture.asked.filter((one) => (one as unknown[])[0] === 'notes');
+    const about = { leaseId: 'lease-1' };
+    expect(shown(`<${card(await render())}`).trim()).toBe('Notes Add');
+    fixture.notes = [note];
+    fixture.who = { role: 'MANAGER', zone: 'America/Chicago' } as typeof fixture.who;
+    fixture.asked = [];
+    expect(text(card(await render()))).toContain('Pays by check Dec 5, 2026 · Jo Park · Edited');
+    expect(asked()).toEqual([['notes', 'org-1', about, { zone: 'America/Chicago' }]]);
+    // A draft can have some as well.
+    Object.assign(fixture.lease, { status: 'DRAFT', eSignStatus: 'NOT_SENT', signedAt: null });
+    expect(text(await render())).toContain('Pays by check');
+    // They stand on that page alone, and nowhere are they looked up for nothing.
+    fixture.lease.status = 'ACTIVE';
+    fixture.asked = [];
+    for (const tab of ['agreement', 'documents', 'payments', 'activity'])
+      expect(await render({ tab })).not.toContain('Pays by check');
+    expect(asked()).toEqual([]);
+  });
+
+  it('says that its notes go with it', async () => {
+    const note = { text: 'Pays by check', by: 'Jo Park', on: '2026-12-05', edited: false };
+    fixture.notes = [
+      { ...note, id: 'n1' },
+      { ...note, id: 'n2' },
+    ];
+    Object.assign(fixture.lease, { eSignStatus: 'SIGNED_ELSEWHERE', signedAt: null });
+    fixture.leaving = [];
+    expect((await agreementTab()).beside).toContain('charges, files and notes go too');
+    Object.assign(fixture.lease, { status: 'DRAFT', eSignStatus: 'NOT_SENT' });
+    fixture.leaving = null;
+    const draft = leaseDraft();
+    Object.assign(fixture, { written: { draft }, open: { draft } });
+    expect((await agreementTab()).beside).toContain('its 2 notes');
   });
 
   it('says what is held of the deposit, and later what became of it', async () => {
@@ -1084,7 +1133,7 @@ describe('lease workspace', () => {
         month: /Month \d+( of \d+)?/.exec(overview)?.[0],
         banner: /Signed (Nov|Dec) \d+, 2026 · PDF not stored/.exec(overview)?.[0],
         beside: shown(await render({ tab: 'agreement' })).match(/Signed (Nov|Dec) \d+, 2026/g),
-        // The deposit and the condition reports count from it as well.
+        // The deposit, the condition reports and the notes count from it as well.
         asked,
         noteFirst: activity.indexOf('Signed it') < activity.indexOf('fully signed'),
       };
@@ -1093,7 +1142,7 @@ describe('lease workspace', () => {
       ...{ term: 'Dec 1, 2025 – Nov 30, 2026', month: 'Month 12 of 12' },
       banner: 'Signed Nov 30, 2026 · PDF not stored',
       beside: ['Signed Nov 30, 2026', 'Signed Nov 30, 2026'],
-      ...{ asked: 2, noteFirst: false },
+      ...{ asked: 3, noteFirst: false },
     });
     expect(await seen()).toEqual({
       ...{ term: 'Month to month since Dec 1, 2026', month: 'Month 13' },

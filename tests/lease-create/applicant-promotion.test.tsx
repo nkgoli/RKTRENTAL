@@ -46,6 +46,9 @@ vi.mock('@/lib/db/client', () => ({
       ],
     },
     document: { findMany: async () => [] },
+    note: {
+      count: async ({ where }: { where: { leaseId: string } }) => +(where.leaseId === 'draft'),
+    },
   },
 }));
 vi.mock('@/lib/leases/queries', () => ({ leasesDb: () => ({ formOptions: mocks.options }) }));
@@ -223,6 +226,8 @@ describe('applicant-derived lease tenant identity', () => {
     expect(props.draft.tenantIds).toEqual(['collision']);
     expect(props.draft.primaryTenantId).toBe('collision');
     expect(props.savedAt).toBe('2026-01-01T00:00:00.000Z');
+    // Whoever deletes it is told of it.
+    expect(props.noteCount).toBe(1);
     expect(mocks.fresh).not.toHaveBeenCalled();
   });
   it('preserves renewal tenants despite applicant and tenant URL hints', async () => {

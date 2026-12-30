@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   ...{ refresh: vi.fn(), load: vi.fn(), removal: vi.fn(), erase: vi.fn(), choices: vi.fn() },
-  ...{ merge: vi.fn(), saveNote: vi.fn(), deleteNote: vi.fn(), remind: vi.fn() },
+  ...{ merge: vi.fn(), remind: vi.fn() },
 }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: mocks.refresh }) }));
 vi.mock('@/components/shell/go', async (original) => ({
@@ -17,15 +17,11 @@ vi.mock('@/app/(manager)/tenants/actions', () => ({
   deleteTenantAction: mocks.erase,
   loadMergeChoicesAction: mocks.choices,
   mergeTenantAction: mocks.merge,
-  saveNoteAction: mocks.saveNote,
-  deleteNoteAction: mocks.deleteNote,
 }));
 vi.mock('@/app/(manager)/notifications/actions', () => ({ setRemindersAction: mocks.remind }));
 
-import { NoteMenu } from '@/app/(manager)/tenants/[id]/NoteMenu';
 import { ReminderSettings } from '@/app/(manager)/tenants/[id]/ReminderSettings';
 import { TenantActions } from '@/app/(manager)/tenants/[id]/TenantActions';
-import { Timeline } from '@/app/(manager)/tenants/[id]/Timeline';
 import { ToastProvider } from '@/components/ui';
 import type { MergeChoice, MergeChoices } from '@/lib/tenants/merge';
 import type { Way } from '@/lib/tenants/reminders';
@@ -252,72 +248,6 @@ describe('a tenant who was added twice', () => {
     await pressButton('Merge tenant');
     await said('That did not work. Try again.');
     expect(screen.queryByRole('dialog')).toBeNull();
-  });
-});
-
-describe('a note about a tenant', () => {
-  const show = () =>
-    render(
-      <ToastProvider>
-        <Timeline
-          entries={['Has a dog', 'Has a cat'].map((text, at) => (
-            <li key={text}>
-              {text}
-              <NoteMenu tenantId="alex" id={`n${at}`} text={text} />
-            </li>
-          ))}
-        />
-      </ToastProvider>,
-    );
-  const choose = async (note: string, what: string) => {
-    const menu = screen.getByRole('button', { name: `More for “${note}”` });
-    await userEvent.click(menu);
-    await userEvent.click(within(menu.closest('li')!).getByRole('button', { name: what }));
-    return menu;
-  };
-
-  it('can be put right', async () => {
-    mocks.saveNote.mockResolvedValueOnce({ problems: { body: 'Write a note before saving.' } });
-    mocks.saveNote.mockResolvedValueOnce({ saved: true });
-    show();
-    const menu = await choose('Has a cat', 'Edit');
-    expect(dialog().querySelector('h2')!.textContent).toBe('Edit note');
-    const text = within(dialog()).getByLabelText<HTMLTextAreaElement>('Note');
-    expect([text.value, text.maxLength]).toEqual(['Has a cat', 2000]);
-    fireEvent.change(text, { target: { value: ' ' } });
-    await pressButton('Save', dialog());
-    expect((await screen.findByRole('alert')).textContent).toBe('Write a note before saving.');
-    fireEvent.change(text, { target: { value: 'Has two cats' } });
-    await pressButton('Save', dialog());
-    await said('Note saved');
-    expect(document.activeElement).toBe(menu);
-    expect(mocks.refresh).toHaveBeenCalledOnce();
-    expect(mocks.saveNote.mock.calls.map(([who, id, data]) => [who, id, data.get('body')])).toEqual(
-      [
-        ['alex', 'n1', ' '],
-        ['alex', 'n1', 'Has two cats'],
-      ],
-    );
-  });
-
-  it('can be deleted, after a question', async () => {
-    mocks.deleteNote.mockResolvedValueOnce({ message: 'This note was deleted.' });
-    mocks.deleteNote.mockResolvedValueOnce({});
-    show();
-    await choose('Has a dog', 'Delete');
-    expect(asks()).toEqual(['Delete this note?', 'This can’t be undone.']);
-    await pressButton('Delete', dialog());
-    expect(await screen.findByText('This note was deleted.')).toBeTruthy();
-    expect(mocks.refresh).not.toHaveBeenCalled();
-    await pressButton('Delete', dialog());
-    await said('Note deleted');
-    expect(mocks.deleteNote.mock.calls).toEqual([
-      ['alex', 'n0'],
-      ['alex', 'n0'],
-    ]);
-    // Its line goes, so the list has the focus.
-    expect(document.activeElement?.tagName).toBe('OL');
-    expect(mocks.refresh).toHaveBeenCalledOnce();
   });
 });
 

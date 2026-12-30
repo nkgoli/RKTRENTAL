@@ -79,6 +79,7 @@ export const home = (id: string, over: Partial<Home> = {}): Home => ({
   asked: null,
   files: [],
   photos: 0,
+  ...{ notes: [], noteCount: 0 },
   ...over,
 });
 
@@ -141,6 +142,7 @@ export const site = (over: Partial<Site> = {}): Site => ({
   name: 'Maple Court',
   whole: true,
   repairs: [],
+  ...{ notes: [], noteCount: 0 },
   ...over,
 });
 

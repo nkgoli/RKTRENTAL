@@ -107,6 +107,7 @@ function LeaseCard({
             placeLabel={`${lease.unit.property.name}${lease.unit.isImplicit ? '' : ` · ${unitName(lease.unit.number)}`}`}
             tenantName={lease.tenants.length ? name : undefined}
             renewal={renewal}
+            noteCount={lease._count.notes}
             returnTo={scope.unitId ? 'unit' : 'property'}
             text={null}
           />

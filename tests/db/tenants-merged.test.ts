@@ -78,8 +78,8 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('one tenant of two (Post
     expect(await refersTo(prisma, 'Tenant')).toEqual([
       ...['Application.promotedTenantId', 'Autopay.tenantId', 'ConversationTenant.tenantId'],
       ...['FormerTenant.tenantId', 'LeaseAgreementParty.tenantId', 'LeaseEvent.tenantId'],
-      ...['LeaseTenant.tenantId', 'MaintenanceRequest.tenantId', 'PaymentMethod.tenantId'],
-      'TenantNote.tenantId',
+      ...['LeaseTenant.tenantId', 'MaintenanceRequest.tenantId', 'Note.tenantId'],
+      'PaymentMethod.tenantId',
     ]);
     expect(await refersTo(prisma, 'User')).toEqual([
       ...['ConversationReader.userId', 'LeaseAgreementParty.userId', 'MaintenanceEvent.actorId'],
@@ -103,8 +103,8 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('one tenant of two (Post
         data: { ...their, leaseId: left.id, isPrimary: true, leftOn: d('2025-12-31') },
       });
       const note = { ...their, authorName: 'Casey', createdAt: at('12-01T10:00') };
-      await client.tenantNote.create({ data: { ...note, body: 'Has a dog' } });
-      await client.tenantNote.create({
+      await client.note.create({ data: { ...note, body: 'Has a dog' } });
+      await client.note.create({
         data: { ...note, tenantId: alex.id, body: 'Works nights', createdAt: at('12-02T10:00') },
       });
       await client.leaseEvent.create({ data: { ...their, leaseId: ended.id, kind: 'NOTE' } });
@@ -1077,7 +1077,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('one tenant of two (Post
         async (tx) => {
           const their = { organizationId, tenantId: from };
           await tx.leaseTenant.create({ data: { ...their, leaseId } });
-          await tx.tenantNote.create({ data: { ...their, authorName: 'Casey', body: 'Late' } });
+          await tx.note.create({ data: { ...their, authorName: 'Casey', body: 'Late' } });
         },
         merging,
       );

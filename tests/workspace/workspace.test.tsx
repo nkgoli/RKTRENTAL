@@ -1,3 +1,4 @@
+import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { Workspace } from '@/components/workspace/Workspace';
@@ -157,6 +158,22 @@ describe('property and unit workspace render', () => {
     expect(html).toContain('Archive property</button>');
     expect(html).toContain('Delete property</button>');
     expect(html).not.toContain('Asks for confirmation first');
+  });
+
+  it('has the notes below what a building and a home are', () => {
+    const notes = <section>Its notes</section>;
+    /** The cards in the middle of the page, from the top. */
+    const order = (page: ReactElement) =>
+      renderToStaticMarkup(page).match(/<h3>Units<|<h3>Unit facts<|Its notes/g);
+    const building = <PropertyOverview who={manager} property={property} notes={notes} />;
+    expect(order(building)).toEqual(['<h3>Units<', 'Its notes']);
+    const home = <UnitOverview who={manager} unit={unit} notes={notes} />;
+    expect(order(home)).toEqual(['<h3>Unit facts<', 'Its notes']);
+    const units = [{ ...property.units[0], isImplicit: true, facts: unit.facts }];
+    const house = { ...property, type: 'SINGLE_UNIT', units } as PropertyDetail;
+    expect(order(<PropertyOverview who={manager} property={house} notes={notes} />)).toEqual([
+      ...['<h3>Unit facts<', 'Its notes'],
+    ]);
   });
 
   it('derives next steps from live repairs, expiring leases and vacancies', () => {

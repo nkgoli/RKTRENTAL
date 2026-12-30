@@ -14,8 +14,10 @@ const mocks = vi.hoisted(() => ({
   papers: vi.fn(),
   facts: vi.fn(),
   keep: vi.fn(),
+  note: vi.fn(),
 }));
 vi.mock('next/navigation', () => ({
+  useRouter: () => ({}),
   usePathname: () => window.location.pathname,
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
@@ -26,6 +28,7 @@ vi.mock('@/app/(manager)/properties/home-actions', () => ({
   loadFactsAction: mocks.facts,
   saveFactsAction: mocks.keep,
 }));
+vi.mock('@/components/notes/actions', () => ({ addNoteAction: mocks.note }));
 vi.mock('@/app/(manager)/leases/paper-actions', () => ({ loadPapersAction: mocks.papers }));
 vi.mock('@/app/(manager)/payments/actions', () => ({ savePaymentAction: mocks.pay }));
 vi.mock('@/app/(manager)/notifications/actions', () => ({
@@ -98,6 +101,12 @@ beforeEach(() => {
     addEventListener: vi.fn(),
     removeEventListener: vi.fn(),
   })) as unknown as typeof window.matchMedia;
+  HTMLDialogElement.prototype.showModal = function () {
+    this.setAttribute('open', '');
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.removeAttribute('open');
+  };
   window.localStorage.clear();
   window.sessionStorage.clear();
   mocks.load.mockResolvedValue(today(all));
@@ -619,6 +628,57 @@ describe('what a home is like', () => {
   });
 });
 
+describe('what the team wrote down', () => {
+  const note = (id: string, text: string, edited = false) => ({
+    ...{ id, text, by: 'Morgan', on: '2026-12-05', edited },
+  });
+  const three = [note('n3', 'Third'), note('n2', 'Second'), note('n1', 'First')];
+  /** The section of that name in a panel. */
+  const notes = (name: string) =>
+    panel(name).getByRole('heading', { name: 'Notes' }).closest('section')!;
+
+  it('stands with the home it is about, and leads to all of it', async () => {
+    const boiler = { notes: [note('b1', 'Key is in the lockbox', true)], noteCount: 1 };
+    const homes = homesOf(
+      building([home('1a', { notes: three, noteCount: 12 }), home('1b')], boiler),
+    );
+    const one = show('/properties?home=1a', homes);
+    const its = notes('Maple Court 1A');
+    expect([...its.querySelectorAll('li p')].map(({ textContent }) => textContent)).toEqual([
+      ...['Third', 'Second', 'First'],
+    ]);
+    expect(within(its).getByRole('link', { name: 'All 12 notes' }).getAttribute('href')).toBe(
+      '/properties/maple?unit=1a#notes',
+    );
+    one.unmount();
+    const other = show('/properties?home=1b', homes);
+    expect(notes('Maple Court 1B').textContent).toBe('NotesAdd');
+    other.unmount();
+    // What is about all of the building is about none of its homes.
+    show('/properties?home=maple', homes);
+    const whole = notes('Maple Court · Whole building');
+    expect(whole.textContent).toContain('Key is in the lockboxDec 5, 2026 · Morgan · Edited');
+    expect(within(whole).queryByRole('link')).toBeNull();
+  });
+
+  it('is added there, and the panel shows it', async () => {
+    mocks.note.mockResolvedValue({ saved: true });
+    show('/properties?home=2a');
+    mocks.load.mockResolvedValue(
+      today(homesOf(building([home('2a', { notes: three.slice(2), noteCount: 1 })]))),
+    );
+    await userEvent.click(panel('Maple Court 2A').getByRole('button', { name: 'Add note' }));
+    const box = screen.getByRole('dialog');
+    fireEvent.change(within(box).getByLabelText('Note'), { target: { value: 'First' } });
+    await pressButton('Save', box);
+    await screen.findByText('Note added');
+    await waitFor(() => expect(notes('Maple Court 2A').textContent).toContain('FirstDec 5'));
+    const [about, data] = mocks.note.mock.calls[0];
+    expect([about, data.get('body')]).toEqual([{ unitId: '2a' }, 'First']);
+    expect(address()).toBe('/properties?home=2a');
+  });
+});
+
 describe('a payment', () => {
   it('is saved for the home, which then shows what is left', async () => {
     show('/properties?home=2b');
@@ -1089,7 +1149,7 @@ describe('for a helper', () => {
     expect(document.body.textContent).not.toMatch(/\$\d/);
     const one = 'Maple Court 1A';
     expect(buttons(panel(one)).slice(1, 3)).toEqual(['Assign', 'New']);
-    expect(sections(one)).toEqual(['Moves', 'Repairs']);
+    expect(sections(one)).toEqual(['Moves', 'Repairs', 'Notes']);
     expect(more(one)).toEqual(['Details', 'All repairs', 'Photos']);
     // Who lives there and how to reach them, without the page about them.
     expect(panel(one).getByRole('link', { name: 'Call Alex Rivera' })).toBeTruthy();
@@ -1102,7 +1162,7 @@ describe('for a helper', () => {
     // Nobody lives here, and it can still need a repair.
     await userEvent.click(tile(/1B/));
     expect(buttons(panel('Maple Court 1B')).slice(1, 2)).toEqual(['New repair']);
-    expect(sections('Maple Court 1B')).toEqual(['Repairs']);
+    expect(sections('Maple Court 1B')).toEqual(['Repairs', 'Notes']);
   });
 
   it('who keeps the books, homes are about the rent', async () => {
@@ -1110,12 +1170,12 @@ describe('for a helper', () => {
     expect(looks()).toEqual([]);
     const one = 'Maple Court 2B';
     expect(buttons(panel(one)).slice(1, 3)).toEqual(['Record payment', 'Send reminder']);
-    expect(sections(one)).toEqual(['Rent']);
+    expect(sections(one)).toEqual(['Rent', 'Notes']);
     expect(more(one)).toEqual(['Details', 'Payments', 'Photos']);
     expect(document.body.textContent).not.toMatch(/No heat|applicant/i);
     await userEvent.click(tile(/1B/));
     // Nothing to be done about it: the way to its page stands there by itself, and not in a menu.
-    expect(sections('Maple Court 1B')).toEqual(['Asking rent']);
+    expect(sections('Maple Court 1B')).toEqual(['Asking rent', 'Notes']);
     const [details, ...others] = panel('Maple Court 1B').getAllByRole('link');
     expect(details.textContent).toBe('Details');
     expect(details.getAttribute('href')).toMatch(/^\/properties\/\w+\?unit=1b$/);
@@ -1136,7 +1196,7 @@ describe('for a helper', () => {
     expect(panel(one).getByRole('link', { name: 'Message Dana Das' }).getAttribute('href')).toBe(
       '/inbox?with=dana',
     );
-    expect(sections(one)).toEqual(['Rent', 'Lease']);
+    expect(sections(one)).toEqual(['Rent', 'Lease', 'Notes']);
     expect(more(one)).toEqual(['Details', 'All leases', 'Moving out', 'Photos']);
     expect(panel(one).getByRole('button', { name: 'Upload lease' })).toBeTruthy();
     // What it rents for, and not how the rent stands.

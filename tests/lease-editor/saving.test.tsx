@@ -227,6 +227,14 @@ describe('deleting the draft', () => {
     expect(mocks.remove).not.toHaveBeenCalled();
   });
 
+  it('names what was written down about it', () => {
+    show({ draft: leaseDraft(withTenant), files, noteCount: 2 });
+    ask();
+    expect(dialog().textContent).toContain(
+      `Deletes the draft for ${tenant.name}, its uploaded file, and its 2 notes. `,
+    );
+  });
+
   it('is not offered once the lease was sent before', () => {
     show({ sent: true });
     expect(screen.queryByRole('button', { name: 'Delete draft', hidden: true })).toBeNull();

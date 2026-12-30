@@ -13,8 +13,9 @@ const comesAndGoes = ({ id, from, leaves, next }: HomeLease): HomeLease => ({
 });
 
 /**
- * A home as somebody on the team sees it. Everybody knows who lives there, who comes and goes, and
- * what it looks like. What belongs to an area they don't have is left out, as if there were none.
+ * A home as somebody on the team sees it. Everybody knows who lives there, who comes and goes, what it
+ * looks like and what is noted about it. What belongs to an area they don't have is left out, as if
+ * there were none.
  */
 export function homeFor(who: Member, home: Home): Home {
   const [money, leasing, repairs] = [may(who, 'MONEY'), may(who, 'LEASING'), may(who, 'REPAIRS')];
@@ -26,6 +27,8 @@ export function homeFor(who: Member, home: Home): Home {
     starts: home.starts,
     condition: home.condition,
     photos: home.photos,
+    notes: home.notes,
+    noteCount: home.noteCount,
 
     rentCents: money || leasing ? home.rentCents : 0,
 
@@ -56,7 +59,7 @@ export function homeFor(who: Member, home: Home): Home {
   };
 }
 
-/** Everybody knows the buildings, but not what is broken in them. */
+/** Everybody knows the buildings and what is noted about them, but not what is broken in them. */
 const siteFor = <One extends Site>(who: Member, site: One): One => ({
   ...site,
   repairs: may(who, 'REPAIRS') ? site.repairs : [],

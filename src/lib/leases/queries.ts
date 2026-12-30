@@ -10,8 +10,8 @@ import { unitScopeWhere, type ScopeFilter } from '@/lib/workspace/scope';
 export const leaseInclude = {
   unit: { include: { property: true } },
   tenants: { include: { tenant: true } },
-  // A draft that was sent before keeps that record, so it can't be deleted.
-  _count: { select: { agreements: true } },
+  // A draft that was sent before keeps that record, so it can't be deleted. Others take their notes along.
+  _count: { select: { agreements: true, notes: true } },
 } as const;
 
 /** A lease that ends within so many days is listed as expiring. */

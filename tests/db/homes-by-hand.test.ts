@@ -62,6 +62,11 @@ async function office(client: PrismaClient) {
       tx.maintenanceRequest.create({
         data: { organizationId, propertyId: property.id, unitId, title: 'Leak' },
       }),
+    /** Something written down about the home, or about none of them. */
+    note: (unitId: string | null = h.unitId) =>
+      client.note.create({
+        data: { organizationId, propertyId: property.id, unitId, authorName: 'Jo', body: 'Key' },
+      }),
     invite: () =>
       client.applicationInvitation.create({
         data: {
@@ -212,7 +217,8 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('homes by hand (PostgreS
           const { buildings, bare } = await loadHomes(manager(organizationId), now, { client });
           return [buildings.map(({ name, homes }) => [name, homes.length]), bare];
         };
-        const maple = { id: property.id, name: 'Maple Court', whole: true, repairs: [] };
+        const nothing = { repairs: [], notes: [], noteCount: 0 };
+        const maple = { id: property.id, name: 'Maple Court', whole: true, ...nothing };
         expect(await seen()).toEqual([[], [maple]]);
         const homes = async () =>
           (await loadMoney(organizationId, now, client)).books.map((book) => book.homes);
@@ -383,6 +389,17 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('homes by hand (PostgreS
         ]);
       }));
 
+    it('takes over what was written about all of the building', () =>
+      test(async ({ client, db, input, organizationId, property, unitId, note }) => {
+        await note(null);
+        await note();
+        const about = async () =>
+          (await client.note.findMany({ where: { organizationId } })).map((one) => one.unitId);
+        expect((await about()).toSorted()).toEqual([null, unitId].toSorted());
+        await db.updateProperty(property.id, { ...input, type: 'SINGLE_UNIT' }, ['type']);
+        expect(await about()).toEqual([unitId, unitId]);
+      }));
+
     it('takes over what was broken in all of the building, with its photos', () =>
       test(async ({ client, db, input, organizationId, photo, property, unitId, repair }) => {
         const [roof, tap] = [await repair(client, null), await repair()];
@@ -493,7 +510,8 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('homes by hand (PostgreS
           });
         await h.invite();
         await client.applicationGroup.create({ data: { organizationId, unitId } });
-        const gone = ['1 photo', '1 file', '1 listing', '2 questions', '1 invitation'];
+        for (const about of [unitId, unitId, second, null]) await h.note(about);
+        const gone = ['1 photo', '1 file', '1 listing', '2 questions', '1 invitation', '2 notes'];
         expect(await h.removal(unit)).toEqual({ kept: [], gone });
         // Nothing that the question didn't name.
         for (const named of [[], gone.slice(1), [...gone, '1 lease']])
@@ -504,6 +522,8 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('homes by hand (PostgreS
         expect(await client.unit.findMany({ where: { organizationId } })).toMatchObject([
           { id: second },
         ]);
+        const notes = await client.note.findMany({ where: { organizationId } });
+        expect(notes.map((one) => one.unitId).toSorted()).toEqual([null, second].toSorted());
         const left = await client.document.findMany({ where: { organizationId } });
         expect(left.map(({ name }) => name).sort()).toEqual(['Bath', 'Front']);
         const [shown] = await client.listingPhoto.findMany({ where: { organizationId } });
@@ -546,13 +566,17 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('homes by hand (PostgreS
         });
         const theirs = await office(client);
         await theirs.photo('Theirs');
-        const gone = [...['2 units', '2 photos', '1 listing', '1 house rule', '1 ROI analysis']];
+        for (const about of [unitId, second, null]) await h.note(about);
+        const gone = [
+          ...['2 units', '2 photos', '1 listing', '1 house rule', '3 notes', '1 ROI analysis'],
+        ];
         expect(await h.removal(building)).toEqual({ kept: [], gone });
         expect(await h.remove(building, gone)).toEqual({ deleted: true });
         const where = { organizationId };
         expect(await client.property.count({ where })).toBe(0);
         expect(await client.unit.count({ where: { id: { in: [unitId, second] } } })).toBe(0);
         expect(await client.houseRule.findMany({ where })).toMatchObject([{ id: everywhere.id }]);
+        expect(await client.note.count({ where })).toBe(0);
         const left = await client.document.findMany({ where });
         expect(left.map(({ name }) => name)).toEqual(['Everywhere.pdf']);
         expect(storage.keys()).toEqual([left[0].storageKey]);

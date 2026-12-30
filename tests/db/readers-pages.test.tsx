@@ -66,6 +66,12 @@ async function office() {
       ...{ title: 'Leak', createdAt: lately },
     },
   });
+  const noted = (body: string, about: object) =>
+    db.note.create({
+      data: { organizationId, authorName: jordan.name, body, createdAt: lately, ...about },
+    });
+  await noted('The hall', { propertyId });
+  await noted('The lease', { leaseId: own.id });
   const file = (name: string, data: object) =>
     db.document.create({
       data: {
@@ -245,8 +251,8 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('in the evening', () => 
     [
       'a lease',
       () => LeasePage(at('lease')),
-      ['Active · ends in 2 days', 'Dec 29, 2026'],
-      ['Active · ends in 1 day', 'Dec 30, 2026'],
+      ['Active · ends in 2 days', 'Dec 29, 2026', 'Dec 29, 2026'],
+      ['Active · ends in 1 day', 'Dec 30, 2026', 'Dec 30, 2026'],
     ],
     [
       'its ledger, whose own day is the one in UTC',
@@ -283,8 +289,8 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('in the evening', () => 
     [
       'a property',
       () => PropertyPage(at('property')),
-      timeline('Dec 29', 'Ends in 2 days'),
-      timeline('Dec 30', 'Ends tomorrow'),
+      [...timeline('Dec 29', 'Ends in 2 days'), 'Dec 29, 2026'],
+      [...timeline('Dec 30', 'Ends tomorrow'), 'Dec 30, 2026'],
     ],
     ['its files', () => PropertyMediaPage(at('property')), ['Other · Dec 29, 2026 · 1 B']],
     ['its rents', () => PropertyListingPage(at('property', { unit: 'vacant' })), [marketRent]],

@@ -40,6 +40,8 @@ import {
   runsThrough,
 } from '@/lib/leases/current';
 import { openParts, openSince } from '@/lib/listings/offered';
+import type { Noted } from '@/lib/notes/core';
+import { notesIn } from '@/lib/notes/store';
 import { ARRIVED } from '@/lib/notifications/reminder-pace';
 import { dayIn, todayIn } from '@/lib/reader-day';
 import { OUT } from '@/lib/screening/policy';
@@ -238,6 +240,7 @@ async function readHomes(
     autopays,
     conditions,
     deposits,
+    notes,
   ] = await Promise.all([
     client.charge.findMany({ where: { ...onLease, ...unsettled } }),
     client.payment.findMany({
@@ -341,6 +344,11 @@ async function readHomes(
     }),
     conditionsIn(organizationId, ids, { client, now, zone }),
     depositLines(organizationId, ids, { client, now, zone }),
+    notesIn(
+      organizationId,
+      buildings.map(({ id }) => id),
+      { client, zone },
+    ),
   ]);
   const renewed = await draftRenewalSources(
     organizationId,
@@ -370,6 +378,7 @@ async function readHomes(
       since: local(repair.createdAt),
       bookedFor: repair.bookedFor && day(repair.bookedFor),
     }));
+  const notesOf = (place: string): Noted => notes.get(place) ?? { notes: [], noteCount: 0 };
   const draftOf = new Map(
     drafts.map(({ id, unitId, startDate, updatedAt, tenants }): [string, Draft] => [
       unitId,
@@ -472,6 +481,7 @@ async function readHomes(
     ...{ id, name },
     whole: type === 'MULTI_UNIT',
     repairs: repairsOf(id),
+    ...notesOf(id),
   });
 
   return {
@@ -493,6 +503,7 @@ async function readHomes(
           no,
           name: no ? `${building.name} ${no}` : building.name,
           repairs: repairsOf(unit.id),
+          ...notesOf(unit.id),
           draft: draftOf.get(unit.id) ?? null,
           condition: conditions.get(unit.id) ?? [],
           deposits: deposits.get(unit.id) ?? [],

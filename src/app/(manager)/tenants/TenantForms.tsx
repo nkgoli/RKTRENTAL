@@ -26,50 +26,6 @@ function FieldError({ message, id }: { message?: string; id?: string }) {
   ) : null;
 }
 
-export function AddNoteForm({
-  action,
-  returnTo,
-}: {
-  action: (prev: FormState, formData: FormData) => Promise<FormState>;
-  returnTo?: string;
-}) {
-  const [state, formAction, pending] = useActionState(action, empty);
-  const formRef = useErrorFocus(state);
-  return (
-    <form
-      ref={formRef}
-      className="form"
-      action={formAction}
-      key={state.message ?? 'note'}
-      noValidate
-    >
-      {returnTo && <input type="hidden" name="returnTo" value={returnTo} />}
-      {state.message && !Object.keys(state.errors).length && (
-        <div className="alert success" role="status">
-          {state.message}
-        </div>
-      )}
-      <Field label="Add a note">
-        <textarea
-          name="body"
-          aria-invalid={Boolean(state.errors.body)}
-          aria-describedby={state.errors.body ? 'note-body-error' : undefined}
-          rows={3}
-          maxLength={2000}
-          placeholder="Called about the parking permit…"
-          defaultValue={state.values?.body}
-        />
-        <FieldError id="note-body-error" message={state.errors.body} />
-      </Field>
-      <div className={styles.formActions}>
-        <Button type="submit" variant="secondary" size="sm" disabled={pending}>
-          {pending ? 'Saving…' : 'Save note'}
-        </Button>
-      </div>
-    </form>
-  );
-}
-
 export function EditTenantForm({
   tenant,
   action,

@@ -15,6 +15,7 @@ export function RemoveLeaseButton({
   placeLabel,
   tenants,
   staying,
+  notes = 0,
 }: {
   leaseId: string;
   placeLabel: string;
@@ -22,17 +23,22 @@ export function RemoveLeaseButton({
   tenants: number;
   /** Those the app knows from something else as well. */
   staying: string[];
+  /** How many the team wrote about it. */
+  notes?: number;
 }) {
   const [state, action, pending] = useActionState(removeLeaseAction, initial);
   const [open, setOpen] = useState(false);
   const [dismissed, setDismissed] = useState(initial);
   const problem = state !== dismissed && state.message;
   const people = tenants === 1 ? 'tenant' : 'tenants';
+  const things = notes
+    ? `charges, files and ${notes === 1 ? 'note' : 'notes'}`
+    : 'charges and files';
   const goes = !staying.length
-    ? `Its ${people}, charges and files go too.`
+    ? `Its ${people}, ${things} go too.`
     : staying.length < tenants
-      ? `Its ${people}, charges and files go too, except ${listText(staying)}.`
-      : `Its charges and files go too. Its ${people} ${tenants === 1 ? 'stays' : 'stay'}.`;
+      ? `Its ${people}, ${things} go too, except ${listText(staying)}.`
+      : `Its ${things} go too. Its ${people} ${tenants === 1 ? 'stays' : 'stay'}.`;
   return (
     <>
       <Button

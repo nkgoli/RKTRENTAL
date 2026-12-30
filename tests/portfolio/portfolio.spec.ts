@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { editor, openLease } from '../lease-create/editor';
+import { writeNote } from '../notes/write';
 import { sampleLease, shortDate } from '../support/sample-lease';
 
 const managerEmail = 'jordan.mills@rocketrental.example';
@@ -66,9 +67,9 @@ test('tenant detail shows emergency contact, notice and writable notes', async (
   await page.goto('/tenants/seed-tenant-maple-11');
   await expect(page.getByText('Maria Rivera')).toBeVisible();
   const note = `Portfolio note ${Date.now()}`;
-  await page.getByLabel('Add a note').fill(note);
-  await page.getByRole('button', { name: 'Save note' }).click();
-  await expect(page.getByText('Note added.')).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  await writeNote(page, note);
+  await expect(page.getByText('Note added')).toBeVisible();
   await expect(page.getByText(note)).toBeVisible();
   await page.screenshot({ path: 'test-results/portfolio-tenant-notes.png', fullPage: true });
 

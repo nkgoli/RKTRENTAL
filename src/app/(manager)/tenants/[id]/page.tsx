@@ -2,7 +2,9 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Fragment } from 'react';
 import { FileMenu } from '@/components/files/FileMenu';
+import { Latest } from '@/components/look/Latest';
 import { statusTones } from '@/components/maintenance/editor-view';
+import { AddNote, NoteMenu } from '@/components/notes/Notes';
 import { loadReminderChannels } from '@/components/notifications/server';
 import { StopAutopay } from '@/components/payments/LeaseSettings';
 import { paymentPill, toPaymentView } from '@/components/payments/ledger-view';
@@ -53,17 +55,15 @@ import { reminderWays } from '@/lib/tenants/reminders';
 import { STATUS_LABEL, STATUS_TONE } from '@/lib/tenants/status';
 import { EditLastDay, ReopenLease } from '../../leases/Ended';
 import { PersonButton } from '../../leases/PeopleDialogs';
-import { addNoteAction, moveInAction, moveOutAction, updateTenantAction } from '../actions';
-import { AddNoteForm, EditTenantForm, MoveOutDialog } from '../TenantForms';
+import { moveInAction, moveOutAction, updateTenantAction } from '../actions';
+import { EditTenantForm, MoveOutDialog } from '../TenantForms';
 import { tenantReturnHref } from '../navigation';
 import { PaymentHistory } from '../PaymentHistory';
 import { JumpLinks } from '@/components/ui/Tabs';
 import { NoticeToast } from '@/components/ui/Toast';
 import { LoginCard } from './LoginCard';
-import { NoteMenu } from './NoteMenu';
 import { ReminderSettings } from './ReminderSettings';
 import { TenantActions } from './TenantActions';
-import { Timeline } from './Timeline';
 import styles from '../tenants.module.css';
 import { unitName, wholeDays } from '@/lib/properties/format';
 
@@ -225,7 +225,6 @@ export default async function TenantDetailPage({
   const returnTo = tenantReturnHref(raw.returnTo);
   const profileHref = `/tenants/${tenant.id}?${new URLSearchParams({ returnTo })}`;
   const error = typeof raw.error === 'string' ? raw.error : undefined;
-  const noteAdded = raw.note === '1';
   const allPayments = leases
     .flatMap((lease) => lease.history.map((payment) => ({ payment, lease })))
     .sort((a, b) => (b.payment.date?.getTime() ?? 0) - (a.payment.date?.getTime() ?? 0));
@@ -315,8 +314,7 @@ export default async function TenantDetailPage({
       {(raw.notice === 'added' ||
         raw.notice === 'updated' ||
         raw.notice === 'merged' ||
-        raw.notice === 'lease-updated' ||
-        noteAdded) && (
+        raw.notice === 'lease-updated') && (
         <NoticeToast
           message={
             raw.notice === 'added'
@@ -325,11 +323,9 @@ export default async function TenantDetailPage({
                 ? 'Tenant profile updated.'
                 : raw.notice === 'merged'
                   ? 'Tenants merged.'
-                  : noteAdded
-                    ? 'Note added.'
-                    : 'Lease updated.'
+                  : 'Lease updated.'
           }
-          params={['notice', 'note']}
+          params={['notice']}
         />
       )}
 
@@ -895,15 +891,18 @@ export default async function TenantDetailPage({
             </Card>
           )}
 
-          <Card id="tenant-history">
+          <Card id="tenant-history" data-activity tabIndex={-1}>
             <div className="card-header">
               <h2>Notes and history</h2>
+              <AddNote about={{ tenantId: tenant.id }} className="btn btn-secondary btn-sm">
+                Add note
+              </AddNote>
             </div>
-            <AddNoteForm action={addNoteAction.bind(null, tenant.id)} returnTo={returnTo} />
             {events.length === 0 ? (
               <p className={styles.muted}>No activity yet.</p>
             ) : (
-              <Timeline
+              <Latest
+                className={styles.timeline}
                 entries={events.map(({ on, title, meta, note }, i) => (
                   <li key={note?.id ?? i}>
                     <div>
@@ -912,7 +911,13 @@ export default async function TenantDetailPage({
                         <Dots items={[formatDate(on), meta, note?.editedAt && 'Edited']} />
                       </small>
                     </div>
-                    {note && <NoteMenu tenantId={tenant.id} id={note.id} text={note.body} />}
+                    {note && (
+                      <NoteMenu
+                        about={{ tenantId: tenant.id }}
+                        note={{ id: note.id, text: note.body }}
+                        className={styles.noteMenu}
+                      />
+                    )}
                   </li>
                 ))}
               />

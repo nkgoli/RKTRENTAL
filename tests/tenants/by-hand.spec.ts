@@ -5,6 +5,7 @@ import { savedMethod } from '../db/landlord';
 import { PASSWORD } from '../homes/office';
 import { fits, seen, signInTo } from '../lease-create/editor';
 import { rented } from '../leases/rented';
+import { writeNote } from '../notes/write';
 import { days } from '../support/sample-lease';
 
 /** What a manager writes down about tenants, puts right and takes away. */
@@ -63,9 +64,9 @@ for (const [width, height] of [
 
       // What was written down can be worded better, and taken back.
       const history = page.locator('#tenant-history');
-      await page.getByLabel('Add a note').fill('Has one key\nand no fob');
-      await button(page, 'Save note').click();
-      await told(page, 'Note added.');
+      await writeNote(page, 'Has one key\nand no fob');
+      await expect(button(page, 'Add note')).toBeFocused();
+      await told(page, 'Note added');
       await choose(page, 'More for “Has one key and no fob”', 'Edit');
       const editing = asked(page, 'Edit note');
       await editing.getByLabel('Note').fill('Has two keys\nand no fob');

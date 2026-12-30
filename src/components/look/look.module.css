@@ -489,6 +489,10 @@
 .text:hover {
   text-decoration-color: var(--design-primary);
 }
+/* Under a list that is longer. It begins where the lines do. */
+.older {
+  margin: 12px 0 -8px calc(-1 * var(--btn-edge));
+}
 .track {
   height: 6px;
   margin-top: 14px;

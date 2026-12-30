@@ -101,14 +101,19 @@ somebody else who knew your password.
   **⋯** you change a rule, email it to whoever hasn't had it, print it as a
   notice or remove it. **Put back**, under **Removed** at the end, undoes that.
   The rules of one home are on the page of its lease too.
+- **Notes** — beside a home, and on the page of a building, a lease or a
+  tenant: where to turn off the water, or what you agreed on by phone. **Add**
+  writes one, and **⋯** beside it changes or deletes it. What is about a home
+  stays when its tenants leave. Your whole team reads the notes on homes and
+  buildings; those on leases and tenants are part of leasing. Tenants and owners
+  never see them.
 - **Tenants** (`/tenants`) — keep tenant contact and emergency-contact
   details, notes, and move-in/move-out status in one place. **Login** on a
   tenant's page shows whether they can sign in and emails them an invite. When
   their email changes, move the login there too. **Turn off login** signs them
   out and stops their autopay, **Withdraw invite** ends a link nobody has used.
-  The next invite opens the same login again. **⋯** beside a note changes or
-  deletes it. **Past tenants owe** is what people who moved out left unpaid; the
-  Past filter lists who owes most first.
+  The next invite opens the same login again. **Past tenants owe** is what
+  people who moved out left unpaid; the Past filter lists who owes most first.
 - **A tenant who was added twice** — **Merge tenant**, at the end of their page,
   makes one of the two. Whoever may be the same person comes first in the list.
   They go by the name and the contact details of the one you choose, and have

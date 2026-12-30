@@ -48,7 +48,7 @@ beforeEach(() => {
             tenant: { id: `tenant-${i}`, name: `Tenant ${i}`, email: `t${i}@example.com` },
           },
         ],
-        _count: { agreements: 0 },
+        _count: { agreements: 0, notes: i === 22 ? 2 : 0 },
       }) as unknown as LeaseListItem,
   );
 });
@@ -87,6 +87,7 @@ it('search and empty reset preserve the selected view and scope', async () => {
   expect(draft).toContain('draft=lease-22');
   expect(draft).not.toContain('renew=lease-22');
   expect(draft).toContain('aria-label="Delete draft lease for Maple Court · Unit 4B"');
+  expect(draft).toContain('Deletes the draft for Tenant 22 and its 2 notes.');
   expect(match).not.toContain('Delete draft lease');
   expect(await list({ tab: 'ended' })).toContain('Tenant 23');
   expect(await list({ tab: 'expiring' })).toContain('22 expiring leases');
@@ -101,6 +102,7 @@ it('scoped current, draft and past sections keep setup, resume and renewal conte
     'draft=lease-22',
     'renew=lease-0',
     'Delete draft lease for Maple Court · Unit 4B',
+    'Deletes the draft for Tenant 22 and its 2 notes.',
     'propertyId=property-1&amp;unitId=unit-1&amp;property=property-1&amp;unit=unit-1',
   ])
     expect(html).toContain(text);

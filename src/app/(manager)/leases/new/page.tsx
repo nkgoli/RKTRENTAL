@@ -176,6 +176,7 @@ export default async function NewLeasePage({ searchParams }: { searchParams: Pro
     owners,
     accounts,
     files,
+    noteCount,
     takenEmails,
     { mode },
   ] = await Promise.all([
@@ -229,6 +230,7 @@ export default async function NewLeasePage({ searchParams }: { searchParams: Pro
           },
         })
       : [],
+    saved ? db.note.count({ where: { organizationId, leaseId: saved.leaseId } }) : 0,
     tenantsWithTakenEmail(organizationId),
     sessionChannel(session),
   ]);
@@ -282,6 +284,7 @@ export default async function NewLeasePage({ searchParams }: { searchParams: Pro
         sent: file._count.agreementFiles > 0,
         leftOut: file.leftOutAt !== null,
       }))}
+      noteCount={noteCount}
       sourceEnd={source ? dateInput(source.endDate) : undefined}
       sourceMonthly={Boolean(source && monthlySince(source, new Date()))}
       taken={taken.map(({ startDate, endDate }) => ({

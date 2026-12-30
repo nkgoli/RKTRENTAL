@@ -150,53 +150,6 @@ export const signInAs = (
     WHERE tenant.id = ${tenantId} AND tenant."organizationId" = ${organizationId}
       AND login.id = tenant."userId" AND login.role = 'TENANT'`;
 
-/** Appends a note to a tenant's activity log. */
-export async function addTenantNote(
-  organizationId: string,
-  tenantId: string,
-  authorName: string,
-  body: string,
-  client: PrismaClient = db,
-): Promise<void> {
-  requireOrg(organizationId);
-  const tenant = await client.tenant.findFirst({
-    where: { id: tenantId, organizationId },
-    select: { id: true },
-  });
-  if (!tenant) throw new TenantServiceError('Tenant not found.');
-  await client.tenantNote.create({ data: { organizationId, tenantId, authorName, body } });
-}
-
-type Note = { id: string; tenantId: string };
-const NOTE_GONE = 'This note was deleted.';
-
-/** Puts a note right. Who wrote it, and when, stays. */
-export async function changeTenantNote(
-  organizationId: string,
-  { id, tenantId }: Note,
-  body: string,
-  { client = db, now = new Date() }: { client?: PrismaClient; now?: Date } = {},
-): Promise<void> {
-  requireOrg(organizationId);
-  await client.$transaction(async (tx) => {
-    const where = { id, tenantId, organizationId };
-    const note = await tx.tenantNote.findFirst({ where, select: { body: true } });
-    if (!note) throw new TenantServiceError(NOTE_GONE);
-    if (note.body !== body)
-      await tx.tenantNote.updateMany({ where, data: { body, editedAt: now } });
-  });
-}
-
-export async function deleteTenantNote(
-  organizationId: string,
-  { id, tenantId }: Note,
-  client: PrismaClient = db,
-): Promise<void> {
-  requireOrg(organizationId);
-  const { count } = await client.tenantNote.deleteMany({ where: { id, tenantId, organizationId } });
-  if (!count) throw new TenantServiceError(NOTE_GONE);
-}
-
 async function findTenantLease(
   tx: Pick<PrismaClient, 'lease'>,
   organizationId: string,

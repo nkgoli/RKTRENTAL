@@ -62,6 +62,10 @@ Labels (`Badge`) follow them: `success` is green, `info` blue, `danger` red, `wa
 - **Repairs** stands in the bar, after Homes, for whoever does repairs and doesn't keep the books.
 - The pages of a tenant, a lease and a building leave out the parts that aren't theirs. A note about
   money (`LeaseEvent.area`) is only shown to whoever keeps the books.
+- A `Note` (`src/lib/notes`) is about one thing: a tenant, a lease, a home or a building. Those on homes
+  and buildings are for the whole team, the others are leasing. A house is no more than its one home,
+  so what is written about it is kept with the home, like its repairs. No page of a tenant or an owner
+  loads any of them.
 - **Messages** (`/inbox`) are leasing. The speech bubble in the bar has how many wait; it is counted
   while the page loads, and holds up nothing.
 

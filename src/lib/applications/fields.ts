@@ -1,7 +1,8 @@
 import { parseLeaseDate, parseMoney } from '@/lib/leases/core';
 import { momentOn } from '@/lib/maintenance/reported';
+import { MAX_NOTE_LENGTH } from '@/lib/notes/core';
 import { validEmail } from '@/lib/notifications/reminder-content';
-import { MAX_NOTE_LENGTH, parsePerson, type FieldErrors } from '@/lib/tenants/validation';
+import { parsePerson, type FieldErrors } from '@/lib/tenants/validation';
 
 /** An application as it is typed in the office. */
 

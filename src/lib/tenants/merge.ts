@@ -236,7 +236,7 @@ async function merge(
   await keepSignatures(tx, false);
 
   const move = { where: { organizationId, tenantId: goes }, data: { tenantId: stays } };
-  await tx.tenantNote.updateMany(move);
+  await tx.note.updateMany(move);
   await tx.leaseEvent.updateMany(move);
   await tx.maintenanceRequest.updateMany(move);
   await tx.paymentMethod.updateMany(move);
@@ -264,7 +264,7 @@ async function merge(
       createdAt: new Date(Math.min(into.createdAt.getTime(), from.createdAt.getTime())),
     },
   });
-  await tx.tenantNote.create({
+  await tx.note.create({
     data: {
       ...{ organizationId, tenantId: stays, authorName: editor, createdAt: now },
       body: `Merged with ${leftOver(details, from)}`,

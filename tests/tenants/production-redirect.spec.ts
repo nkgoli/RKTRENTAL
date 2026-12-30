@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { writeNote } from '../notes/write';
 
 test.setTimeout(90_000);
 
@@ -56,8 +57,7 @@ test('production edit and note complete without reload on an existing tenant', a
   await expect(page).toHaveURL(/\/tenants\/[^/?]+\?returnTo=/);
   await expect(page.locator('#edit-profile')).toHaveCount(0);
 
-  await page.getByLabel('Add a note').fill(`Production note ${unique}`);
-  await page.getByRole('button', { name: 'Save note' }).click();
+  await writeNote(page, `Production note ${unique}`);
   await expect(
     page.locator('#tenant-history').getByText(`Production note ${unique}`, { exact: true }),
   ).toBeVisible();

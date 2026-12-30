@@ -1083,12 +1083,16 @@ export async function completeLandlord(
   const offered = await offer(signed);
   await tellRule(mona, rules.everywhere.id, { client, now: ago(1) });
   await sendRuleMails(organizationId, channel, { client, now });
-  const { id: note } = await client.tenantNote.create({
-    data: {
-      ...{ ...own, tenantId: tess.id, authorName: by, body: `Has a dog called ${word}` },
-      editedAt: ago(2),
-    },
-  });
+  const noted = async (about: object, text: string) => {
+    const data = { ...own, authorName: by, body: `${text} ${word}`, editedAt: ago(2), ...about };
+    return (await client.note.create({ data })).id;
+  };
+  const note = {
+    tenant: await noted({ tenantId: tess.id }, 'Has a dog called'),
+    lease: await noted({ leaseId: signed }, 'Would stay two more years, says'),
+    home: await noted({ propertyId: court, unitId: units.signed }, 'The shut-off is behind'),
+    building: await noted({ propertyId: court }, 'The boiler key is with'),
+  };
   await client.webhookEvent.create({
     data: {
       ...own,

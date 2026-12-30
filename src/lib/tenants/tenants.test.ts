@@ -10,7 +10,7 @@ import {
   updateTenant,
 } from './service';
 import { deriveStatus, matchesStatusFilter, parseStatusFilter } from './status';
-import { parseNewTenantInput, parseNoteInput, parseTenantInput } from './validation';
+import { parseNewTenantInput, parseTenantInput } from './validation';
 
 const form = (values: Record<string, string>) => new Map(Object.entries(values));
 
@@ -369,13 +369,8 @@ describe('tenant notes and emergency contacts', () => {
     });
   });
 
-  it('rejects an invalid emergency phone and blank notes', () => {
+  it('rejects an invalid emergency phone', () => {
     const bad = parseTenantInput(form({ name: 'Alex', emergencyContactPhone: 'abc' }));
     expect(bad.ok).toBe(false);
-    expect(parseNoteInput(form({ body: '   ' })).ok).toBe(false);
-    expect(parseNoteInput(form({ body: ' Called ' }))).toEqual({
-      ok: true,
-      data: { body: 'Called' },
-    });
   });
 });

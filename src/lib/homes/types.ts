@@ -1,6 +1,7 @@
 import type { ConditionLine } from '@/lib/condition/core';
 import type { DepositLine } from '@/lib/deposits/core';
 import type { Cents } from '@/lib/ledger/core';
+import type { Noted } from '@/lib/notes/core';
 
 /** Where a home's rent stands: open money that isn't late yet is due; `none` had nothing to pay. */
 export type RentState = 'paid' | 'way' | 'late' | 'due' | 'none' | 'vacant';
@@ -71,7 +72,7 @@ export type Draft = {
   renews: boolean;
 };
 
-export type Home = {
+export type Home = Noted & {
   /** Of its unit. */
   id: string;
   /** What stands on its tile: "2A". A house has none. */
@@ -128,7 +129,7 @@ export type Home = {
 };
 
 /** A building on its own, and what is broken in none of its homes: its hall, its roof, its boiler. */
-export type Site = {
+export type Site = Noted & {
   /** Of its property. */
   id: string;
   name: string;

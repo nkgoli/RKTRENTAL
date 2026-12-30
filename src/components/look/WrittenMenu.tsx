@@ -26,12 +26,21 @@ export function beginning(text: string): string {
   return words.length > 40 ? `${words.slice(0, 40).trimEnd()}…` : words;
 }
 
-/** Puts right or deletes what somebody wrote, from the dots beside it. Its list is a `data-activity`. */
+/**
+ * Puts right or deletes what somebody wrote, from the dots beside it. It stands in a `data-activity`,
+ * which has the keyboard once its line is gone.
+ */
 export function WrittenMenu({
   remove,
+  changed,
   className,
   ...written
-}: Written & { remove: Remove; className?: string }) {
+}: Written & {
+  remove: Remove;
+  /** Shows what there is now. Otherwise the page is loaded again. */
+  changed?: () => unknown;
+  className?: string;
+}) {
   const { noun, text } = written;
   const router = useRouter();
   const toast = useToast();
@@ -45,7 +54,8 @@ export function WrittenMenu({
         ?.closest<HTMLElement>('[data-activity]')
         ?.focus({ preventScroll: true });
     toast.success(message);
-    router.refresh();
+    if (changed) changed();
+    else router.refresh();
   };
   return (
     <>

@@ -1083,7 +1083,8 @@ async function createHistory(tx: Prisma.TransactionClient, days: SampleDays) {
       },
     ],
   });
-  await tx.tenantNote.createMany({
+  const propertyId = 'seed-property-maple';
+  await tx.note.createMany({
     data: [
       {
         id: 'seed-note-alex-1',
@@ -1102,6 +1103,22 @@ async function createHistory(tx: Prisma.TransactionClient, days: SampleDays) {
         tenantId: 'seed-tenant-maple-6',
         body: `Gave notice by email. Moving out ${written(movingOut, { month: 'long', day: 'numeric' })}.`,
         createdAt: noticeGiven,
+      },
+      {
+        id: 'seed-note-lease-1',
+        leaseId: alexLease,
+        body: 'Pays by transfer on the 1st. Wants to talk about a two-year renewal in spring.',
+        createdAt: days.ago(12, '16:05'),
+      },
+      {
+        ...{ id: 'seed-note-home-1', propertyId, unitId: 'seed-unit-maple-11' },
+        body: 'Water shut-off is behind the washer.\nFurnace filter: 16 × 25 × 1.',
+        createdAt: days.ago(61, '11:20'),
+      },
+      {
+        ...{ id: 'seed-note-building-1', propertyId },
+        body: 'Boiler room key is in the lockbox by the back door.',
+        createdAt: days.ago(80, '09:45'),
       },
     ].map((note) => ({ ...note, organizationId, authorName: 'Jordan Mills' })),
   });

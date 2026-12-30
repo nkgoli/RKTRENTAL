@@ -272,6 +272,15 @@ All notable changes to RocketRental. This project uses semantic versioning.
 - A logo is a PNG or JPG. The empty space around it is cut off, and one that can’t be seen on white paper is refused. A signed lease has no logo and stays as it was signed.
 - New migration `20270114000000_company_details`.
 
+### Notes
+
+- Homes, buildings and leases have **Notes** too, beside the homes and on their pages. Only tenants had them.
+- The whole team reads and writes the notes on homes and buildings, and those on leases and tenants belong to leasing. Tenants and owners see none of them.
+- A note on a home stays when its tenants leave. One on a lease goes along when the lease moves to another home, and a renewal starts without it.
+- When a home, a building or a lease is deleted, the question names the notes that go with it.
+- **Add note** on a tenant's page opens the same form as everywhere else. Its field took up room on the page all the time.
+- New migration `20270115000000_notes`.
+
 ### Messages
 
 - Landlord and tenants write to each other in the app. The speech bubble at the top leads there and says how many messages wait. The one on a tenant's Home used to open an email.

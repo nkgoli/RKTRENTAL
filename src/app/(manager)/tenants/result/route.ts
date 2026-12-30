@@ -19,10 +19,8 @@ export async function GET(request: NextRequest) {
   const tenantId = request.nextUrl.searchParams.get('tenantId') ?? '';
   const returnTo = tenantReturnHref(request.nextUrl.searchParams.get('returnTo'));
   const error = request.nextUrl.searchParams.get('error');
-  const note = request.nextUrl.searchParams.get('note') === '1';
   const query = new URLSearchParams({ returnTo });
   if (error) query.set('error', error);
-  if (note) query.set('note', '1');
   const notice = request.nextUrl.searchParams.get('notice');
   if (notice && ['added', 'updated', 'lease-updated'].includes(notice)) query.set('notice', notice);
   const location = tenantId

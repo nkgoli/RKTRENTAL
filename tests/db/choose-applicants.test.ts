@@ -278,7 +278,7 @@ describe.skipIf(process.env.RUN_DB_INTEGRATION !== '1')('choosing the next tenan
     }
     await complete({});
     const application = await client.application.findFirstOrThrow({
-      where: { applicantEmail: 'mei@example.test' },
+      where: { organizationId: h.actor.organizationId, applicantEmail: 'mei@example.test' },
     });
     expect(application).toMatchObject({
       phone: '512 555 0199',

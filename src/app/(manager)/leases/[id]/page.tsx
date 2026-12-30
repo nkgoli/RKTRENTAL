@@ -4,6 +4,7 @@ import { DeleteDraftButton } from '@/components/lease-create/DeleteDraftButton';
 import { FileLinks } from '@/components/lease-signing/FileLinks';
 import signingStyles from '@/components/lease-signing/signing.module.css';
 import look from '@/components/look/look.module.css';
+import { NotesCard } from '@/components/notes/Notes';
 import { ChooseOwner } from '@/components/owners/ChooseOwner';
 import { AddCharge } from '@/components/payments/ChargeDialog';
 import { LeaseSettings } from '@/components/payments/LeaseSettings';
@@ -55,6 +56,7 @@ import { leasesDb } from '@/lib/leases/queries';
 import { canReopen } from '@/lib/leases/reopen';
 import { termValues } from '@/lib/leases/term-fields';
 import { sessionChannel } from '@/lib/mail/channel';
+import { notesAbout } from '@/lib/notes/store';
 import { propertiesDb } from '@/lib/properties/data';
 import { addressLine, formatDate, unitName, wholeDays } from '@/lib/properties/format';
 import { dateIn, todayIn } from '@/lib/reader-day';
@@ -285,6 +287,11 @@ export default async function LeaseDetailPage({
     lease.eSignStatus === 'SIGNED_ELSEWHERE' &&
     (await isRemovable(organizationId, lease.id));
   const leaving = removable ? await leavingWith(organizationId, lease.id) : [];
+  // Whoever takes the lease away is told of them.
+  const notes =
+    activeTab === 'overview' || (activeTab === 'agreement' && (deletable || removable))
+      ? await notesAbout(organizationId, { leaseId: lease.id }, { zone })
+      : [];
   const ending =
     activeTab === 'agreement' && over
       ? await loadEnding(organizationId, lease.id, { now, money: books })
@@ -787,6 +794,7 @@ export default async function LeaseDetailPage({
                     </section>
                   )}
                   {isDraft && documents}
+                  <NotesCard about={{ leaseId: lease.id }} notes={notes} />
                   <section className="card" aria-labelledby="lease-activity-card">
                     <CardHead title="Activity" id="lease-activity-card">
                       {activities.length > 5 && (
@@ -1049,6 +1057,7 @@ export default async function LeaseDetailPage({
                         staying={people
                           .filter(({ tenant }) => !leaving.some(({ id }) => id === tenant.id))
                           .map(({ tenant }) => tenant.name)}
+                        notes={notes.length}
                       />
                     )}
                     {deletable && (
@@ -1058,6 +1067,7 @@ export default async function LeaseDetailPage({
                         tenantName={names.join(', ') || undefined}
                         renewal={Boolean(writing.renewId)}
                         fileCount={lease.documents.length}
+                        noteCount={notes.length}
                         returnTo={returnScope ?? 'leases'}
                       />
                     )}

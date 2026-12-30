@@ -6,6 +6,7 @@ import type { Building, Homes, Person, Site } from '@/lib/homes/types';
 import { WHOLE } from '@/lib/maintenance/where';
 import look from '../look/look.module.css';
 import { Door, MoreMenu, Panel } from '../look/Panel';
+import { LatestNotes } from '../notes/Notes';
 import type { HomeForm } from './HomePanel';
 import { RepairForm } from './RepairForm';
 import { NextRepair, Repairs } from './Repairs';
@@ -39,7 +40,7 @@ export function BuildingPanel({
   reload: () => Promise<void>;
   close: () => void;
 }) {
-  const { id, name, repairs } = site;
+  const { id, name, repairs, notes, noteCount } = site;
   const here = `${usePathname()}?home=${id}`;
   const start = (more?: Pick<HomeForm, 'repair' | 'stage'>) =>
     setForm({ kind: 'repair', home: id, ...more });
@@ -86,6 +87,15 @@ export function BuildingPanel({
         </div>
       )}
       <Repairs repairs={repairs} start={start} />
+      {site.whole && (
+        <LatestNotes
+          about={{ propertyId: id }}
+          notes={notes}
+          noteCount={noteCount}
+          all={`/properties/${id}#notes`}
+          changed={reload}
+        />
+      )}
     </Panel>
   );
 }

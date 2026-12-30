@@ -1,9 +1,10 @@
 import './mocks';
 import { createEmailCode } from '@/lib/auth/email-code';
 import { addMonths } from '@/lib/ledger';
+import type { About } from '@/lib/notes/core';
 import { db } from './frame';
 import type { Office } from './landlord';
-import { helpers, type Person } from './mix';
+import { helpers, type Helper, type Person } from './mix';
 import { form, keepsLandlordsApart, PASSWORD, suite } from './suite';
 
 const property = {
@@ -28,6 +29,18 @@ const signedLease = (of: Office) => ({
   endDate: of.day.far,
   login: 'on',
 });
+/** What notes are about, one there is about it, and the helpers whose work that is. */
+const noted: { about: (of: Office) => About; note: (of: Office) => string; by: Helper[] }[] = [
+  { about: (of) => ({ tenantId: of.tenant.tess }), note: (of) => of.note.tenant, by: ['leasing'] },
+  { about: (of) => ({ leaseId: of.lease.signed }), note: (of) => of.note.lease, by: ['leasing'] },
+  { about: (of) => ({ unitId: of.unit.signed }), note: (of) => of.note.home, by: helpers },
+  {
+    about: (of) => ({ propertyId: of.property.court }),
+    note: (of) => of.note.building,
+    by: helpers,
+  },
+];
+const cat = () => form({ body: 'Has a cat' });
 const newEmail = 'nora@login.example';
 /** What somebody holds who was just sent a code. */
 const code = (who: Person) => ({
@@ -208,11 +221,6 @@ keepsLandlordsApart([
         form({ name: 'Nora New', email: 'nora@tenants.example' }),
       ],
     },
-    addNoteAction: {
-      send: (of) => [of.tenant.tess, { errors: {} }, form({ body: 'Has a cat' })],
-    },
-    saveNoteAction: { send: (of) => [of.tenant.tess, of.note, form({ body: 'Has a cat' })] },
-    deleteNoteAction: { send: (of) => [of.tenant.tess, of.note] },
     turnOffLoginAction: { send: (of) => [of.tenant.tess] },
     loadTenantRemovalAction: { send: (of) => [of.tenant.tess], tells: /1 lease/ },
     deleteTenantAction: [
@@ -229,6 +237,15 @@ keepsLandlordsApart([
     moveOutAction: {
       send: (of) => [of.tenant.ned, form({ leaseId: of.lease.neighbor, left: of.day.today })],
     },
+  }),
+  suite('notes', () => import('@/components/notes/actions'), helpers, {
+    addNoteAction: noted.map(({ about, by }) => ({ send: (of) => [about(of), cat()], by })),
+    saveNoteAction: noted.map(({ about, note, by }) => ({
+      ...{ send: (of) => [about(of), note(of), cat()], by },
+    })),
+    deleteNoteAction: noted.map(({ about, note, by }) => ({
+      ...{ send: (of) => [about(of), note(of)], by },
+    })),
   }),
   suite('own-details', () => import('@/app/(manager)/own-details'), helpers, {
     saveOwnDetailsAction: {

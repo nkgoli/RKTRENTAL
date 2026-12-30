@@ -1,9 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { TenantServiceError } from '@/lib/tenants/service';
 
 const mocks = vi.hoisted(() => ({
   ...{ area: vi.fn(), refresh: vi.fn(), afterwards: vi.fn(), mails: vi.fn() },
-  ...{ off: vi.fn(), changeNote: vi.fn(), deleteNote: vi.fn(), remind: vi.fn() },
+  ...{ off: vi.fn(), remind: vi.fn() },
   ...{ removal: vi.fn(), erase: vi.fn(), choices: vi.fn(), merge: vi.fn() },
 }));
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn(), refresh: mocks.refresh }));
@@ -16,20 +15,13 @@ vi.mock('@/lib/tenants/removal', () => ({
   deleteTenant: mocks.erase,
 }));
 vi.mock('@/lib/tenants/merge', () => ({ mergeChoices: mocks.choices, mergeTenant: mocks.merge }));
-vi.mock('@/lib/tenants/service', async (original) => ({
-  ...(await original<typeof import('@/lib/tenants/service')>()),
-  changeTenantNote: mocks.changeNote,
-  deleteTenantNote: mocks.deleteNote,
-}));
 vi.mock('@/lib/notifications/preference', () => ({ setReminders: mocks.remind }));
 
 const {
-  deleteNoteAction,
   deleteTenantAction,
   loadMergeChoicesAction,
   loadTenantRemovalAction,
   mergeTenantAction,
-  saveNoteAction,
   turnOffLoginAction,
 } = await import('@/app/(manager)/tenants/actions');
 const { setRemindersAction } = await import('@/app/(manager)/notifications/actions');
@@ -50,8 +42,6 @@ beforeEach(() => {
 it('asks whether tenants are somebody’s work before anything else', async () => {
   mocks.area.mockRejectedValue(new Error('not theirs'));
   for (const run of [
-    () => saveNoteAction('alex', 'note', typed({ body: 'Hi' })),
-    () => deleteNoteAction('alex', 'note'),
     () => turnOffLoginAction('alex'),
     () => loadTenantRemovalAction('alex'),
     () => deleteTenantAction('alex', []),
@@ -61,44 +51,9 @@ it('asks whether tenants are somebody’s work before anything else', async () =
   ])
     await expect(run()).rejects.toMatchObject({ message: 'not theirs' });
   // Rent is asked for by whoever keeps the books.
-  expect(mocks.area.mock.calls).toEqual([...Array(7).fill(['LEASING']), ['MONEY']]);
-  for (const name of [
-    ...(['off', 'changeNote', 'deleteNote', 'remind', 'removal', 'erase'] as const),
-    ...(['choices', 'merge'] as const),
-  ])
+  expect(mocks.area.mock.calls).toEqual([...Array(5).fill(['LEASING']), ['MONEY']]);
+  for (const name of ['off', 'remind', 'removal', 'erase', 'choices', 'merge'] as const)
     expect(mocks[name], name).not.toHaveBeenCalled();
-});
-
-describe('a note', () => {
-  it('is put right, once something is written', async () => {
-    expect(await saveNoteAction('alex', 'note', typed({ body: ' \n ' }))).toEqual({
-      problems: { body: 'Write a note before saving.' },
-    });
-    expect(mocks.changeNote).not.toHaveBeenCalled();
-    expect(await saveNoteAction('alex', 'note', typed({ body: ' Two\ncats ' }))).toEqual({
-      saved: true,
-    });
-    const note = { id: 'note', tenantId: 'alex' };
-    expect(mocks.changeNote).toHaveBeenCalledExactlyOnceWith('org', note, 'Two\ncats');
-    expect(await deleteNoteAction('alex', 'note')).toEqual({ message: undefined });
-    expect(mocks.deleteNote).toHaveBeenCalledExactlyOnceWith('org', note);
-  });
-
-  it('can be gone by then', async () => {
-    const gone = new TenantServiceError('This note was deleted.');
-    mocks.changeNote.mockRejectedValueOnce(gone);
-    mocks.deleteNote.mockRejectedValueOnce(gone);
-    const message = 'This note was deleted.';
-    expect(await saveNoteAction('alex', 'note', typed({ body: 'Hi' }))).toEqual({
-      ...{ problems: {}, message },
-    });
-    expect(await deleteNoteAction('alex', 'note')).toEqual({ message });
-    // Only that is for them to read.
-    mocks.changeNote.mockRejectedValueOnce(new Error('connection lost'));
-    await expect(saveNoteAction('alex', 'note', typed({ body: 'Hi' }))).rejects.toMatchObject({
-      message: 'connection lost',
-    });
-  });
 });
 
 describe('a login that is turned off', () => {

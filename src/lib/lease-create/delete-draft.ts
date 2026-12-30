@@ -134,7 +134,7 @@ export async function deleteLeaseDraft(
       await tx.document.deleteMany({
         where: { id: { in: documentIds }, organizationId, leaseId },
       });
-    // LeaseDraft, LeaseTenant and LeaseEvent cascade; charges, payments and agreements RESTRICT.
+    // LeaseDraft, LeaseTenant, LeaseEvent and Note cascade; charges, payments and agreements RESTRICT.
     const { count } = await tx.lease.deleteMany({
       where: { id: leaseId, organizationId, status: 'DRAFT', eSignStatus: 'NOT_SENT' },
     });

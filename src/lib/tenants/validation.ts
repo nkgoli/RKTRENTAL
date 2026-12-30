@@ -22,8 +22,7 @@ export type FieldErrors = Partial<
     | 'left'
     | 'emergencyContactName'
     | 'emergencyContactPhone'
-    | 'emergencyContactRelationship'
-    | 'body',
+    | 'emergencyContactRelationship',
     string
   >
 >;
@@ -94,17 +93,6 @@ function parseContact(form: FormLike, errors: FieldErrors): TenantInput {
     emergencyContactPhone: emergencyContactPhone || null,
     emergencyContactRelationship: emergencyContactRelationship || null,
   };
-}
-
-export const MAX_NOTE_LENGTH = 2000;
-
-/** Validates a tenant note body. */
-export function parseNoteInput(form: FormLike): ParseResult<{ body: string }> {
-  const body = text(form, 'body');
-  if (!body) return { ok: false, errors: { body: 'Write a note before saving.' } };
-  if (body.length > MAX_NOTE_LENGTH)
-    return { ok: false, errors: { body: `Notes can be up to ${MAX_NOTE_LENGTH} characters.` } };
-  return { ok: true, data: { body } };
 }
 
 /** Validates the profile fields editable on an existing tenant. */

@@ -28,6 +28,7 @@ import { callTo } from '@/lib/phone';
 import { initials } from '@/lib/properties/format';
 import look from '../look/look.module.css';
 import { Door, MoreMenu, Panel } from '../look/Panel';
+import { LatestNotes } from '../notes/Notes';
 import { Icon } from '../shell/Icons';
 import { useMember } from '../shell/member';
 import { cx } from '../ui/cx';
@@ -270,6 +271,13 @@ export function HomePanel({
             )
           ))}
       {repairs && <Repairs repairs={home.repairs} start={(more) => start('repair', more)} />}
+      <LatestNotes
+        about={{ unitId: home.id }}
+        notes={home.notes}
+        noteCount={home.noteCount}
+        all={`${details}#notes`}
+        changed={reload}
+      />
       {home.condition.length > 0 && <Condition home={home} />}
       {home.deposits.length > 0 && (
         <section className={look.sec}>

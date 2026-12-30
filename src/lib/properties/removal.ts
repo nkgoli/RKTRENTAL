@@ -29,7 +29,10 @@ const ofUnit = {
     select: { photos: { select: { id: true } }, _count: { select: { questions: true } } },
   },
   _count: {
-    select: { maintenanceRequests: true, applications: true, applicationInvitations: true },
+    select: {
+      ...{ maintenanceRequests: true, applications: true, applicationInvitations: true },
+      notes: true,
+    },
   },
 } as const satisfies Prisma.UnitSelect;
 const ofProperty = {
@@ -40,7 +43,7 @@ const ofProperty = {
     select: {
       ...{ expenses: true, repeatingCosts: true, mortgages: true, payouts: true },
       // Those of its homes, and those of the building itself.
-      maintenanceRequests: true,
+      ...{ maintenanceRequests: true, notes: true },
       roiAnalyses: true,
     },
   },
@@ -108,6 +111,7 @@ function removalOf({ units, property }: Held): Removal {
         'invitation',
       ),
       ...counted(property?.houseRules.filter((rule) => !rule.removedAt).length ?? 0, 'house rule'),
+      ...counted((property ?? units[0])._count.notes, 'note'),
       ...counted(property?._count.roiAnalyses ?? 0, 'ROI analysis'),
     ],
   };
